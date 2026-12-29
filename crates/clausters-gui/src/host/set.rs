@@ -465,6 +465,11 @@ impl Host {
                 );
             }
         }
+        // **a menu open over what they are about says them as they are**
+        if fresh.contains("actions") {
+            let reread = self.reread_popups(id);
+            effects.extend(reread.into_iter().map(HostEffect::Redraw));
+        }
         self.spread(effects);
         // A new list for a take is told to the answerer before the view asks
         // about it again: a view's own (`segments`), or one of the takes a

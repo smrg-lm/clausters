@@ -84,21 +84,53 @@ impl Host {
         // **A list shows the keys** of the verbs its entries report, read from
         // the table as it opens -- a submenu is opened out of these same
         // entries, so it carries them too.
-        for level in &mut stack.levels {
+        let shown = stack.levels.iter_mut().map(|level| &mut level.entries);
+        for entries in shown.chain(stack.asked.as_mut().map(|(_, sent)| sent)) {
             // **an Open Recent lists what was used**, as it is now
             if let Ok(mut recent) = self.recent.lock() {
-                recent.fill(&mut level.entries);
+                recent.fill(entries);
             }
-            menu::show_keys(&mut level.entries, &|verb| self.key_label(def_id, verb));
+            menu::show_keys(entries, &|verb| self.key_label(def_id, verb));
             // **the look's choices show the one in force**, the host's
-            crate::host::look::fill(&mut level.entries, self.look_pref());
+            crate::host::look::fill(entries, self.look_pref());
             // **and the themes the reader keeps go after them**
-            self.fill_themes(def_id, &mut level.entries);
+            self.fill_themes(def_id, entries);
         }
         let changed = self.floated(Some(def_id), None);
         let popups = self.popups.entry(def_id).or_default();
         popups.stack = Some(stack);
         changed.into_iter().filter(|&id| id != def_id).collect()
+    }
+
+    /// `stack` with its entries as window `def`'s actions read now, and read
+    /// again while it is open ([`Self::reread_popups`]).
+    pub(crate) fn asking(&self, def: i32, mut stack: Stack) -> Stack {
+        let list = &mut stack.levels[0].entries;
+        let sent = list.clone();
+        self.action_entries(def, list);
+        stack.asked = Some((def, sent));
+        stack
+    }
+
+    /// **The open lists of window `def`'s verbs, as its actions read now.** A
+    /// press that opens a menu over something also holds it, and what the hold
+    /// makes possible is known only once the owner has answered. Answers the
+    /// windows whose picture changed.
+    pub(crate) fn reread_popups(&mut self, def: i32) -> Vec<i32> {
+        let mut read: Vec<(i32, Vec<menu::Entry>)> = Vec::new();
+        for (window, popups) in &self.popups {
+            let asked = popups.stack.as_ref().and_then(|s| s.asked.as_ref());
+            if let Some((_, sent)) = asked.filter(|(of, _)| *of == def) {
+                let mut entries = sent.clone();
+                self.action_entries(def, &mut entries);
+                read.push((*window, entries));
+            }
+        }
+        read.retain_mut(|(window, entries)| {
+            let stack = self.popups.get_mut(window).and_then(|p| p.stack.as_mut());
+            stack.is_some_and(|stack| stack.show(std::mem::take(entries)))
+        });
+        read.into_iter().map(|(window, _)| window).collect()
     }
 
     /// Closes the stack over window `def_id`, answering whether one was open.

@@ -1426,3 +1426,52 @@ fn the_loop_switch_flips_from_its_window_s_reading() {
         "on goes off at the first press"
     );
 }
+
+/// **A menu open over what a press held says it as it is held**: the press
+/// that opens it also makes the hold, and the owner's answer, which says what
+/// can be done with it, comes after the list is up. Both ways, and in a
+/// submenu that is open.
+#[test]
+fn an_open_menu_reads_the_actions_that_arrive_under_it() {
+    let mut host = host_from(
+        r#"{"type":"window","children":[
+            {"id":5,"type":"label","text":"a header","context":[
+                {"label":"Freeze","verb":"freeze"},
+                {"label":"Never","verb":"unfreeze","enabled":false},
+                {"label":"More","menu":[{"label":"Mute","verb":"mute"}]}]}]}"#,
+    );
+    let state = |on: bool| {
+        let mut said = reading("command");
+        said["enabled"] = on.into();
+        let mut never = reading("command");
+        never["enabled"] = true.into();
+        serde_json::json!({"freeze": said, "mute": said, "unfreeze": never})
+    };
+    publish_actions(&mut host, state(false));
+    let ctx = ctx();
+    let at = mid(rect_of(&host, &ctx, 5));
+    let mut gestures = Gestures::default();
+    gestures
+        .context(&mut host, &ctx, at.0, at.1)
+        .expect("a menu");
+    let shown = |host: &Host| -> Vec<Vec<bool>> {
+        let levels = &host.popup(1).expect("an open list").levels;
+        let enabled = |level: &crate::host::popup::Level| {
+            level.entries.iter().map(|entry| entry.enabled).collect()
+        };
+        levels.iter().map(enabled).collect()
+    };
+    assert_eq!(shown(&host), [vec![false, false, true]]);
+    let stack = host.popups.get_mut(&1).unwrap().stack.as_mut().unwrap();
+    stack.open_child(0, 2);
+    assert_eq!(shown(&host), [vec![false, false, true], vec![false]]);
+
+    publish_actions(&mut host, state(true));
+    assert_eq!(
+        shown(&host),
+        [vec![true, false, true], vec![true]],
+        "what its owner sent as off stays off"
+    );
+    publish_actions(&mut host, state(false));
+    assert_eq!(shown(&host), [vec![false, false, true], vec![false]]);
+}

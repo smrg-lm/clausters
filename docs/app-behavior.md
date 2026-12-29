@@ -507,6 +507,10 @@ code that keeps it lives.
   `Files::context_menu`).
   *(Decided 2026-12-12: a box's and a track's menus offered a new track and
   the heights of every row.)*
+- **An open menu says its verbs as they are now**: the press that opens it may
+  also hold what is under it, and what can be done with that is known once the
+  owner answers, so a list is read again when the window's actions change
+  (`Host::reread_popups`).
 - **A context menu holds its item, and ends with the bar's menu of its
   kind.** The press holds what it is over as a click does (a box or a track
   already held keeps the rest of what is held), the owner is told before a

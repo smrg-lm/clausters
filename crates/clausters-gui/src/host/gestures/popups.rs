@@ -83,24 +83,24 @@ fn open_title(
     // A list shows its actions as they read when it opens: a paste against
     // whatever another program copied since.
     host.clipboard.refresh();
-    let Some(mut entries) = host
+    let Some(sent) = host
         .window_def(ctx.def_id)
         .and_then(menubar::entries)
         .map(<[Entry]>::to_vec)
     else {
         return;
     };
-    host.action_entries(
-        menubar::owner_of(host.window_def(ctx.def_id), ctx.def_id),
-        &mut entries,
-    );
+    let owner = menubar::owner_of(host.window_def(ctx.def_id), ctx.def_id);
+    let mut entries = sent.clone();
+    host.action_entries(owner, &mut entries);
     if !menubar::live(&entries, title) {
         return;
     }
-    match menubar::list(&entries, title) {
+    match menubar::list(&sent, title) {
         Some(list) => {
             let size = popup::list_size(host.metrics_for(ctx.def_id));
-            let mut stack = Stack::new(Owner::Bar(title), list, Anchor::Below(rect), size);
+            let stack = Stack::new(Owner::Bar(title), list, Anchor::Below(rect), size);
+            let mut stack = host.asking(owner, stack);
             if walked {
                 stack.key(Walk::Down);
             }
@@ -924,7 +924,7 @@ impl Gestures {
         // **what the press held under the menu is told**, as a click's
         // hold is, before a pick reaches the owner
         super::effects::tell_marks(host, &mut out, def_id);
-        let Some((owner, mut entries)) = found else {
+        let Some((owner, entries)) = found else {
             if closed || !out.is_empty() {
                 out.push(GestureEffect::Redraw(def_id));
                 return Some(out);
@@ -934,25 +934,21 @@ impl Gestures {
         // **a menu that lists the window's verbs shows them as the bar
         // does**: available or not, checked or not, as they read now; one of
         // a widget in a dialog lists what is the dialog's
-        if matches!(owner, Owner::Own(_) | Owner::Ruler { .. })
-            || (matches!(owner, Owner::Context(_)) && host.dialog(def_id).is_none())
-        {
-            host.clipboard.refresh();
-            host.action_entries(
-                menubar::owner_of(host.window_def(def_id), def_id),
-                &mut entries,
-            );
-        }
+        let verbs = matches!(owner, Owner::Own(_) | Owner::Ruler { .. })
+            || (matches!(owner, Owner::Context(_)) && host.dialog(def_id).is_none());
         // A field's edit menu edits that field, so the field takes the focus
         // its menu acts on -- the caret and the selection show while it is up.
         if let Owner::Edit(id) = owner {
             super::focus::set(host, &mut out, ctx, Some(id));
         }
         let size = popup::list_size(host.metrics_for(def_id));
-        let others = host.open_popup(
-            def_id,
-            Stack::new(owner, entries, Anchor::At(cx as f32, cy as f32), size),
-        );
+        let mut stack = Stack::new(owner, entries, Anchor::At(cx as f32, cy as f32), size);
+        if verbs {
+            host.clipboard.refresh();
+            let of = menubar::owner_of(host.window_def(def_id), def_id);
+            stack = host.asking(of, stack);
+        }
+        let others = host.open_popup(def_id, stack);
         out.push(GestureEffect::Redraw(def_id));
         out.extend(others.into_iter().map(GestureEffect::Redraw));
         Some(out)
@@ -1035,7 +1031,7 @@ impl Gestures {
         rect: Rect,
         out: &mut Vec<GestureEffect>,
     ) -> bool {
-        let Some(mut entries) = host
+        let Some(entries) = host
             .window_def(ctx.def_id)
             .and_then(|t| t.find(id))
             .filter(|w| w.live)
@@ -1046,12 +1042,12 @@ impl Gestures {
         };
         // the window's actions as they read now, checked and available as on
         // the bar; a button in a dialog lists what is the dialog's
-        if host.dialog(ctx.def_id).is_none() {
-            host.clipboard.refresh();
-            host.action_entries(ctx.def_id, &mut entries);
-        }
         let size = popup::list_size(host.metrics_for(ctx.def_id));
         let mut stack = Stack::new(Owner::Button(id), entries, Anchor::Below(rect), size);
+        if host.dialog(ctx.def_id).is_none() {
+            host.clipboard.refresh();
+            stack = host.asking(ctx.def_id, stack);
+        }
         stack.origin = Some((rect.x, rect.y));
         let others = host.open_popup(ctx.def_id, stack);
         out.push(GestureEffect::Redraw(ctx.def_id));

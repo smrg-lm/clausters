@@ -145,6 +145,10 @@ pub struct Stack {
     pub levels: Vec<Level>,
     /// What has been typed to find an entry by its name.
     pub typed: super::type_ahead::TypeAhead,
+    /// The window whose actions its entries read as, and the first list as its
+    /// owner sent it, so that the actions are read again when they change
+    /// under an open list ([`Host::reread_popups`](super::Host)).
+    pub asked: Option<(i32, Vec<Entry>)>,
 }
 
 impl Stack {
@@ -158,7 +162,31 @@ impl Stack {
             text_size,
             levels: vec![Level::new(Vec::new(), entries)],
             typed: super::type_ahead::TypeAhead::default(),
+            asked: None,
         }
+    }
+
+    /// The first list shown as `entries`, each submenu open with it; one
+    /// whose row is no longer one closes. Answers whether anything changed.
+    pub fn show(&mut self, entries: Vec<Entry>) -> bool {
+        let mut changed = false;
+        let mut open = 0;
+        for level in &mut self.levels {
+            let list = level.path.iter().try_fold(&entries[..], |list, &row| {
+                list.get(row).and_then(Entry::submenu)
+            });
+            let Some(list) = list else {
+                break;
+            };
+            if level.entries != list {
+                level.entries = list.to_vec();
+                changed = true;
+            }
+            open += 1;
+        }
+        changed |= open < self.levels.len();
+        self.levels.truncate(open.max(1));
+        changed
     }
 
     /// The widget the stack hangs off, when it hangs off one.
