@@ -387,7 +387,7 @@ impl Application for AudioEditor {
                 let held = std::iter::once(&draft.file.target)
                     .chain(draft.file.sources.values().map(|s| &s.path))
                     .chain(elsewhere.read.iter().map(|(_, s)| &s.path))
-                    .chain(&elsewhere.open);
+                    .chain(elsewhere.open.iter().map(|(open, _)| open));
                 if held.into_iter().any(|held| same_file(held, &path)) {
                     return Err(format!(
                         "'{path}' is a file a take reads: a read is written elsewhere"

@@ -261,6 +261,10 @@ pub struct Outcome {
     /// **What the status bar is to say of what was done**, which was done.
     #[serde(skip)]
     pub notice: Option<String>,
+    /// **Why an operation that ended changed nothing**, as the status bar is
+    /// to say it.
+    #[serde(skip)]
+    pub declined: Option<String>,
     /// Destination and shape of the successfully written snapshot.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub saved: Option<Value>,
@@ -1953,8 +1957,8 @@ impl AudioEditor {
         let frames = self.length();
         let list = self.render_list(0, frames)?;
         let elsewhere = self.window_state.shared.elsewhere();
-        if elsewhere.open.iter().any(|open| same_file(open, &path)) {
-            return Err(crate::on_disk::open_elsewhere(&path, "audio"));
+        if let Some(why) = elsewhere.refuses(&path) {
+            return Err(why);
         }
         let read = (self.file.sources.iter())
             .chain(elsewhere.read.iter().map(|(id, source)| (id, source)))
@@ -2028,14 +2032,8 @@ impl AudioEditor {
             let peak = peaks.as_ref().map(|p| Envelope::of(p, from, to).peak());
             loudest.max(peak.unwrap_or(0.0))
         });
-        (loudest > 1.0).then(|| {
-            let over = clausters_core::analysis::statistics::db(f64::from(loudest));
-            let depth = crate::kinds::FORMATS.iter().find(|(_, f)| *f == format);
-            format!(
-                "saved: what passed full scale (by {over:.1} dB) was cut at it, as {} holds no more",
-                depth.map_or(format, |(name, _)| *name)
-            )
-        })
+        crate::kinds::cut_at_full_scale(f64::from(loudest), format)
+            .map(|cut| format!("saved: {cut}"))
     }
 
     /// **The step that writes the take's markers into the file at `path`**

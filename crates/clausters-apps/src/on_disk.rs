@@ -180,6 +180,11 @@ pub fn open_elsewhere(path: &str, app: &str) -> String {
     format!("{path} is open in another window, in the {app} editor")
 }
 
+/// What a save to `path` is told when another file of the same window is it.
+pub fn open_beside(path: &str) -> String {
+    format!("{} is open in this window too", crate::files::name(path))
+}
+
 /// **Whether two paths name one file**: the file each resolves to, where
 /// both exist on a disk, and otherwise the same absolute path, written
 /// either way (`./a` or `a`, a trailing separator). A page's storage has no

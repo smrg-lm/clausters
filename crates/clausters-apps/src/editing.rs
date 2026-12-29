@@ -1397,9 +1397,13 @@ impl Editing {
             if let Member::Audio(editor) = &seat.member {
                 let read = editor.files_read(own);
                 (elsewhere.read).extend(read.map(|(id, source)| (id, source.clone())));
-                (elsewhere.open).extend(editor.paths_open(own).map(str::to_string));
+                let app = own.is_none().then_some("audio");
+                (elsewhere.open).extend(editor.paths_open(own).map(|path| (path.into(), app)));
             } else if let Some(path) = self.document_path(at as MemberId) {
-                elsewhere.open.push(path);
+                let app = self
+                    .holder_of_file(&path)
+                    .map_or("multitrack", |(_, app)| app);
+                elsewhere.open.push((path, Some(app)));
             }
         }
         elsewhere
@@ -1675,6 +1679,14 @@ impl Editing {
     /// external one).
     pub fn event(&mut self, member: MemberId, event: &Event) -> Option<Turned> {
         self.select_member(member);
+        // **where a save goes is answered as the path is chosen**, before
+        // anything else is asked about it
+        if let Some(Member::Audio(editor)) = self.member(member)
+            && editor.asks_where()
+        {
+            let elsewhere = self.elsewhere(member, editor.focused_file());
+            self.shared.set_elsewhere(elsewhere);
+        }
         let version = self.version;
         let seat = self.seats.get_mut(member as usize)?;
         let structure = seat.structure;

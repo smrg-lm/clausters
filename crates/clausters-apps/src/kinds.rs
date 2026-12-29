@@ -230,6 +230,20 @@ pub fn opens(path: &str) -> Opens {
     }
 }
 
+/// **What a file written in `format` was cut by**, `peak` being the loudest
+/// sample of what it holds: a depth of integers holds nothing past full
+/// scale, so what is louder is written at it. `None` where nothing was.
+pub fn cut_at_full_scale(peak: f64, format: &str) -> Option<String> {
+    (format.starts_with("int") && peak > 1.0).then(|| {
+        let over = clausters_core::analysis::statistics::db(peak);
+        let depth = FORMATS.iter().find(|(_, f)| *f == format);
+        format!(
+            "what passed full scale (by {over:.1} dB) was cut at it, as {} holds no more",
+            depth.map_or(format, |(name, _)| *name)
+        )
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -251,7 +251,10 @@ impl Session {
             tasks.push(effect("echo", json!({"answer": outcome.answer})));
         }
         if let Some(said) = &outcome.notice {
-            tasks.push(effect("say", json!({ "reason": said })));
+            tasks.push(effect("say", json!({"reason": said, "news": true})));
+        }
+        if let Some(why) = &outcome.declined {
+            tasks.push(effect("say", json!({ "reason": why })));
         }
         if outcome.focus_changed {
             tasks.push(Task::ShowTransport);

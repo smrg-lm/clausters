@@ -2732,6 +2732,9 @@ code that keeps it lives.
   the last view of a file list retires its summaries and reads. A new window's
   clip waveforms can load immediately; requests to lists that no longer exist
   cannot occupy its fetch queue.
+- **What a depth of integers cut is said, by every write.** A save and an
+  export say by how much what passed full scale was cut
+  (`kinds::cut_at_full_scale`). Checked by `a_render_says_what_its_depth_cut`.
 - **A panel shown again is as it was left**, with its sizes and its places,
   for as long as its window is open. Checked by
   `a_panel_shown_again_is_as_it_was_left`.

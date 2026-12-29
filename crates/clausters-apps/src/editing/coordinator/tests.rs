@@ -1396,6 +1396,35 @@ fn answered(seq: i64, editing: &Editing, ids: &BTreeMap<String, i64>, button: &s
         "args": [ids[&format!("close:{button}")], seq, editing.version(), "click"]})
 }
 
+/// **A Save as over a file open somewhere is refused as its path is chosen**,
+/// before the depth is asked for: in the words of where it is open.
+#[test]
+fn a_save_as_over_an_open_file_is_refused_before_its_depth() {
+    let mut editing = Editing::new();
+    let mut client = Client::new();
+    let (member, ids) = asking(&mut client, &mut editing);
+    let action = json!({"verb": "openFile", "paths": ["/in/other.wav"], "window": true});
+    client.run(&mut editing, member, action);
+    let chosen = |client: &mut Client, editing: &mut Editing, seq: i64, path: &str| {
+        let action = verb_of_window(seq, editing, "save_as");
+        client.run(editing, member, action);
+        client.effects.clear();
+        let action = json!({"verb": "event", "addr": "/gui_event", "window": true,
+            "args": [ids["file"], seq + 1, editing.version(), "chosen", "WAV", path]});
+        client.run(editing, member, action);
+        json!(client.effects).to_string()
+    };
+    let said = chosen(&mut client, &mut editing, 1, "/in/take3.wav");
+    assert!(
+        said.contains("take3.wav is open in this window too"),
+        "{said}"
+    );
+    let depth = |said: &str| said.contains(&format!("\"widget\":{}", ids["depth"]));
+    assert!(!depth(&said), "no depth is asked: {said}");
+    let said = chosen(&mut client, &mut editing, 5, "/in/free.wav");
+    assert!(depth(&said), "{said}");
+}
+
 fn closes(client: &Client) -> bool {
     client.effects.iter().any(|e| e["kind"] == "closeWindow")
 }

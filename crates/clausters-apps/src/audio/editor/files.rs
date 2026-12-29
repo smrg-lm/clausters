@@ -375,8 +375,11 @@ impl AudioEditor {
     /// **What the window's status bar says of the file shown**: its sample
     /// rate, its bit depth and its format, from what the editor holds of it
     /// (nothing is read from the disk for it). A file not made yet says its
-    /// rate alone.
+    /// rate alone, and a window with none open says nothing.
     pub fn status_items(&self) -> Value {
+        if !self.open_files.open {
+            return Value::Array(Vec::new());
+        }
         let mut items = vec![crate::chrome::rate_fact(self.file.rate)];
         items.extend(self.written_as().and_then(crate::chrome::depth_fact));
         let container = self.file.codec.clone().or_else(|| {
@@ -446,12 +449,12 @@ impl AudioEditor {
     }
 
     /// **The statistics of the take as it is**, when a measure ran over
-    /// this revision of it.
+    /// this revision of it. `None` with no file open.
     pub(crate) fn statistics(&self) -> Option<&clausters_core::analysis::statistics::Report> {
         self.file
             .statistics
             .as_ref()
-            .filter(|(revision, _)| *revision == self.file.revision)
+            .filter(|(revision, _)| self.open_files.open && *revision == self.file.revision)
             .map(|(_, report)| report)
     }
 
@@ -684,6 +687,11 @@ impl AudioEditor {
             None,
             forms::corrections(self.window_state.dialogs.open(form, values)),
         )
+    }
+
+    /// Whether the window is asking where to save its file.
+    pub(crate) fn asks_where(&self) -> bool {
+        (self.window_state.dialogs.up()).is_some_and(|open| open.form == Form::SaveAs)
     }
 
     pub(crate) fn saves_from(&self, widget: i64, tag: &str, values: &[Value]) -> bool {
@@ -965,6 +973,13 @@ impl AudioEditor {
                             forms::corrections(hidden),
                         );
                     };
+                    // a file open somewhere is not saved over, whatever the
+                    // depth: said before it is asked for
+                    if let Some(why) = self.window_state.shared.elsewhere().refuses(&path) {
+                        self.window_state.leaving = None;
+                        let hidden = self.window_state.dialogs.hide();
+                        return (Some(why), forms::corrections(hidden));
+                    }
                     let depth = [
                         (forms::PATH.to_string(), path),
                         (

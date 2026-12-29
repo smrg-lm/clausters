@@ -73,8 +73,22 @@ struct Held {
 pub(crate) struct Elsewhere {
     /// The files the other takes read.
     pub read: Vec<(SourceId, FileSource)>,
-    /// The files other windows, or the other files of a window, have open.
-    pub open: Vec<String>,
+    /// The files other windows have open, with the application of each, or
+    /// the other files of this one, with none.
+    pub open: Vec<(String, Option<&'static str>)>,
+}
+
+impl Elsewhere {
+    /// **Why a save is not written over `path`**, where something else has it
+    /// open.
+    pub(crate) fn refuses(&self, path: &str) -> Option<String> {
+        let (_, app) =
+            (self.open.iter()).find(|(open, _)| crate::on_disk::same_file(open, path))?;
+        Some(match app {
+            Some(app) => crate::on_disk::open_elsewhere(path, app),
+            None => crate::on_disk::open_beside(path),
+        })
+    }
 }
 
 impl Held {

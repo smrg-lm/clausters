@@ -153,7 +153,7 @@ impl AudioEditor {
         out.delete_files.push(measured.statistics);
         let peak = report.channels.iter().map(|c| c.peak).fold(0.0, f32::max);
         if peak <= 0.0 {
-            out.notice = Some("the selection is silent: no gain normalizes it".into());
+            out.declined = Some("the selection is silent: no gain normalizes it".into());
             return Ok(());
         }
         let wanted = amplitude(measured.target) as f32;
@@ -233,7 +233,7 @@ mod tests {
             e.file.presentation.selection = None;
             let mut out = Outcome::default();
             e.land_level(measured, &mut out).unwrap();
-            assert_eq!(out.notice.is_some(), peak == 0.0);
+            assert_eq!(out.declined.is_some(), peak == 0.0);
             let made = out.continued.map(|next| {
                 assert_eq!(next.values[2..], [json!(10), json!(20)]);
                 let mut done = Outcome::default();

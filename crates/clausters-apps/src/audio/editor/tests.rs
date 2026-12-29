@@ -1158,6 +1158,22 @@ fn the_close_file_entry_names_the_focused_file_by_its_identity() {
     assert_eq!(closed["restructure"], true, "drawn again, empty");
 }
 
+/// **A window with no file open says nothing of the one closed**: neither its
+/// statistics nor its rate and depth in the status bar.
+#[test]
+fn a_closed_file_is_said_nowhere() {
+    let mut editor = opened(1);
+    let mut measured = clausters_core::analysis::statistics::Statistics::new(1, 48_000.0);
+    measured.push(&[0.5, -0.25]);
+    editor.file.statistics = Some((editor.file.revision, measured.finish()));
+    assert!(editor.statistics().is_some());
+    assert_ne!(editor.status_items(), json!([]));
+    let file = editor.file.id.0;
+    call(&mut editor, json!({"verb": "close_file", "file": file}));
+    assert!(editor.statistics().is_none());
+    assert_eq!(editor.status_items(), json!([]));
+}
+
 /// **An editor with no file open** is the application on its own: its window
 /// keeps the menu bar, the file list and the dialogs and says how to open a
 /// file where the take would be; the window's own verbs are answered and
