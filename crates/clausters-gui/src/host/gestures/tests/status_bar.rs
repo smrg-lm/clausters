@@ -340,13 +340,9 @@ fn an_undo_says_what_it_took_back() {
         line.text.clone()
     };
     let none = serde_json::Map::new();
-    let verb = |name: &str| {
-        let performing = Performing {
-            verb: name.into(),
-            picked: None,
-        };
-        Some(Line::of_verb(1, &performing, &none))
-    };
+    // as a key and a menu's entry tell it to the owner
+    let told = |name: &str| ["menu", name].map(|s| OscType::String(s.into()));
+    let verb = |name: &str| Line::of_event(1, "window", &none, &told(name), None);
     let mut effects = Vec::new();
     for (name, step, said) in [
         ("undo", "Cut", "Undo: Cut"),
@@ -354,7 +350,7 @@ fn an_undo_says_what_it_took_back() {
         ("redo", "Apply echo", "Redo: Apply echo"),
         ("reverse", "Apply echo", "Reverse"),
     ] {
-        host.say_report(1, verb(name), &[]);
+        host.say_report(1, verb(name), &told(name));
         host.say_did(1, "History: a state", Some(step), &mut effects);
         host.say_did(1, "History: a state", Some(step), &mut effects);
         assert_eq!(last(&host), said);

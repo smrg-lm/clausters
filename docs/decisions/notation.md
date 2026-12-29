@@ -1402,6 +1402,6 @@ kept how far the note was from the key.
 on a page does and what a note written on that line is read as. Keeping the
 distance gives the note back when it goes up and down again, but moves a
 chromatic note onto others that nobody wrote and the key does not hold (a G
-sharp here, a B sharp from an A sharp); undo is what gives a note back, and `+`
-and `-` write a sign. By octaves the letter is the same, and so is its sign, a
+sharp here, a B sharp from an A sharp); undo is what gives a note back, and the
+palette's accidentals write a sign. By octaves the letter is the same, and so is its sign, a
 forced one included; on another letter a forced sign is left behind.

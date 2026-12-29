@@ -243,7 +243,13 @@ impl Line {
         Some(Line {
             kind: Kind::Did,
             widget: Some(widget),
-            verb: if tag.is_empty() { "value" } else { tag }.to_string(),
+            // a verb told to the owner is that verb, whatever carried it
+            verb: match tag {
+                "" => "value",
+                "menu" => string_arg(args, 1)?,
+                tag => tag,
+            }
+            .to_string(),
             text,
         })
     }
