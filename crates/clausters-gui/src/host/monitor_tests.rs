@@ -113,9 +113,10 @@ const BUILT: [&str; 9] = [
     "/graph_new",
 ];
 
-/// What a play sends once the take is made: how the pass ends, where it
+/// What a play sends once the take is made: its meter empty, how the pass ends, where it
 /// starts, and the transport rolling.
-const PASS: [&str; 4] = [
+const PASS: [&str; 5] = [
+    "/node_set",
     "/transport_loop",
     "/transport_end",
     "/transport_locateSample",

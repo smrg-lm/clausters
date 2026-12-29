@@ -965,8 +965,10 @@ impl Effects {
                 };
                 // as tall as what it holds: a row that said no height would
                 // leave the panel with none, and nothing to scroll
+                // Packed, so its value has the width of the widest it may show
+                // and its name what is left.
                 controls.push(json!({"type": "layout", "flow": "row", "hug": true,
-                                     "children": [named, text]}));
+                                     "pack": true, "children": [named, text]}));
                 if let Some(props) = widget.as_object_mut() {
                     props.remove("weight");
                     controls.push(widget);
@@ -1706,6 +1708,9 @@ mod tests {
             panic!("room alone: {:?}", sections[2].1)
         };
         assert_eq!(named["children"][0]["text"], "room");
+        // its value keeps the width of its widest, which only a packed row gives
+        assert_eq!(named["pack"], true);
+        assert!(named["children"][1]["widest"].is_string());
         assert_eq!(control["type"], "slider");
         let shown = fx.corrections(&ids, &[verb], &[], &|_, _| View::default());
         let ctl = ids["fx:ctl:0"];

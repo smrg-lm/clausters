@@ -36,7 +36,8 @@ configuration (see the server book's
 [configuration](https://clausters.readthedocs.io/en/latest/configuration.html)).
 
 The status line says the last thing done, by the name its menu gives it, or in
-a few words for what you did with the pointer. A refusal is written there in
+a few words for what you did with the pointer; an undo and a redo name what they
+took back or did again. A refusal is written there in
 red with its reason, until the next edit. A line longer than the window is read
 whole by resting the pointer on it, or by clicking it, which lists the ones
 before it too.

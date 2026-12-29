@@ -1539,7 +1539,7 @@ impl Host {
                 }
                 "did" => {
                     let what = effect["text"].as_str().unwrap_or_default();
-                    self.say_did(def_id, what, &mut fx);
+                    self.say_did(def_id, what, effect["step"].as_str(), &mut fx);
                 }
                 "clipboard" => {
                     let doc = effect["document"].as_str().unwrap_or_default();

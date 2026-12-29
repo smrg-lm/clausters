@@ -85,12 +85,28 @@ impl Host {
 
     /// **What the owner of window `def_id` did with the last report**, said
     /// where the report itself said nothing: a list or a dialog reports what
-    /// was pressed, and only its owner knows what that did.
+    /// was pressed, and only its owner knows what that did. An undo or a redo
+    /// says of itself only that, so its line names the entry it stepped over,
+    /// `step`.
     #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
-    pub(crate) fn say_did(&self, def_id: i32, what: &str, effects: &mut Vec<HostEffect>) {
-        let waits = (self.status.borrow().get(&def_id)).is_some_and(|s| s.unsaid);
-        if waits {
-            self.say_late(def_id, Line::of_owner(what), effects);
+    pub(crate) fn say_did(
+        &self,
+        def_id: i32,
+        what: &str,
+        step: Option<&str>,
+        effects: &mut Vec<HostEffect>,
+    ) {
+        let line = {
+            let status = self.status.borrow();
+            let said = status.get(&def_id);
+            if said.is_some_and(|s| s.unsaid) {
+                Some(Line::of_owner(what))
+            } else {
+                (step.zip(said.and_then(Status::last))).and_then(|(step, last)| last.stepped(step))
+            }
+        };
+        if let Some(line) = line {
+            self.say_late(def_id, line, effects);
         }
     }
 

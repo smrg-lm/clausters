@@ -285,7 +285,9 @@ click on it or **Edit → Select all**.
 **Process → Processes** shows a panel right of the take: the same
 browser and chain the multitrack's effects panel shows, over a list of effects
 in your hand. Insert, reorder, bypass and set them there; applied, the
-selection is rendered through the list into a new file the take then reads. The
+selection is rendered through the list into a new file the take then reads,
+leaving out what is bypassed (with everything bypassed there is nothing to
+apply, and it says so). The
 list stays, so the same processes can be applied to another selection. A region
 of the multitrack is processed by the same render. **Plugin editor** opens a
 plugin's own window over the effect as it is heard, where Ctrl+Z and

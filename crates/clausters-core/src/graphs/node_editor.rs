@@ -467,6 +467,12 @@ fn row(node: i32, c: &Control) -> Value {
 pub fn widget(c: &Control, value: f64) -> Value {
     let (min, max, exp) = c.range();
     let step = c.step();
+    let measured = |mut widget: Value| {
+        if !c.unit().is_empty() {
+            widget["suffix"] = json!(format!(" {}", c.unit()));
+        }
+        widget
+    };
     if c.lists() {
         let values: Vec<f64> = (0..c.labels.len()).map(|i| min + i as f64 * step).collect();
         let index = ((value - min) / step).round().max(0.0) as usize;
@@ -477,15 +483,17 @@ pub fn widget(c: &Control, value: f64) -> Value {
     } else if step > 0.0 && (max - min) / step > MAX_DETENTS {
         // More steps than a groove has room for -- a bus number, a count: a
         // number moved a step at a time.
-        json!({"type": "number", "min": min, "max": max, "step": step,
-               "value": value, "stepper": true, "weight": 2})
+        measured(
+            json!({"type": "number", "min": min, "max": max, "step": step,
+               "value": value, "stepper": true, "weight": 2}),
+        )
     } else {
         let mut slider = json!({"type": "slider", "min": min, "max": max, "step": step,
                                 "value": value, "readout": false, "weight": 2});
         if exp {
             slider["warp"] = json!("exp");
         }
-        slider
+        measured(slider)
     }
 }
 

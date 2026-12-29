@@ -19,6 +19,9 @@ use super::*;
 /// Why a plugin's editor does not open over an effect that is not heard.
 const UNHEARD: &str = "a plugin's editor opens over the effect as it sounds: turn Hear on";
 
+/// Why a list with every effect bypassed is not applied.
+pub(super) const ALL_BYPASSED: &str = "every process is bypassed, so there is nothing to apply";
+
 /// The region a take's process renders, and the track it is alone on.
 const REGION: NodeId = NodeId(2);
 const TRACK: NodeId = NodeId(1);
@@ -33,12 +36,22 @@ pub struct Process {
     pub sends: Vec<OscMessage>,
 }
 
+impl Process {
+    /// Whether any of its effects is not bypassed.
+    pub(super) fn heard(&self) -> bool {
+        self.processes.iter().any(|e| !e.bypass)
+    }
+}
+
 impl AudioEditor {
     /// **`process` rendered over the selection**, in place of what it read;
     /// with nothing selected it is refused, as every process is.
     pub(super) fn process(&mut self, process: &Process) -> Result<Edited, String> {
         if process.processes.is_empty() {
             return Err("a process names its effects".into());
+        }
+        if !process.heard() {
+            return Err(ALL_BYPASSED.into());
         }
         if let Some(why) = self.banded("apply") {
             return Err(why.into());
@@ -111,7 +124,8 @@ impl AudioEditor {
         let made = self.tree_of(&[part(id, 0, frames)]);
         let mut steps = vec![step];
         let replaced = self.put_over(start, frames, made, "process", &mut steps)?;
-        let names: Vec<&str> = process.processes.iter().map(Effect::called).collect();
+        let heard = process.processes.iter().filter(|e| !e.bypass);
+        let names: Vec<&str> = heard.map(Effect::called).collect();
         Ok(Some((
             format!("apply {}", names.join(", ")),
             replaced,
@@ -476,6 +490,30 @@ mod tests {
         for verb in ["reverse", "apply"] {
             assert!(states(&e)[verb].enabled, "{verb}");
         }
+    }
+
+    /// **An effect bypassed is not applied**: a list of them alone changes
+    /// nothing, so Apply is not offered and refused; and one among others
+    /// is not in the history's words.
+    #[test]
+    fn a_process_bypassed_is_not_applied() {
+        let mut e = editor();
+        e.file.presentation.selection = Some((0, 48_000));
+        let mut process = halving();
+        let mut off = process.processes[0].clone();
+        off.id = 2;
+        off.name = Some("off".into());
+        off.bypass = true;
+        process.processes.push(off);
+        let (label, ..) = e.process(&process).unwrap().unwrap();
+        assert_eq!(label, "apply mono_halve");
+        process.processes.remove(0);
+        assert_eq!(e.process(&process).unwrap_err(), ALL_BYPASSED);
+        e.window_state.processes = process.processes;
+        e.window_state.processes_visible = true;
+        e.file.presentation.selection = Some((0, 48_000));
+        let states = e.actions(0, ServerInstance::default(), false, false, false, false);
+        assert!(!states["apply"].enabled, "{:?}", states["apply"]);
     }
 
     /// **A def nobody knows is refused**, and nothing is rendered; with no

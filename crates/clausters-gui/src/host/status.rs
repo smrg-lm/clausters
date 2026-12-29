@@ -99,6 +99,7 @@
 
 use std::collections::VecDeque;
 
+use clausters_core::graphs::node_editor::format_value;
 use clausters_core::wire::osc::OscType;
 
 use super::protocol::string_arg;
@@ -224,10 +225,14 @@ impl Line {
                 let change = props
                     .get("change")
                     .and_then(crate::host::widget::parse::truthy);
+                let range = Range::parse(props);
+                // a measure is said in its unit, as it is written beside it
+                let measure = (!range.suffix.is_empty() && range.law() != Warp::Fader)
+                    .then(|| format!("{}{}", format_value(number, ""), range.suffix));
                 let plain = match change {
                     Some(true) => Held::Change(number),
-                    _ if Range::parse(props).law() == Warp::Fader => Held::Level(number as f32),
-                    _ => Held::Number(number),
+                    _ if range.law() == Warp::Fader => Held::Level(number as f32),
+                    _ => (measure.as_deref()).map_or(Held::Number(number), Held::Written),
                 };
                 held(written.map_or(plain, Held::Written))?
             }
@@ -297,6 +302,16 @@ impl Line {
             verb: what.to_string(),
             text: what.to_string(),
         }
+    }
+
+    /// This line of an undo or a redo with the entry it stepped over, `step`;
+    /// `None` for a line of anything else, or that names one.
+    pub fn stepped(&self, step: &str) -> Option<Line> {
+        let walks = self.kind == Kind::Did && matches!(self.verb.as_str(), "undo" | "redo");
+        (walks && !self.text.contains(": ")).then(|| Line {
+            text: format!("{}: {step}", self.text),
+            ..self.clone()
+        })
     }
 
     /// **Whether a report says what is held or where the focus is**, which is
@@ -1241,6 +1256,14 @@ mod tests {
         assert_eq!(
             said("slider", r#"{"tip":"Level"}"#, &[OscType::Float(0.5)]),
             Some("Level 0.5".into())
+        );
+        assert_eq!(
+            said(
+                "slider",
+                r#"{"tip":"Cutoff","max":20000,"suffix":" Hz"}"#,
+                &[OscType::Float(1234.567)]
+            ),
+            Some("Cutoff 1235 Hz".into())
         );
         let half = [OscType::Float(0.5)];
         assert_eq!(

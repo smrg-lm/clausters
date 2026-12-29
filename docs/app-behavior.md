@@ -539,6 +539,9 @@ code that keeps it lives.
   ruler, its markers and sections, the range, and every application's
   items had none; 2026-12-22: the menu over a box had nothing that edits the
   box, and a page's was a note's over everything.)*
+- **An undo and a redo say what they stepped over**, in the entry's words
+  ("Undo: Apply echo"), since what a step changes may be out of view
+  (`Host::say_did`).
 - **A verb that changes nothing says so.** A menu entry, a key or a tool whose
   verb finds nothing to change answers with why on the status bar, as a
   refusal does, rather than doing nothing silently. *(Found 2026-12-17: an

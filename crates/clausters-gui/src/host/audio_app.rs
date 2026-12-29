@@ -2471,8 +2471,8 @@ impl App {
                 "props": {"status_items": items}}));
         }
         effects.extend(self.history(def_id));
-        if let Some(did) = self.did(def_id) {
-            effects.push(json!({"kind": "did", "text": did}));
+        if let Some((did, step)) = self.did(def_id) {
+            effects.push(json!({"kind": "did", "text": did, "step": step}));
         }
         let actions = self.actions(def_id);
         self.out.send(
@@ -2676,12 +2676,14 @@ impl App {
 
     /// **What the turn of window `def_id` that ends did to its history**, in
     /// the entry's words: what its status bar says where the hand's report
-    /// said nothing of it.
-    fn did(&mut self, def_id: i32) -> Option<String> {
+    /// said nothing of it, and the entry an undo or a redo stepped over, which
+    /// their line names.
+    fn did(&mut self, def_id: i32) -> Option<(String, Option<String>)> {
         let member = self.windows.get(&def_id)?.member;
         let stands = self.editing.stands(member)?;
         let window = self.windows.get_mut(&def_id)?;
-        let did = (window.stood.as_ref()).and_then(|was| stands.since(was));
+        let did =
+            (window.stood.as_ref()).and_then(|was| Some((stands.since(was)?, stands.step(was))));
         window.stood = Some(stands);
         did
     }

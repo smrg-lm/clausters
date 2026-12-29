@@ -7,7 +7,7 @@
 //! alone.
 
 use super::*;
-use crate::host::status::{Kind, Player};
+use crate::host::status::{Kind, Line, Performing, Player};
 
 /// A window with a bar and one widget in it. Deliberately not through
 /// `host_from`, which turns the bar off for every other test in this file.
@@ -321,12 +321,44 @@ fn a_dialog_s_answer_refused_is_not_covered_by_its_verb() {
         ..Default::default()
     };
     host.settle(owner, refused, &mut effects);
-    host.say_did(1, "Render", &mut effects);
+    host.say_did(1, "Render", None, &mut effects);
     assert!(last(&host).contains("bass.wav"), "{}", last(&host));
 
     host.say_report(1, None, &chosen);
-    host.say_did(1, "Render", &mut effects);
+    host.say_did(1, "Render", None, &mut effects);
     assert_eq!(last(&host), "Render");
+}
+
+/// **An undo and a redo say what they stepped over**, once the owner has:
+/// each one's line is of its own entry, and an edit's is left as it is.
+#[test]
+fn an_undo_says_what_it_took_back() {
+    let host = barred_host();
+    let last = |host: &Host| {
+        let statuses = host.statuses();
+        let line = statuses.get(&1).and_then(|s| s.last()).expect("a line");
+        line.text.clone()
+    };
+    let none = serde_json::Map::new();
+    let verb = |name: &str| {
+        let performing = Performing {
+            verb: name.into(),
+            picked: None,
+        };
+        Some(Line::of_verb(1, &performing, &none))
+    };
+    let mut effects = Vec::new();
+    for (name, step, said) in [
+        ("undo", "Cut", "Undo: Cut"),
+        ("undo", "Apply echo", "Undo: Apply echo"),
+        ("redo", "Apply echo", "Redo: Apply echo"),
+        ("reverse", "Apply echo", "Reverse"),
+    ] {
+        host.say_report(1, verb(name), &[]);
+        host.say_did(1, "History: a state", Some(step), &mut effects);
+        host.say_did(1, "History: a state", Some(step), &mut effects);
+        assert_eq!(last(&host), said);
+    }
 }
 
 #[test]
@@ -1023,7 +1055,7 @@ fn a_markers_verb_is_said_as_its_menu_names_it() {
     let line = |verb: &str| {
         let args = [OscType::String("markers".into())];
         let none = serde_json::Map::new();
-        let verb = crate::host::status::Performing {
+        let verb = Performing {
             verb: verb.to_string(),
             picked: None,
         };

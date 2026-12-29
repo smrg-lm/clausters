@@ -140,6 +140,23 @@ impl Stands {
         }
         self.done.as_deref().map(sentence)
     }
+
+    /// **The entry one step from `was` to here took back or did again**, in
+    /// its words, which an undo or a redo says. `None` where it was no such
+    /// step.
+    #[must_use]
+    pub fn step(&self, was: &Stands) -> Option<String> {
+        let label = if self.of != was.of {
+            None
+        } else if self.at + 1 == was.at {
+            was.done.as_deref()
+        } else if self.at == was.at + 1 {
+            self.done.as_deref()
+        } else {
+            None
+        };
+        label.map(sentence)
+    }
 }
 
 /// An entry's label as a row says it: its first letter a capital.
@@ -260,6 +277,15 @@ mod tests {
         assert_eq!(said(&history), None);
         history.step(Direction::To(1));
         assert_eq!(said(&history).as_deref(), Some("History: Cut"));
+        // an undo and a redo name the entry they step over
+        let (undone, all) = (Stands::of(&history), {
+            history.step(Direction::To(2));
+            Stands::of(&history)
+        });
+        assert_eq!(undone.step(&all).as_deref(), Some("Paste"));
+        assert_eq!(all.step(&undone).as_deref(), Some("Paste"));
+        assert_eq!(all.step(&all), None);
+        history.step(Direction::To(1));
         // an edit over what was undone is the edit
         history.record(edit(structure, "join"));
         assert_eq!(said(&history).as_deref(), Some("Join"));

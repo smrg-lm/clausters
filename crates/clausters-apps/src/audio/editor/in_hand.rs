@@ -85,10 +85,16 @@ impl AudioEditor {
             Some(InHand::Effects) if self.window_state.processes.is_empty() => {
                 Err("the processes' list is empty".into())
             }
-            Some(InHand::Effects) => Ok(Command::Process(Box::new(process::Process {
-                processes: self.window_state.processes.clone(),
-                ..Default::default()
-            }))),
+            Some(InHand::Effects) => {
+                let process = process::Process {
+                    processes: self.window_state.processes.clone(),
+                    ..Default::default()
+                };
+                if !process.heard() {
+                    return Err(process::ALL_BYPASSED.into());
+                }
+                Ok(Command::Process(Box::new(process)))
+            }
         }
     }
 
