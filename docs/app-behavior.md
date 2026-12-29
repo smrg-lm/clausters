@@ -2422,7 +2422,10 @@ code that keeps it lives.
   are dropped one kind at a time. Files dragged in from the desktop's file
   manager are dropped the same way; onto a page they are copied first into
   its storage's `/dropped/`, and read there: a path from the root, which
-  names the same file from whatever folder the document is saved in.
+  names the same file from whatever folder the document is saved in. A file
+  that is there already, byte for byte, is that one and is not copied again,
+  so dragged in twice it is one source, as on a desktop. What would land
+  under the last track is marked on the row a new one takes.
 - **Only the named surfaces take a drop, each with one meaning.** Nothing
   else in a window takes one, with no default over the rest of it, since two
   applications read the same kinds and a default would have to guess which;

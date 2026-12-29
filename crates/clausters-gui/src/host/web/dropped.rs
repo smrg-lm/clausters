@@ -14,7 +14,8 @@
 //!
 //! **Where they go: `/dropped`**, at the storage's root, each under its own
 //! name or the name a copy is given beside one already there
-//! ([`copy_name`]), so nothing there is replaced. A file dragged in from
+//! ([`copy_name`]), so nothing there is replaced; one that is there already
+//! is not copied again ([`name_in`]). A file dragged in from
 //! the desktop is outside the folder of whatever takes it, on a desktop as
 //! in a page, and a target that keeps its files in a folder of its own
 //! copies or moves them there as it would any other.
@@ -25,7 +26,7 @@ use std::rc::Rc;
 use wasm_bindgen::prelude::Closure;
 use wasm_bindgen::{JsCast, JsValue};
 
-use super::files::{field, list_opfs, write_blob};
+use super::files::{field, holds_opfs, list_opfs, write_blob};
 use super::{CanvasOf, HostEvent, HostId, WebApp, WebEvent, web_proxy};
 use crate::host::files::{copy_name, join};
 use crate::host::front::dock::Docked;
@@ -53,6 +54,13 @@ pub(super) enum Drag {
         at: (f64, f64),
         files: Vec<(String, JsValue)>,
     },
+}
+
+/// **A file let go, named in the page's storage**: its path there, and the
+/// browser's `File` to copy to it, none where the storage holds it already.
+pub(super) struct Named {
+    path: String,
+    copy: Option<JsValue>,
 }
 
 /// The listeners on a canvas, removed when it goes.
@@ -245,8 +253,8 @@ impl WebApp {
     /// **The names the files let go are to have** in the page's storage:
     /// offered under them, and copied there and dropped where they are
     /// taken.
-    pub(super) fn on_drop_named(&mut self, named: Vec<(String, JsValue)>) {
-        let paths: Vec<String> = named.iter().map(|(path, _)| path.clone()).collect();
+    pub(super) fn on_drop_named(&mut self, named: Vec<Named>) {
+        let paths: Vec<String> = named.iter().map(|n| n.path.clone()).collect();
         if paths.is_empty() {
             self.outside_left();
             return;
@@ -258,7 +266,10 @@ impl WebApp {
         let host = self.id;
         wasm_bindgen_futures::spawn_local(async move {
             let mut copied = true;
-            for (path, file) in named {
+            for Named { path, copy } in named {
+                let Some(file) = copy else {
+                    continue;
+                };
                 if let Err(e) = write_blob(&path, file).await {
                     super::log(&format!("{path}: not copied into the page's storage: {e}"));
                     copied = false;
@@ -282,18 +293,33 @@ impl WebApp {
     }
 }
 
-/// **Each file's place in [`DROPPED`]**: its own name, or the name a copy
-/// is given beside what is there and beside the others let go with it.
-async fn name_in(files: Vec<(String, JsValue)>) -> Vec<(String, JsValue)> {
-    let mut taken: Vec<String> = list_opfs(DROPPED)
+/// **Each file's place in [`DROPPED`]**, and whether it is to be copied
+/// there: its own name, or the name a copy is given beside what is there and
+/// beside the others let go with it. A file that is there already, byte for
+/// byte, under its name or one of its copies', is that one: dragged in twice
+/// it is one file, as it is on a desktop, where both drags name its path.
+async fn name_in(files: Vec<(String, JsValue)>) -> Vec<Named> {
+    let there: Vec<String> = list_opfs(DROPPED)
         .await
         .map(|l| l.entries.into_iter().map(|e| e.name).collect())
         .unwrap_or_default();
-    let mut out = Vec::new();
+    let mut out: Vec<Named> = Vec::new();
     for (name, file) in files {
-        let name = copy_name(&name, |n| taken.iter().any(|t| t == n));
-        taken.push(name.clone());
-        out.push((join(DROPPED, &name), file));
+        // the names that hold something else
+        let mut others: Vec<String> = Vec::new();
+        let (path, copy) = loop {
+            let name = copy_name(&name, |n| others.iter().any(|t| t == n));
+            let path = join(DROPPED, &name);
+            if there.contains(&name) {
+                if holds_opfs(&path, &file).await.unwrap_or(false) {
+                    break (path, None);
+                }
+            } else if !out.iter().any(|n| n.path == path) {
+                break (path, Some(file));
+            }
+            others.push(name);
+        };
+        out.push(Named { path, copy });
     }
     out
 }

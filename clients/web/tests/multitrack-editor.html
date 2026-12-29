@@ -218,6 +218,18 @@
         if (!named.includes('"/dropped/dragged.wav"')) {
           throw new Error(`the dropped file is not named by its whole path: ${named}`);
         }
+        // dragged in again it is the same file, and the same source
+        const placed = count();
+        drag("dragenter", ...at);
+        drag("dragover", ...at);
+        await sleep(200);
+        drag("dragover", ...at);
+        await sleep(200);
+        drag("drop", ...at);
+        await until(async () => { await editor.output(); return count() > placed; },
+          "the file dragged in again was never placed on the track");
+        const copies = (await opfs.listDirectory("dropped")).filter((name) => name.startsWith("dragged"));
+        if (copies.length !== 1) throw new Error(`the same file was copied again: ${copies}`);
         log("dropped: a file dragged in was copied into dropped/ and placed on the track under it");
 
         // **An armed track records the microphone**, the simulated one the

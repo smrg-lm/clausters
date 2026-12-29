@@ -213,4 +213,5 @@ taken only where it has a meaning:
 
 Anywhere else, and for a kind the place does not take, the pointer says the
 drop is refused. In a page, files dragged in from the desktop are first copied
-into the storage's `/dropped/` folder.
+into the storage's `/dropped/` folder; one that is there already is not copied
+again.

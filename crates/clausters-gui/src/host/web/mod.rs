@@ -289,7 +289,7 @@ enum WebEvent {
     Dragged { to: CanvasOf, drag: dropped::Drag },
     /// The files let go, each under the path it is to have in the page's
     /// storage and its browser's `File` (`dropped`).
-    DropNamed(Vec<(String, JsValue)>),
+    DropNamed(Vec<dropped::Named>),
     /// The files let go were copied into the page's storage, or not all of
     /// them could be (`dropped`).
     DropCopied(bool),

@@ -521,6 +521,36 @@ pub(super) async fn read_opfs(path: &str) -> Result<Vec<u8>, String> {
     Ok(js_sys::Uint8Array::new(&buffer).to_vec())
 }
 
+/// **Whether `path` holds what `data` does**, a browser's `File`: as long, and
+/// then the same bytes, read a stretch at a time so that a long take never
+/// comes into this memory whole.
+pub(super) async fn holds_opfs(path: &str, data: &JsValue) -> Result<bool, String> {
+    /// How many bytes are compared at a time.
+    const STRETCH: f64 = 4.0 * 1024.0 * 1024.0;
+    let held = call(&file_handle(path).await?, "getFile", &[]).await?;
+    let size = |file: &JsValue| field(file, "size").as_f64();
+    let Some(length) = size(&held).filter(|n| size(data) == Some(*n)) else {
+        return Ok(false);
+    };
+    let mut at = 0.0;
+    while at < length {
+        let end = (at + STRETCH).min(length);
+        let mut both = Vec::new();
+        for file in [&held, data] {
+            let slice = web_sys::Blob::from(file.clone())
+                .slice_with_f64_and_f64(at, end)
+                .map_err(|e| js_err("slice", e))?;
+            let buffer = call(slice.as_ref(), "arrayBuffer", &[]).await?;
+            both.push(js_sys::Uint8Array::new(&buffer).to_vec());
+        }
+        if both[0] != both[1] {
+            return Ok(false);
+        }
+        at = end;
+    }
+    Ok(true)
+}
+
 /// **Writes `bytes` as `path`** in the page's storage, replacing whatever was
 /// there and creating the directories above it -- what the web client's
 /// `writeFile` does, on the main thread the host runs on, where the writable
