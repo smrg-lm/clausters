@@ -62,7 +62,9 @@ code that keeps it lives.
   to, the play cursor stood at a place in that file's frames, away from the
   cursor a back to start had just put down. Rebuilding the view
   (layers, file-list visibility, channel folding or edited contents) keeps
-  this association: a hidden play cursor stays hidden on the inactive file.
+  this association: a hidden play cursor stays hidden on the inactive file. It is held from the window's opening to its
+  closing, through a window left with no file, since the clock and the play
+  cursor read it by its number.
 - **A file is not edited while it plays.** While a file of an editor plays,
   every verb that changes what it holds is refused with the reason ("the file
   is playing: stop it to edit") and reads refused in the menus and keys: cut,

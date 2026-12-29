@@ -346,13 +346,19 @@ impl<M: Medium> AudioEditorPlayback<M> {
 
     /// **Frees what file `file` made**; the last file closed frees the
     /// editor's whole structure, so the node tree is the one before the first
-    /// file opened.
+    /// file opened. **The transport stays the editor's**, back at its start:
+    /// a window with no file open goes on reading it, and the next file plays
+    /// on it. Given back here, the next file took another, and the window's
+    /// clock and play cursor stood still on the one before for as long as it
+    /// was open; [`Self::close`] gives it back.
     pub fn close_file(&mut self, file: u64, ids: &mut IdSpaces) -> Result<Vec<Step>, IdError> {
         let Some(channels) = self.files.get(&file).map(|f| f.channels) else {
             return Ok(Vec::new());
         };
         if self.files.len() == 1 {
-            return self.close(ids);
+            let mut steps = self.clear(ids)?;
+            steps.extend(self.cue(0));
+            return Ok(steps);
         }
         let mut steps = self.clear_chain(file, ids)?;
         self.files.remove(&file);
@@ -1543,6 +1549,39 @@ mod tests {
         assert!(addrs(&last).contains(&"/node_free".to_string()));
         assert_eq!(playback.node_count(), 0);
         assert_eq!(playback.meters(), None);
+    }
+
+    /// **The transport a window reads outlives its last file**: it goes back
+    /// to its start, the next file plays on it, and it is given back once the
+    /// editor closes.
+    #[test]
+    fn the_next_file_plays_on_the_transport_of_the_last_one() {
+        let mut playback = AudioEditorPlayback::new(Endpoint::default());
+        let mut ids = spaces();
+        let open = |playback: &mut AudioEditorPlayback, ids: &mut IdSpaces, file: u64| {
+            playback
+                .sync(file, 10, 1, 100, 48_000.0, 48_000.0, ids)
+                .unwrap()
+        };
+        open(&mut playback, &mut ids, 1);
+        let read = playback.transport();
+        assert!(read.is_some());
+        playback.play(
+            1,
+            40,
+            Pass::Until {
+                end: Some(100),
+                back: 40,
+            },
+        );
+        let last = playback.close_file(1, &mut ids).unwrap();
+        assert_eq!(playback.transport(), read, "still the window's");
+        assert_eq!(addrs(&last).last().unwrap(), "/transport_locateSample");
+        assert!(!playback.rolling() && playback.playing().is_none());
+        open(&mut playback, &mut ids, 2);
+        assert_eq!(playback.transport(), read);
+        playback.close(&mut ids).unwrap();
+        assert_eq!(playback.transport(), None, "given back");
     }
 
     /// **A cue moves a stopped transport and leaves a rolling one alone.**

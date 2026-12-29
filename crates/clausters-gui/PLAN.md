@@ -1399,7 +1399,11 @@ finished work, where a pending item reads as done.
   and some sixty random ones in the host's captures, and fifteen in a real
   X11 window under load; a disk that answers late; a summary being made; both
   views, a loop, an edit and its undo. On Wayland only frames could be
-  counted, not pixels, so what the compositor shows there is unchecked. If it
+  counted, not pixels, so what the compositor shows there is unchecked. **One
+  cause was found since and fixed**: the window's last file closed, the next
+  one played on another transport than the window read, so it sounded with the
+  clock and the cursor standing still. Whether that is what was seen is not
+  known: it needs a file closed before, which nobody remembers. If it
   comes back, what tells the causes apart is whether the clock of the toolbar
   goes on, and whether switching the view brings the line back.
 
