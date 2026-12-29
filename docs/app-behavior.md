@@ -1118,6 +1118,12 @@ code that keeps it lives.
   its tab, its page's cross, a quit). The host writes that reading on every
   application's window it draws, so no application leaves it out; the roll
   did, and the cross of its page closed it unasked.
+- **A close gives up the edit still being made, unasked.** What is not in the
+  document yet is no work it holds, so a file with nothing else to save closes
+  at once; a save given up leaves the file it was writing over whole, and one
+  that lands while the form is up closes the window, with nothing left to ask.
+  A recording is the exception, since nobody can make it again: it is taken in
+  first ("A recording ends before its document is left").
 - **The dock's bar shows an application's menu, never its tools.** On an
   application's page the bar shows that application's menu in place of its
   own, and the tools that are entries of its own menu (the code editor's

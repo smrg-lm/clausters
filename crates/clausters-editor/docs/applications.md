@@ -477,8 +477,9 @@ back to the script instead. [Files](files.md) says what else asks first.
 
 A long process (a reverse, an applied gain curve) shows a progress panel over
 the window. Its **Cancel** button, or `Escape`, stops it: the edit does not
-happen and nothing it wrote is left.
-
+happen and nothing it wrote is left. Closing the window stops it as well, and
+asks only about edits already made. A save stopped by a close leaves the file as
+it was, and one that ends while the window asks closes it.
 
 ## Preferences
 
