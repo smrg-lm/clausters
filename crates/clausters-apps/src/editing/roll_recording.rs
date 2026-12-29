@@ -60,6 +60,19 @@ fn past(sequence: &clausters_document::events::EventSequence, end: f64) -> usize
     placed.events.iter().filter(|e| e.start >= end).count()
 }
 
+/// What is said of `notes` recorded, some of them `unheard` past the box.
+fn landed(notes: usize, unheard: bool) -> String {
+    let line = match notes {
+        0 => "recorded the controllers".to_string(),
+        1 => "recorded 1 note".to_string(),
+        notes => format!("recorded {notes} notes"),
+    };
+    match unheard {
+        true => format!("{line}: {PAST_THE_BOX}"),
+        false => line,
+    }
+}
+
 impl Editing {
     /// **Where the last box over the sequence `shared` stops playing it**, in
     /// seconds of the sequence, over every multitrack open here.
@@ -161,11 +174,6 @@ impl Editing {
             Err(why) => return say(ran, format!("nothing was recorded: {why}")),
         };
         let passes = time.passes(lasted, 0, None, roll.rate);
-        let line = match take.events.len() {
-            0 => "recorded the controllers".to_string(),
-            1 => "recorded 1 note".to_string(),
-            notes => format!("recorded {notes} notes"),
-        };
         let boxes = self.boxes_end(&shared);
         let mut unheard = false;
         let change = {
@@ -194,10 +202,7 @@ impl Editing {
                     self.moved();
                 }
                 self.handle_told(member, roll, &shared, ids, ran);
-                tell(ran, line);
-                if unheard {
-                    say(ran, PAST_THE_BOX);
-                }
+                tell(ran, landed(take.events.len(), unheard));
             }
             Ok(_) => say(ran, "nothing was played"),
             Err(why) => say(ran, format!("nothing was recorded: {why}")),
@@ -215,8 +220,9 @@ impl Editing {
     /// played, where it does, only outside one.
     fn draw_roll_recording(&mut self, member: MemberId, on: bool, ran: &mut Ran) {
         let version = self.version();
+        let since = on.then(|| self.services.histories.selected_history().position());
         if let Some(Member::Notes(editor)) = self.member_mut(member) {
-            editor.set_recording(on);
+            editor.set_recording(since);
             let told = editor.resync_all(version);
             ran.effects.push(effect("echo", json!({ "answer": told })));
             ran.effects.extend(editor.none_grown().map(set));
@@ -344,5 +350,14 @@ mod tests {
         assert_eq!(past(&sequence, starts[2]), 1);
         assert_eq!(past(&sequence, starts[1]), 2);
         assert_eq!(past(&sequence, starts[2] + 0.1), 0);
+    }
+
+    /// **Notes past the box are news of a recording that landed**, in the one
+    /// line that counts them, and no refusal.
+    #[test]
+    fn what_landed_past_the_box_is_said_with_the_count() {
+        assert_eq!(landed(1, false), "recorded 1 note");
+        let line = landed(4, true);
+        assert!(line.starts_with("recorded 4 notes: some"), "{line}");
     }
 }

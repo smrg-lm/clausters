@@ -492,8 +492,10 @@ impl Editing {
         ran.effects.push(self.told_version());
         self.sources_said(member, ran);
         self.seen(member, made, ran);
-        let recorded = !importing.recorded.is_empty();
-        if let (true, Some(Member::Multitrack(editor))) = (recorded, self.member(member)) {
+        let mut lines = Vec::new();
+        if let (false, Some(Member::Multitrack(editor))) =
+            (importing.recorded.is_empty(), self.member(member))
+        {
             let on: Vec<_> = importing.recorded.iter().map(|r| r.track).collect();
             let on = super::multitrack_recording::on_tracks(&editor.multitrack(), &on);
             let line = if importing.place {
@@ -501,7 +503,17 @@ impl Editing {
             } else {
                 format!("nothing of {on} fell in the punch: its file is a source")
             };
-            super::multitrack_recording::tell(ran, line);
+            lines.push(line);
+        }
+        if !importing.unplaced.is_empty() {
+            lines.push(format!(
+                "the track of {} was removed: what it recorded is a source",
+                importing.unplaced.join(", ")
+            ));
+        }
+        let recorded = !lines.is_empty();
+        if recorded {
+            super::multitrack_recording::tell(ran, lines.join("; "));
         }
         let measured: Vec<_> = importing
             .files

@@ -506,6 +506,33 @@ fn an_undo_never_takes_the_edit_before_a_recording() {
     rig.clear();
 }
 
+/// **While one rolls, an undo takes back what was done since it began** and
+/// nothing before, which is said.
+#[test]
+fn an_undo_while_recording_stops_at_where_it_began() {
+    let mut rig = Rig::new("undo-rolling");
+    rig.verb("record_safe", json!({"track": 3, "on": true}));
+    rig.recorded(0.2);
+    rig.verb("record_safe", json!({"track": 3, "on": false}));
+    assert!(!rig.multitrack().tracks[1].record_safe);
+    rig.act(json!({"verb": "undo"}));
+    assert!(rig.multitrack().tracks[1].record_safe, "made meanwhile");
+    assert!(rig.said.is_empty(), "{:?}", rig.said);
+    rig.act(json!({"verb": "undo"}));
+    assert!(rig.multitrack().tracks[1].record_safe, "made before");
+    assert_eq!(
+        rig.said,
+        ["end the recording to undo what was done before it"]
+    );
+    rig.act(json!({"verb": "go_to_state", "state": 0}));
+    assert!(rig.multitrack().tracks[1].record_safe);
+    rig.stop();
+    rig.act(json!({"verb": "undo"}));
+    rig.act(json!({"verb": "undo"}));
+    assert!(!rig.multitrack().tracks[1].record_safe);
+    rig.clear();
+}
+
 #[test]
 fn a_recording_dropped_with_its_file_is_drawn_no_more() {
     let mut rig = Rig::new("dropped");
@@ -803,6 +830,24 @@ fn a_recording_says_the_tracks_it_is_on() {
     assert_eq!(
         rig.told[1..],
         ["nothing of Track 1 (hidden) fell in the punch: its file is a source"]
+    );
+    rig.clear();
+}
+
+/// **A track removed while it is recorded leaves its file a source**, and the
+/// landing says so.
+#[test]
+fn a_recording_whose_track_is_removed_says_where_it_went() {
+    let mut rig = Rig::new("removed");
+    rig.recorded(0.3);
+    let left = json!(rig.multitrack().tracks[1..]);
+    rig.act(json!({"verb": "handle", "label": "edit", "call":
+        {"verb": "apply", "intent": {"intent": "settracks", "tracks": left}}}));
+    assert_eq!(rig.multitrack().tracks.len(), 1);
+    rig.stop();
+    assert_eq!(
+        rig.told[1..],
+        ["the track of Track 1 was removed: what it recorded is a source"]
     );
     rig.clear();
 }

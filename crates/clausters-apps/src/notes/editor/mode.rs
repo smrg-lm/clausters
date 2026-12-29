@@ -145,7 +145,7 @@ impl NotesEditor {
         if let Some(why) = self.no_notation(&held) {
             return Some(why.into());
         }
-        if self.recording {
+        if self.is_recording() {
             return Some(NOT_RECORDED.into());
         }
         let page = match held.notated(None, None, None) {

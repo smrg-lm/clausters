@@ -1836,7 +1836,7 @@ impl Editing {
     ///
     /// [`step`]: Self::step
     pub(super) fn walk_history(&mut self, direction: Direction) -> Stepped {
-        if let Some(why) = self.step_refused() {
+        if let Some(why) = self.step_refused(direction) {
             return self.refused_walk(why);
         }
         self.prepare_audio_walk(direction)
@@ -1851,7 +1851,7 @@ impl Editing {
     /// step nothing could apply is not a step: the cursor goes back, and the
     /// entry is still there.
     pub fn step(&mut self, direction: Direction) -> Stepped {
-        if let Some(why) = self.step_refused() {
+        if let Some(why) = self.step_refused(direction) {
             return self.refused_walk(why);
         }
         self.prepare_multitrack_walk(direction)

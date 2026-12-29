@@ -109,7 +109,7 @@ impl MultitrackEditor {
         // **A recording needs a track armed to begin**, and none to be ended
         if let Some(state) = actions.get_mut(crate::transport::RECORD)
             && self.armed().is_empty()
-            && self.under_way() != Some(recording::UnderWay::Rolling)
+            && !matches!(self.under_way(), Some(recording::UnderWay::Rolling { .. }))
         {
             state.refuse("no track is armed");
         }

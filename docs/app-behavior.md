@@ -1744,6 +1744,14 @@ code that keeps it lives.
   its changes closes after it, and an undo is refused.
 - **What is armed is the window's; how a track is monitored and whether it is
   record safe are the track's.** Arming writes no history and no file, so a
+- **An undo while a recording rolls stops at where it began.** It takes back
+  what was done since, and nothing before, which is refused in words: the
+  recording is what the hand did last, and in a new multitrack the step before
+  it is the track it records on. It holds in a roll as on the tracks
+  (`Editing::step_refused`).
+- **A take whose track is gone is said.** The file of a track removed while it
+  was recorded is a source as the others are, on no track, and the landing says
+  so.
   document opened again records on nothing until a hand says so. A window
   closed is armed no more, a roll's among them.
 - **The device's input is opened by the first track armed or monitored**, never

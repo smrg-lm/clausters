@@ -29,6 +29,7 @@ use clausters_core::timing::tempomap::TempoMap;
 use clausters_core::wire::ids::IdSpaces;
 use clausters_document::NodeId;
 use clausters_document::events::EventSequence;
+use clausters_document::history::Direction;
 use clausters_document::multitrack::recording::{self, Recorded};
 use clausters_document::multitrack::{Meter, Multitrack, Span, Track, counted, routing};
 use clausters_document::timebase::Second;
@@ -65,6 +66,8 @@ const GONE: u64 = 1024;
 const RETRIES: f64 = 60.0;
 /// What is refused while a recording that ended has not landed.
 const STILL_WRITTEN: &str = "the last recording is still being written";
+/// What is refused of the edits made before a recording that rolls.
+const BEFORE_IT: &str = "end the recording to undo what was done before it";
 /// How often what is being written is drawn, in seconds.
 pub(super) const GROWS: f64 = 0.1;
 /// A span with no end, in seconds.
@@ -133,6 +136,8 @@ pub(super) struct Recording {
     tempo: TempoMap,
     meters: Vec<Meter>,
     stage: Stage,
+    /// How many entries of the history were done as it began.
+    since: usize,
 }
 
 impl Recording {
@@ -266,7 +271,9 @@ impl Editing {
     pub(super) fn tell_take(&mut self, member: MemberId, tracks: &Tracks) {
         let take = tracks.recording.as_ref().map(|recording| {
             if recording.rolls() {
-                UnderWay::Rolling
+                UnderWay::Rolling {
+                    since: recording.since,
+                }
             } else {
                 UnderWay::Arriving
             }
@@ -276,19 +283,30 @@ impl Editing {
         }
     }
 
-    /// **Why no step of the history is taken now**: a recording that ended
+    /// **Why a step of the history is not taken now**: a recording that ended
     /// and is not in the history yet is the last thing done, and a step would
-    /// take back the edit before it.
-    pub(super) fn step_refused(&self) -> Option<String> {
+    /// take back the edit before it. While one rolls, a step takes back what
+    /// was done since it began and nothing before.
+    pub(super) fn step_refused(&self, direction: Direction) -> Option<String> {
         let history = self.services.histories.selected_history();
-        self.seats
-            .iter()
-            .any(|seat| {
-                matches!(&seat.member, Member::Multitrack(editor)
-                    if editor.under_way() == Some(UnderWay::Arriving))
-                    && history.domain(seat.structure).is_some()
-            })
-            .then(|| STILL_WRITTEN.to_string())
+        let to = match direction {
+            Direction::Undo => history.position().saturating_sub(1),
+            Direction::Redo => history.position() + 1,
+            Direction::To(state) => state,
+        };
+        let refused = (self.seats.iter())
+            .filter(|seat| history.domain(seat.structure).is_some())
+            .filter_map(|seat| match &seat.member {
+                Member::Multitrack(editor) => match editor.under_way()? {
+                    UnderWay::Arriving => Some(STILL_WRITTEN),
+                    UnderWay::Rolling { since } => (to < since).then_some(BEFORE_IT),
+                },
+                Member::Notes(editor) => (to < editor.recording_since()?).then_some(BEFORE_IT),
+                _ => None,
+            });
+        refused
+            .min_by_key(|why| *why != STILL_WRITTEN)
+            .map(String::from)
     }
 
     /// What member `member`'s transport tools read of recording: whether one
@@ -505,6 +523,7 @@ impl Editing {
             tempo: TempoMap::new(1.0),
             meters: Vec::new(),
             stage: Stage::Rolling,
+            since: self.services.histories.selected_history().position(),
         };
         // the files of notes are counted from the bar the recording starts in
         let in_bar = |recording: &mut Recording| {
@@ -993,7 +1012,7 @@ impl Editing {
             .collect();
         let multitrack = editor.multitrack().clone();
         let mut taken = editor.known_sources();
-        let (mut files, mut recorded) = (Vec::new(), Vec::new());
+        let (mut files, mut recorded, mut unplaced) = (Vec::new(), Vec::new(), Vec::new());
         for take in &recording.takes {
             let (held, measure, duration, channels, latency) =
                 if let What::Read(sequence) = &take.of {
@@ -1049,6 +1068,8 @@ impl Editing {
                     passes: passes_of(latency),
                     moved: if measured { moved.clone() } else { Vec::new() },
                 });
+            } else {
+                unplaced.push(take.name.clone());
             }
         }
         if files.is_empty() {
@@ -1062,6 +1083,7 @@ impl Editing {
             tempo: None,
             place: !recorded.is_empty() && kept,
             recorded,
+            unplaced,
         };
         let import = Command::Import(Box::new(importing));
         match self.run_multitrack_operation(member, import, caller, ids, ran) {

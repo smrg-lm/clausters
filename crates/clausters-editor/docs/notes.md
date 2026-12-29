@@ -283,7 +283,8 @@ the ones before. A sustain pedal, a wheel or a pressure is written over the
 curve of its lane, as the last pass that moved it did: from its first movement
 to where the recording ends, the points that were there go. A pedal still down as the
 recording ends is let go there, or goes back to what its curve had. The
-recording is one step of the history. In the roll of a box of the multitrack,
+recording is one step of the history, and while it goes on an undo takes back
+nothing done before it. In the roll of a box of the multitrack,
 notes recorded past the end of the box are kept and not played by it, and the
 status line says so.
 

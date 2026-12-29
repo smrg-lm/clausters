@@ -65,8 +65,8 @@ pub(crate) struct Drawn {
 /// have, which a close asks about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum UnderWay {
-    /// It is being recorded.
-    Rolling,
+    /// It is being recorded, since the history stood after this many entries.
+    Rolling { since: usize },
     /// It ended and its files are being written.
     Arriving,
 }

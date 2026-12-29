@@ -259,8 +259,9 @@ pub struct NotesEditor {
     /// through its sequence's instrument, and a recording writes it.
     armed: bool,
     /// Whether a recording is under way, which writes what is played: the roll
-    /// paints none of it meanwhile.
-    recording: bool,
+    /// paints none of it meanwhile. How many entries of the history were done
+    /// as it began.
+    recording: Option<usize>,
     /// The passes of it drawn as they are played.
     growing: Vec<usize>,
     /// **The grid a note lands on, in beats** ([`crate::DEFAULT_GRID`] until
@@ -514,7 +515,7 @@ impl NotesEditor {
             bare: false,
             midi_in: false,
             armed: false,
-            recording: false,
+            recording: None,
             growing: Vec::new(),
             grid: crate::DEFAULT_GRID,
             snap: true,
@@ -601,7 +602,7 @@ impl NotesEditor {
     /// every turn and the comparison walks the whole sequence.
     pub(crate) fn unsaved_at(&self, version: i64) -> bool {
         // what is being recorded is work the sequence does not hold yet
-        if self.document && self.recording {
+        if self.document && self.is_recording() {
             return true;
         }
         let key = (version, self.saves);
@@ -764,6 +765,12 @@ impl NotesEditor {
     /// Whether a recording is under way.
     #[must_use]
     pub fn is_recording(&self) -> bool {
+        self.recording.is_some()
+    }
+
+    /// How many entries of the history were done as the recording under way
+    /// began.
+    pub(crate) fn recording_since(&self) -> Option<usize> {
         self.recording
     }
 
@@ -779,9 +786,9 @@ impl NotesEditor {
         Ok(())
     }
 
-    /// A recording began, or ended.
-    pub(crate) fn set_recording(&mut self, on: bool) {
-        self.recording = on;
+    /// A recording began, `since` this many entries of the history, or ended.
+    pub(crate) fn set_recording(&mut self, since: Option<usize>) {
+        self.recording = since;
     }
 
     /// **What is being played, drawn as it comes**: `pieces` of the passes
@@ -830,7 +837,7 @@ impl NotesEditor {
 
     /// Whether the roll paints what is played.
     fn paints(&self) -> bool {
-        self.midi_in && !self.recording
+        self.midi_in && !self.is_recording()
     }
 
     /// **The window's actions as they read now**, by verb: `undo` and `redo`

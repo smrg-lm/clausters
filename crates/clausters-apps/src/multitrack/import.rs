@@ -165,6 +165,9 @@ pub struct Importing {
     /// they land by its rule (`clausters_document::multitrack::recording`)
     /// and not by an import's. None of files brought in.
     pub recorded: Vec<clausters_document::multitrack::recording::Recorded>,
+    /// The names of the files whose track was removed while it was recorded:
+    /// sources that land on none.
+    pub unplaced: Vec<String>,
 }
 
 impl Importing {
@@ -300,6 +303,7 @@ pub fn audio(
         tempo: None,
         place: request.place,
         recorded: Vec::new(),
+        unplaced: Vec::new(),
     })
 }
 
@@ -412,6 +416,7 @@ pub fn midi(
         tempo,
         place: true,
         recorded: Vec::new(),
+        unplaced: Vec::new(),
     })
 }
 
@@ -473,6 +478,7 @@ pub fn notes(
         tempo: None,
         place: true,
         recorded: Vec::new(),
+        unplaced: Vec::new(),
     })
 }
 

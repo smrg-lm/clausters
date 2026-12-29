@@ -79,6 +79,13 @@ fn say(corrections: &[Corrected], redrawn: Option<MemberId>, ran: &mut Ran) {
     }
 }
 
+/// Why a step was not taken, said.
+fn refused(stepped: &Stepped, ran: &mut Ran) {
+    if let (false, Some(why)) = (stepped.stepped, &stepped.reason) {
+        ran.effects.push(effect("say", json!({ "reason": why })));
+    }
+}
+
 impl Editing {
     /// **What `reached` made heard**: each multitrack the step went through,
     /// as its edits are, what plays a sequence it went through, and every roll
@@ -141,6 +148,7 @@ impl Editing {
         ids: &mut IdSpaces,
         ran: &mut Ran,
     ) {
+        refused(&stepped, ran);
         let corrections = std::mem::take(&mut stepped.corrections);
         let mut reached = std::mem::take(&mut stepped.reached);
         // **an operation's step is taken as it lands**, and says nothing here
@@ -183,6 +191,7 @@ impl Editing {
         ids: &mut IdSpaces,
         ran: &mut Ran,
     ) -> bool {
+        refused(stepped, ran);
         // what it reached of other structures is not known, and may be this
         // window's
         let redrawn = stepped.stepped && stepped.reached.others;
