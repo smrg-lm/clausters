@@ -1124,7 +1124,8 @@ impl EventSequence {
     }
 
     /// **`amendment` applied, where no join is left saying what is no longer
-    /// so** ([`articulation::prune`]), which may reach any note: `intent` back,
+    /// so** ([`articulation::prune`]) and it takes away no end of a slur
+    /// ([`articulation::keep_over`]), which may reach any note: `intent` back,
     /// and the sequence as it was, where one is.
     fn amend_and_join(
         &mut self,
@@ -1132,6 +1133,10 @@ impl EventSequence {
         added: Option<u64>,
         intent: EventsIntent,
     ) -> Narrowly {
+        let gone: Vec<u64> = amendment.events.gone.clone();
+        if articulation::ends_on(self, &gone) {
+            return Narrowly::Not(intent);
+        }
         let backward = self.amended(amendment.clone());
         if articulation::is_stale(self) {
             self.amended(backward);
@@ -1193,6 +1198,7 @@ impl EventSequence {
         match intent {
             EventsIntent::SetEvents { events } => {
                 let prior = self.holders();
+                let lines = articulation::lines(self);
                 // past every id the list states, so what is minted for it
                 // is no id it already says
                 let stated = events
@@ -1204,10 +1210,12 @@ impl EventSequence {
                 self.events = self.identify(events);
                 renumbered = self.repair(Some(&prior));
                 self.sort();
+                articulation::keep_over(self, &lines);
                 articulation::prune(self);
             }
             EventsIntent::WriteEvents { events, without } => {
                 let prior = self.holders();
+                let lines = articulation::lines(self);
                 let stated = events
                     .iter()
                     .flat_map(|e| std::iter::once(e.id).chain(e.automation.iter().map(|a| a.id.0)))
@@ -1249,6 +1257,7 @@ impl EventSequence {
                 self.events.extend(arriving);
                 renumbered = self.repair(Some(&prior));
                 self.sort();
+                articulation::keep_over(self, &lines);
                 articulation::prune(self);
             }
             EventsIntent::Add { mut event } => {
@@ -1261,7 +1270,9 @@ impl EventSequence {
             }
             EventsIntent::Remove { id } => {
                 let i = self.index(id).ok_or_else(|| no_event(id))?;
+                let lines = articulation::lines(self);
                 self.events.remove(i);
+                articulation::keep_over(self, &lines);
                 articulation::prune(self);
             }
             EventsIntent::Move { id, at } => {

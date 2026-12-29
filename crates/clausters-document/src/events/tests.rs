@@ -986,11 +986,16 @@ fn the_notation_section_is_kept_as_it_was_written() {
         sequence.extra.is_empty(),
         "it is a field of the sequence's own"
     );
-    // an edit to the events leaves it where it is
+    // an edit to the events leaves it where it is, but for a slur over notes
+    // that are gone
     let mut history = History::new();
     let roll = history.register(EVENTS);
     history.apply(roll, &mut sequence, &set(vec![at(0.0)]), "set the events");
     assert_eq!(beats(&sequence), vec![0.0]);
+    assert_eq!(sequence.notation, Some(json!({"key": "Eb"})));
+    for (_, payload) in history.undo().unwrap().legs {
+        sequence.apply(&payload);
+    }
     assert_eq!(sequence.notation, Some(section.clone()));
     let back = serde_json::to_value(&sequence).unwrap();
     assert_eq!(back["notation"], section);
@@ -1842,6 +1847,74 @@ fn a_slur_that_ended_on_a_split_note_ends_on_its_second_half() {
     let slur = &s.notation.as_ref().unwrap()["spanners"][0];
     assert_eq!(slur["from"], json!(1));
     assert_eq!(slur["to"], json!(new));
+}
+
+/// **What is written over a run of notes goes on over those left of it**,
+/// whichever edit takes a note away: a slur whose first note goes starts on
+/// the next, one whose last goes ends on the one before, and one left with a
+/// single note goes. A tuplet, which divides the time of its notes, is not
+/// moved to others.
+#[test]
+fn a_slur_goes_on_over_the_notes_left_of_it() {
+    let note = |id: u64| Event {
+        id,
+        ..Event::new(
+            id as f64,
+            json!({"midinote": 60 + id, "dur": 1.0, "value": [1, 4], "staff": 0, "voice": 0}),
+        )
+    };
+    let mut whole = EventSequence::new((1..=4).map(note).collect());
+    whole.notation = Some(json!({"spanners": [
+        {"kind": "slur", "from": 1, "to": 3},
+        {"kind": "crescendo", "from": 2, "to": 4},
+        {"kind": "tuplet", "from": 1, "to": 3},
+    ]}));
+    let ends = |s: &EventSequence| -> Vec<(String, u64, u64)> {
+        (articulation::spanners(s).iter())
+            .map(|s| {
+                let end = |e: &str| s[e].as_u64().unwrap();
+                (s["kind"].as_str().unwrap().into(), end("from"), end("to"))
+            })
+            .collect()
+    };
+    let left = |slur: Option<(u64, u64)>, hairpin: (u64, u64)| {
+        let mut out: Vec<_> = (slur.iter())
+            .map(|(a, b)| ("slur".to_string(), *a, *b))
+            .collect();
+        out.push(("crescendo".into(), hairpin.0, hairpin.1));
+        out.push(("tuplet".into(), 1, 3));
+        out
+    };
+    let without = |ids: &[u64]| EventsIntent::WriteEvents {
+        events: Vec::new(),
+        without: ids.to_vec(),
+    };
+    let kept = |ids: &[u64]| EventsIntent::SetEvents {
+        events: (1..=4).filter(|id| !ids.contains(id)).map(note).collect(),
+    };
+    for (ids, slur, hairpin) in [
+        (vec![1], Some((2, 3)), (2, 4)),
+        (vec![3], Some((1, 2)), (2, 4)),
+        (vec![2, 3], None, (2, 4)),
+    ] {
+        let mut intents = vec![without(&ids), kept(&ids)];
+        if let [id] = ids[..] {
+            intents.push(EventsIntent::Remove { id });
+        }
+        for intent in intents {
+            let mut s = whole.clone();
+            let backward = s.edit(intent.clone()).unwrap().backward;
+            // the hairpin of the last case begins on a note that is gone and
+            // has one left
+            let mut expected = left(slur, hairpin);
+            if ids.len() == 2 {
+                expected.retain(|(kind, ..)| kind == "tuplet");
+            }
+            assert_eq!(ends(&s), expected, "{intent:?}");
+            s.edit(backward).unwrap();
+            assert_eq!(s, whole, "and back: {intent:?}");
+        }
+    }
 }
 
 /// **A note's curve entirely on one side of its cut still reaches the other

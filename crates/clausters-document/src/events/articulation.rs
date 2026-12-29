@@ -174,6 +174,80 @@ pub fn set_spanners(sequence: &mut EventSequence, list: Vec<Value>) {
     sequence.notation = (!section.is_empty()).then_some(Value::Object(section));
 }
 
+/// The spanners that are over a run of notes and go on over those left of it.
+/// A tuplet divides the time of the notes it was written over, and a
+/// glissando or a tremolo is of its two notes: none of them is another's.
+const OVER_A_RUN: [&str; 11] = [
+    "slur",
+    "phrase",
+    "crescendo",
+    "diminuendo",
+    "beam",
+    "pedal",
+    "8va",
+    "8vb",
+    "15ma",
+    "15mb",
+    "bracket",
+];
+
+/// The event a spanner's `end` names; `None` where it names a rest's place.
+fn end_of(spanner: &Value, end: &str) -> Option<u64> {
+    spanner.get(end).and_then(Value::as_u64)
+}
+
+/// Whether a spanner over a run of notes ends on one of `ids`.
+pub(super) fn ends_on(sequence: &EventSequence, ids: &[u64]) -> bool {
+    !ids.is_empty()
+        && spanners(sequence).iter().any(|s| {
+            s.get("kind")
+                .and_then(Value::as_str)
+                .is_some_and(|kind| OVER_A_RUN.contains(&kind))
+                && ["from", "to"]
+                    .iter()
+                    .any(|end| end_of(s, end).is_some_and(|id| ids.contains(&id)))
+        })
+}
+
+/// **What is written over a run of notes goes on over those left of it**: a
+/// slur, a hairpin or a pedal whose first or last note an edit took away
+/// starts on the next note of its line, or ends on the one before, `lines`
+/// being the lines as they were. One left with no more than a note goes.
+pub(super) fn keep_over(sequence: &mut EventSequence, lines: &BTreeMap<Line, Vec<u64>>) {
+    let mut list = spanners(sequence);
+    if list.is_empty() {
+        return;
+    }
+    let here: BTreeSet<u64> = sequence.events.iter().map(|e| e.id).collect();
+    let before = list.clone();
+    list.retain_mut(|spanner| {
+        let kind = spanner.get("kind").and_then(Value::as_str);
+        if !kind.is_some_and(|kind| OVER_A_RUN.contains(&kind)) {
+            return true;
+        }
+        let (Some(from), Some(to)) = (end_of(spanner, "from"), end_of(spanner, "to")) else {
+            return true;
+        };
+        if here.contains(&from) && here.contains(&to) {
+            return true;
+        }
+        let run = span(lines, from, to);
+        if run.is_empty() {
+            return true;
+        }
+        let mut left = run.iter().filter(|id| here.contains(id));
+        let (Some(first), Some(last)) = (left.next(), left.next_back()) else {
+            return false;
+        };
+        spanner["from"] = json!(first);
+        spanner["to"] = json!(last);
+        true
+    });
+    if list != before {
+        set_spanners(sequence, list);
+    }
+}
+
 /// The notes of a line a slur from `from` to `to` reaches, in order; none
 /// where the two are not on one line.
 fn span(lines: &BTreeMap<Line, Vec<u64>>, from: u64, to: u64) -> Vec<u64> {

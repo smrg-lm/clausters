@@ -57,7 +57,7 @@ selected, another dynamic from the palette replaces it.
 
 | Key | What it does |
 |---|---|
-| `Delete`, `Backspace` | leaves silence where the selected notes were, nothing after them moving; takes a selected note out of its chord, and a selected slur, dynamic or mark away |
+| `Delete`, `Backspace` | leaves silence where the selected notes were, nothing after them moving; takes a selected note out of its chord, and a selected slur, dynamic or mark away. A slur or a hairpin whose first or last note goes stays over the notes left, and goes with them when one is left |
 | `Up`, `Down` | moves the selected notes a step |
 | `Ctrl+Up`, `Ctrl+Down` | an octave |
 | `Left`, `Right` | selects the item before or after |
