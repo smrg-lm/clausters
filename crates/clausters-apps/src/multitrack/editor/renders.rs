@@ -220,6 +220,14 @@ impl MultitrackEditor {
         open: &crate::forms::Open<dialogs::Form>,
         out: &mut Outcome,
     ) -> (Option<String>, Vec<Correction>) {
+        // **a render that cannot be leaves its form up**, to be corrected
+        if open.form == dialogs::Form::Render
+            && let Err(why) = self.render_of(open).and_then(|render| {
+                clausters_document::multitrack::render::plan(&self.multitrack(), &render)
+            })
+        {
+            return (Some(why), crate::forms::corrections(self.dialogs.refused()));
+        }
         let hidden = crate::forms::corrections(self.dialogs.hide());
         if matches!(
             open.form,

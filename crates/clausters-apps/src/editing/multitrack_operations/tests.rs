@@ -6733,6 +6733,61 @@ fn stems_ask_before_they_replace_and_never_write_over_a_source() {
     }
 }
 
+/// **A render a depth of integers cuts says so**, and by how much, once its
+/// file is written; one of floats cuts nothing and says what it wrote.
+#[test]
+fn a_render_says_what_its_depth_cut() {
+    let mut f = Fixture::new();
+    let work = f.folder.to_string_lossy().into_owned();
+    let opened: Value = serde_json::from_str(&call_json(
+        &mut f.editing,
+        &json!({"verb":"openMultitrack", "key":"cut", "multitrack":{}, "workspace": work})
+            .to_string(),
+    ))
+    .unwrap();
+    f.member = opened["member"].as_u64().unwrap() as u32;
+    f.one_region("cut");
+    for (format, cut) in [("int16", true), ("float", false)] {
+        let to = f.folder.join("loud.wav").to_string_lossy().into_owned();
+        let ran = f.import(json!({"verb": "render", "render": {
+            "scope": {"kind": "session"}, "tap": "master",
+            "destination": "file", "originals": "kept"}, "path": to, "format": format}));
+        let batch = ran.render.expect("the render is carried out");
+        let [Step::Render(render)] = &batch.steps[..] else {
+            panic!("{:?}", batch.steps)
+        };
+        assert_eq!(!render.statistics.is_empty(), cut, "{format}");
+        if cut {
+            let mut loud = clausters_core::analysis::statistics::Statistics::new(1, 48_000.0);
+            loud.push(&[0.5, -2.0]);
+            loud.finish().write(&render.statistics).unwrap();
+        }
+        let measured = render.statistics.clone();
+        let landed = f.land(batch.run, Ok(()));
+        let said = json!(landed.effects).to_string();
+        assert!(said.contains("loud.wav rendered"), "{said}");
+        assert_eq!(said.contains("(by 6.0 dB) was cut"), cut, "{said}");
+        assert_eq!(f.disk.deleted.contains(&measured), cut);
+    }
+}
+
+/// **A render that cannot be leaves its form up**, saying why: what was
+/// chosen in it is there to be corrected.
+#[test]
+fn a_refused_render_leaves_its_form_up() {
+    let mut f = Fixture::new();
+    f.one_region("refused-form");
+    let ids = f.windowed(true);
+    f.gesture(39, 1, "render", json!([]));
+    // the time range, with none selected
+    f.gesture(ids["render:scope"], 2, "1", json!([1]));
+    let refused = f.gesture(ids["render:ok"], 3, "click", json!([]));
+    let said = json!(refused.effects).to_string();
+    assert!(said.contains("no time range is selected"), "{said}");
+    let down = format!(r#"{{"props":{{"open":0}},"widget":{}}}"#, ids["render"]);
+    assert!(!said.contains(&down), "{said}");
+}
+
 /// **A track's menu's Freeze freezes it, and Unfreeze unfreezes it at
 /// once**, and the window is told which tracks are frozen; a group's
 /// freezes the tracks it holds.

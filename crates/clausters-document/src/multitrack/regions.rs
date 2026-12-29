@@ -704,15 +704,21 @@ pub fn split_at(multitrack: &Multitrack, ids: &[NodeId], instants: &[Second]) ->
     Ok(edits(multitrack, after))
 }
 
+/// How far from a region's edge, in seconds, a silence still reaches it.
+const EDGE: f64 = 1e-3;
+
 /// **Each region with the spans `silent` names taken out of it**, `silent`
-/// giving for a region the spans of the timeline where it is silent (padded
-/// as the caller wants them). What is left is regions whole, reading what
+/// giving for a region the spans of the timeline where it is silent, each
+/// kept for `pad` seconds beside what sounds: a span that reaches the
+/// region's own edge has nothing there to keep, and goes to it. What is left
+/// is regions whole, reading what
 /// they read, an edge that faces a span taken out fading as the
 /// multitrack's default says.
 pub fn strip(
     multitrack: &Multitrack,
     ids: &[NodeId],
     silent: &dyn Fn(NodeId) -> Vec<(Second, Second)>,
+    pad: f64,
 ) -> Edits {
     let all = reach(multitrack, ids, Held::Length, false)?;
     let mut after = multitrack.clone();
@@ -735,8 +741,21 @@ pub fn strip(
             .iter()
             .position(|r| r.id == *id)
             .expect("found");
-        let mut pieces = vec![lane.regions.remove(at)];
+        let whole = lane.regions.remove(at);
+        // an edge as a measure of buckets finds it, near enough to be it
+        let (from, to) = (whole.position.0 + EDGE, whole.end().0 - EDGE);
+        let mut pieces = vec![whole];
         for (start, end) in spans {
+            let start = if start.0 <= from {
+                start
+            } else {
+                Second(start.0 + pad)
+            };
+            let end = if end.0 >= to {
+                end
+            } else {
+                Second(end.0 - pad)
+            };
             if end <= start {
                 continue;
             }

@@ -313,6 +313,8 @@ a box. A verb that finds nothing to change says so in the status bar.
 - **Split at the grid**, **Split at the transients** (where something starts
   in its samples) and **Strip silence...**, which asks what is silent: a
   threshold, the shortest silence and a pad kept at each edge of what stays.
+  A silence at the start or the end of a box goes whole, and a box that is
+  silent throughout goes with it.
 - **Fade in** and **Fade out** choose the shape of the boxes' fades, and
   **Crossfade** shows the panel where two of them are edited
   ([Fades](#fades)).
@@ -884,13 +886,29 @@ already chosen:
   track** below each track, or on a **new take lane** of each, the one that
   plays.
 - **What it rendered is**: kept, muted or removed. A **tail** renders past
-  the end for what rings on, and the **sample format** is a file's.
+  the end for what rings on, and the **sample format** is a file's. A file of
+  integers holds nothing past full scale: what is louder is cut at it, and the
+  status bar says by how much.
 - **Stretched boxes are read**: **as heard, in real time**, so the render is
   what the transport played (the algorithm Stretch while playing chose); or
   with the **phase vocoder, offline variant**, which the render is then
   knowingly not. A render that reads a stretched or transposed box says
   with what in its progress (*Render, stretched with the phase vocoder,
   offline variant*).
+
+What lands on the multitrack is what was taken in, and nothing else is
+touched:
+
+- Only what was rendered is muted or removed: the boxes held and not their
+  whole track, or, over a time range, what of each box is inside it, cut at
+  its ends. A curve that would undo the mute is turned off and kept.
+- A new take lane also holds a copy of the boxes that were not rendered, so
+  the track goes on playing them.
+- The master lands on one new track, *Mix*, or in a file.
+- **Nothing is heard twice.** A render taken after a track's effects or its
+  strip is not put back in front of them: in place, or on a new lane, it is
+  refused where they do something, and the form stays open saying what to ask
+  for instead, which is a new track or the boxes themselves.
 
 **File → Export → Mixdown...** renders the master over everything to one
 file, and **Stems...** each track through the master, a file each, aligned

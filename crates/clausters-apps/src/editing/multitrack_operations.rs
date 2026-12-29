@@ -91,7 +91,7 @@ impl Editing {
         if let Some(Landed::Render(rendering)) = landed {
             let mut tracks = self.tracks.remove(&member);
             let answer = match tracks.as_mut() {
-                Some(tracks) => self.land_render(member, tracks, *rendering, ids, &mut ran),
+                Some(tracks) => self.land_render(member, tracks, *rendering, caller, ids, &mut ran),
                 None => Err("the multitrack has no engine to land its render on".into()),
             };
             if let Some(tracks) = tracks {

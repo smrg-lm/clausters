@@ -373,7 +373,7 @@ fn strip_takes_the_silent_spans_out() {
     let m = holding();
     let after = run(
         &m,
-        strip(&m, &ids(&[11]), &|_| vec![(Second(4.5), Second(5.0))]),
+        strip(&m, &ids(&[11]), &|_| vec![(Second(4.5), Second(5.0))], 0.0),
     );
     let pieces: Vec<(f64, f64, f64)> = after.tracks[0].take_lanes[0].regions[1..]
         .iter()
@@ -386,6 +386,23 @@ fn strip_takes_the_silent_spans_out() {
         })
         .collect();
     assert_eq!(pieces, vec![(4.0, 4.5, 1.0), (5.0, 6.0, 2.0)]);
+}
+
+/// **The pad is kept beside what sounds, and nowhere else**: a silence at the
+/// region's own edge goes to it, and one that is all of it takes it whole.
+#[test]
+fn strip_leaves_no_sliver_at_an_edge_that_is_silent() {
+    let m = holding();
+    let left = |spans: &[(f64, f64)]| -> Vec<(f64, f64)> {
+        let spans: Vec<_> = spans.iter().map(|&(a, b)| (Second(a), Second(b))).collect();
+        let after = run(&m, strip(&m, &ids(&[11]), &|_| spans.clone(), 0.1));
+        (after.tracks[0].take_lanes[0].regions[1..].iter())
+            .map(|r| (r.position.get(), r.end().get()))
+            .collect()
+    };
+    assert_eq!(left(&[(4.0, 4.5), (5.5, 6.0)]), [(4.4, 5.6)]);
+    assert_eq!(left(&[(4.5, 5.5)]), [(4.0, 4.6), (5.4, 6.0)]);
+    assert_eq!(left(&[(4.0, 6.0)]), []);
 }
 
 /// **A reverse reads the same span the other way**, mirrors the curves and

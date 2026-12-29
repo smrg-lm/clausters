@@ -480,7 +480,8 @@ fn an_effect_is_ducked_by_the_track_that_feeds_its_sidechain() {
         at(&samples, channels, 0.25, 0)
     };
     let mix = Render::mixdown();
-    let alone = Render::in_place(vec![NodeId(12)], Tap::PreFader);
+    let mut alone = Render::in_place(vec![NodeId(12)], Tap::PreFader);
+    alone.destination = render::Destination::NewTrack;
     for first in [true, false] {
         for render in [&mix, &alone] {
             let level = ducked(Some(1), first, render);
@@ -764,7 +765,8 @@ fn a_render_starts_where_its_outputs_do() {
         let sends = vec![def(LATE)];
         rendered_with(&multitrack, render, 0, &path, &(), defs(), sends).0
     };
-    let alone = Render::in_place(vec![NodeId(22)], Tap::PreFader);
+    let mut alone = Render::in_place(vec![NodeId(22)], Tap::PreFader);
+    alone.destination = render::Destination::NewTrack;
     for render in [Render::mixdown(), alone] {
         let (plain, through) = (mix(false, &render), mix(true, &render));
         assert!(plain.iter().any(|x| x.abs() > 0.1), "it sounds");

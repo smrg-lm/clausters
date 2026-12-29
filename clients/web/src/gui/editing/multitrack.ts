@@ -1702,7 +1702,12 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
      *   below each) or `"new_lane"` (a take lane of each, made the one that
      *   plays);
      * - `originals`, what becomes of what it rendered where it lands:
-     *   `"kept"`, `"muted"` or `"removed"`.
+     *   `"kept"`, `"muted"` or `"removed"`, and nothing that was not
+     *   rendered with it.
+     *
+     * A render that lands on the multitrack is refused where a stage it was
+     * taken after would be heard twice: a track taken after its effects or its
+     * strip goes to a `"new_track"`, and the `"master"` to one or to a file.
      *
      * `tail` renders that many seconds past the end, for what rings on;
      * `format` is a file's sample format (`"float"`, `"int24"`, `"int16"`).

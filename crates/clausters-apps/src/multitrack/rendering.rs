@@ -13,6 +13,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
+use clausters_core::analysis::statistics::Report;
 use clausters_core::dsp::stretch::{RealTimeStretch, Tier, reading};
 use clausters_core::wire::osc::OscMessage;
 use clausters_document::multitrack::edit::MultitrackIntent;
@@ -110,14 +111,18 @@ impl Asked {
         }
     }
 
-    /// The words its progress and its entry of the history are shown with.
+    /// The words its progress and its entry of the history are shown with:
+    /// the menu's, for what a menu asks.
     pub fn label(&self) -> &'static str {
         match self {
             Asked::Render { render, .. } => match render.destination {
                 Destination::File | Destination::FilePerTrack | Destination::FilePerRegion => {
                     "Render"
                 }
-                _ => "Render in place",
+                Destination::InPlace if render.originals == render::Originals::Removed => "Glue",
+                Destination::InPlace => "Render in place",
+                Destination::NewTrack => "Render to a new track",
+                Destination::NewLane => "Render to a new take lane",
             },
             Asked::Freeze { .. } => "Freeze",
             Asked::MeasureSum { .. } => "Measure the sum",
@@ -335,6 +340,60 @@ pub fn prepare(
 }
 
 impl Rendering {
+    /// **What a depth of integers may cut is measured**: the files it writes
+    /// in one are folded into their statistics too, each written into
+    /// `folder` under the number `run`.
+    pub(crate) fn measure_cuts(&mut self, folder: &str, run: u64) {
+        if !matches!(self.asked, Asked::Render { path: Some(_), .. }) {
+            return;
+        }
+        for (at, step) in self.steps.iter_mut().enumerate() {
+            if let Step::Render(render) = step
+                && render.format.starts_with("int")
+            {
+                render.statistics = format!("{folder}/render-{run}-{at}.json");
+            }
+        }
+    }
+
+    /// **What the status bar says once its files are written**: the file, or
+    /// how many and where, and what a depth of integers cut of the loudest.
+    /// Answers it with the measures it read, which nothing reads after.
+    pub(crate) fn wrote(&self) -> (String, Vec<String>) {
+        let path = |made: &Made| made.file.path.to_string();
+        let mut said = match self.made.as_slice() {
+            [one] => format!("{} rendered", crate::files::name(&path(one))),
+            many => format!("{} files rendered", many.len()),
+        };
+        let mut read = Vec::new();
+        let mut loudest: Option<(f64, String, &str)> = None;
+        for (step, made) in self.steps.iter().zip(&self.made) {
+            let Step::Render(render) = step else { continue };
+            if render.statistics.is_empty() {
+                continue;
+            }
+            read.push(render.statistics.clone());
+            let Ok(report) = Report::read(&render.statistics) else {
+                continue;
+            };
+            let peak = report.channels.iter().map(|c| c.peak).fold(0.0, f32::max);
+            let peak = f64::from(peak);
+            if loudest.as_ref().is_none_or(|(most, ..)| peak > *most) {
+                loudest = Some((peak, path(made), &render.format));
+            }
+        }
+        if let Some((peak, file, format)) = loudest
+            && let Some(cut) = crate::kinds::cut_at_full_scale(peak, format)
+        {
+            let of = match self.made.len() {
+                1 => String::new(),
+                _ => format!("of {}, ", crate::files::name(&file)),
+            };
+            said = format!("{said}: {of}{cut}");
+        }
+        (said, read)
+    }
+
     /// **The folders its files and their peaks go into**, for the caller to make before
     /// they are written.
     pub fn folders(&self) -> Vec<String> {
@@ -739,5 +798,28 @@ mod tests {
             );
             assert_eq!(rendering.answer()["stretched"], answer);
         }
+    }
+
+    /// **What it is called is what was asked**, in the menus' words: a glue
+    /// is no render in place, and neither is a render to a new track.
+    #[test]
+    fn a_render_is_named_by_what_it_does() {
+        let label = |render: Render| {
+            Asked::Render {
+                render,
+                path: None,
+                format: None,
+            }
+            .label()
+        };
+        let to = |destination| Render {
+            destination,
+            ..Render::in_place(Vec::new(), render::Tap::Clip)
+        };
+        assert_eq!(label(Render::glue(Vec::new())), "Glue");
+        assert_eq!(label(to(Destination::InPlace)), "Render in place");
+        assert_eq!(label(to(Destination::NewTrack)), "Render to a new track");
+        assert_eq!(label(to(Destination::NewLane)), "Render to a new take lane");
+        assert_eq!(label(Render::mixdown()), "Render");
     }
 }

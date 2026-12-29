@@ -84,7 +84,7 @@ impl Editing {
             }
             _ => Default::default(),
         };
-        let rendering = rendering::prepare(
+        let mut rendering = rendering::prepare(
             asked.clone(),
             &multitrack,
             place.as_ref(),
@@ -119,6 +119,11 @@ impl Editing {
         {
             editor.files_of(render, path)?;
         }
+        if let Some(Member::Multitrack(editor)) = self.member(member)
+            && let Some(folder) = editor.workspace().map(str::to_string)
+        {
+            rendering.measure_cuts(&folder, self.services.resources.new_owner());
+        }
         for folder in rendering.folders() {
             clausters_core::platform::files::create_dir_all(&folder)
                 .map_err(|e| format!("{folder}: {e}"))?;
@@ -131,7 +136,7 @@ impl Editing {
             ran,
         )?;
         if let Some(Landed::Render(rendering)) = landed {
-            return self.land_render(member, tracks, *rendering, ids, ran);
+            return self.land_render(member, tracks, *rendering, caller, ids, ran);
         }
         Ok(json!({ "waits": waits }))
     }
@@ -144,6 +149,7 @@ impl Editing {
         member: MemberId,
         tracks: &mut Tracks,
         rendering: Rendering,
+        caller: &mut dyn Caller,
         ids: &mut IdSpaces,
         ran: &mut Ran,
     ) -> Result<Value, String> {
@@ -171,6 +177,10 @@ impl Editing {
                     let answer = rendering.answer();
                     ran.effects
                         .push(effect("wrote", json!({"paths": answer["files"]})));
+                    let (said, read) = rendering.wrote();
+                    ran.effects
+                        .push(effect("say", json!({"reason": said, "news": true})));
+                    caller.delete(&read);
                     return Ok(answer);
                 }
             }

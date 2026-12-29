@@ -419,8 +419,8 @@ impl MultitrackEditor {
                 let threshold = amplitude(args.threshold.unwrap_or(SILENCE_THRESHOLD)) as f32;
                 let shortest = args.shortest.unwrap_or(SILENCE_SHORTEST);
                 let pad = args.pad.unwrap_or(SILENCE_PAD);
-                let silent = |id: NodeId| self.silences(m, id, threshold, shortest, pad);
-                (regions::strip(m, ids, &silent)?, "strip silence")
+                let silent = |id: NodeId| self.silences(m, id, threshold, shortest);
+                (regions::strip(m, ids, &silent, pad)?, "strip silence")
             }
             "reverse" => {
                 if ids.iter().any(|id| self.is_notes(*id)) {
@@ -628,14 +628,13 @@ impl MultitrackEditor {
     }
 
     /// **The silent spans of region `id`** on the timeline, each at least
-    /// `shortest` seconds and pulled in by `pad` at both ends.
+    /// `shortest` seconds.
     fn silences(
         &self,
         m: &clausters_document::multitrack::Multitrack,
         id: NodeId,
         threshold: f32,
         shortest: f64,
-        pad: f64,
     ) -> Vec<(Second, Second)> {
         let Some((envelope, back)) = self.envelope(m, id) else {
             return Vec::new();
@@ -653,9 +652,8 @@ impl MultitrackEditor {
             .into_iter()
             .map(|(a, b)| {
                 let (a, b) = (back(a), back(b));
-                (Second(a.min(b) + pad), Second(a.max(b) - pad))
+                (Second(a.min(b)), Second(a.max(b)))
             })
-            .filter(|(a, b)| b > a)
             .collect()
     }
 

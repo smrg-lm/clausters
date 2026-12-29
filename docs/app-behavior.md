@@ -2049,7 +2049,8 @@ code that keeps it lives.
   What was typed is a gesture of its own, one step of the history however
   soon the next follows.
 - **What a dialog refuses stays in it.** A dialog accepted with values that
-  cannot be (a section that ends before it starts) stays open with what was
+  cannot be (a section that ends before it starts, a render of a time range
+  with none selected) stays open with what was
   typed and the status line says why; it is never closed with the values
   dropped.
 - **A name typed in place is a text field, whole.** Where a view opens a
@@ -2732,6 +2733,13 @@ code that keeps it lives.
   the last view of a file list retires its summaries and reads. A new window's
   clip waveforms can load immediately; requests to lists that no longer exist
   cannot occupy its fetch queue.
+- **A render onto the multitrack touches what it took in, and is heard once.**
+  What is muted or removed is the boxes rendered, or what of them is inside the
+  time range, never the rest of their track; a mute curve that would undo it is
+  put aside, kept; a new take lane holds a copy of what was not rendered. A
+  render taken after a stage that does something is refused where it would land
+  in front of that stage again. Checked by the tests of
+  `clausters_document::multitrack::render`.
 - **What a depth of integers cut is said, by every write.** A save and an
   export say by how much what passed full scale was cut
   (`kinds::cut_at_full_scale`). Checked by `a_render_says_what_its_depth_cut`.

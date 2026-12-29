@@ -147,15 +147,10 @@ fn a_glue_renders_each_track_s_clips_and_lands_one_region_in_their_place() {
 #[test]
 fn a_render_in_place_mutes_what_it_renders_and_lies_above_it() {
     let multitrack = multitrack();
-    let render = Render::in_place(vec![NodeId(10)], Tap::PreFader);
+    let render = Render::in_place(vec![NodeId(10)], Tap::Clip);
     let jobs = plan(&multitrack, &render).unwrap();
     let [job] = &jobs[..] else { panic!("{jobs:?}") };
     let track = &job.multitrack.tracks[0];
-    assert_eq!(
-        track.effects.len(),
-        1,
-        "before the fader, after the effects"
-    );
     assert_eq!(track.take_lanes[0].regions.len(), 1, "the region alone");
     let landed = land(&multitrack, &render, &jobs, &[SourceId(7)])
         .unwrap()
@@ -190,7 +185,9 @@ fn a_render_to_a_new_track_or_lane_lands_beside_the_original() {
     assert!(handle::apply(&mut after, &landed, true).applied);
     assert_eq!(after.tracks.len(), 3);
     assert_eq!(after.tracks[2].name.as_deref(), Some("bass (rendered)"));
-    assert!(after.tracks[1].muted, "the original muted");
+    let original = &after.tracks[1];
+    assert!(!original.muted, "the track plays what else it holds");
+    assert!(original.take_lanes[0].regions[0].muted, "what is rendered");
 
     render.destination = Destination::NewLane;
     let jobs = plan(&multitrack, &render).unwrap();
@@ -469,4 +466,159 @@ fn a_folder_is_measured_as_the_group_it_would_be() {
     assert!(measured(&multitrack, NodeId(1)).is_err());
     multitrack.tracks[0].children.clear();
     assert!(measured(&multitrack, NodeId(60)).is_err());
+}
+
+/// `render` planned and landed over `multitrack`, its files the sources from
+/// 70 on.
+fn landed(multitrack: &Multitrack, render: &Render) -> Multitrack {
+    let jobs = plan(multitrack, render).unwrap();
+    let made: Vec<SourceId> = (70..70 + jobs.len() as u64).map(SourceId).collect();
+    let intent = land(multitrack, render, &jobs, &made).unwrap().unwrap();
+    let mut after = multitrack.clone();
+    assert!(handle::apply(&mut after, &intent, true).applied);
+    after
+}
+
+/// The ids of the regions track `track` plays that sound.
+fn sounding(multitrack: &Multitrack, track: u64) -> Vec<(f64, f64, bool)> {
+    let track = multitrack.track(NodeId(track)).expect("the track stays");
+    let lane = track.active_take_lane().unwrap();
+    (lane.regions.iter())
+        .filter(|r| !crate::multitrack::read::silenced(r))
+        .map(|r| {
+            let made = r.content.source().is_some_and(|s| s.0 >= 70);
+            (r.position.get(), r.end().get(), made)
+        })
+        .collect()
+}
+
+/// A curve over the mute of what holds it, which sounds all through.
+fn mute_curve(id: u64) -> crate::multitrack::Automation<Second> {
+    let target = CurveTarget::strip(clausters_core::graphs::mixer::MUTE).write();
+    let mut curve = crate::multitrack::Automation::new(NodeId(id), target);
+    curve.points = vec![crate::Point {
+        at: Second(0.0),
+        value: 0.0,
+        data: Default::default(),
+    }];
+    curve
+}
+
+/// **What a render took in is what it mutes or removes**: one box of a track
+/// sent to a new one leaves the track, its other box and its curves.
+#[test]
+fn a_box_rendered_to_a_new_track_leaves_the_rest_of_its_own() {
+    let mut multitrack = multitrack();
+    multitrack.tracks[0].automation.push(mute_curve(90));
+    for originals in [Originals::Muted, Originals::Removed] {
+        let mut render = Render::in_place(vec![NodeId(10)], Tap::Clip);
+        render.destination = Destination::NewTrack;
+        render.originals = originals;
+        let after = landed(&multitrack, &render);
+        assert_eq!(after.tracks.len(), 3);
+        assert_eq!(sounding(&after, 1), [(4.0, 5.0, false)], "{originals:?}");
+        assert_eq!(after.tracks[0].automation, multitrack.tracks[0].automation);
+        assert!(!after.tracks[0].muted);
+        let print = after.tracks[1].id.0;
+        assert_eq!(sounding(&after, print), [(1.0, 3.0, true)]);
+    }
+}
+
+/// **A muted original is silent whatever its curve says**: the curve over
+/// the mute of a track, or of a box, is put aside.
+#[test]
+fn what_a_render_mutes_is_silent_under_a_mute_curve() {
+    let mut multitrack = multitrack();
+    multitrack.tracks[0].automation.push(mute_curve(90));
+    multitrack.tracks[0].take_lanes[0].regions[0]
+        .automation
+        .push(mute_curve(91));
+    let render = Render {
+        scope: Scope::Tracks {
+            tracks: vec![NodeId(1)],
+        },
+        tap: Tap::PostStrip,
+        destination: Destination::NewTrack,
+        ..Render::in_place(Vec::new(), Tap::Clip)
+    };
+    let after = landed(&multitrack, &render);
+    let track = after.track(NodeId(1)).unwrap();
+    assert!(track.muted);
+    assert_eq!(track.automation.len(), 1, "the curve is kept");
+    assert!(!track.automation[0].enabled, "and not applied");
+    let after = landed(&multitrack, &Render::in_place(vec![NodeId(10)], Tap::Clip));
+    assert_eq!(sounding(&after, 1), [(1.0, 3.0, true), (4.0, 5.0, false)]);
+}
+
+/// **A new lane plays what the one before it did**: the render, and a copy of
+/// the boxes it did not take in.
+#[test]
+fn a_new_lane_keeps_the_boxes_it_did_not_render() {
+    let multitrack = multitrack();
+    let mut render = Render::in_place(vec![NodeId(10)], Tap::Clip);
+    render.destination = Destination::NewLane;
+    let after = landed(&multitrack, &render);
+    assert_eq!(sounding(&after, 1), [(1.0, 3.0, true), (4.0, 5.0, false)]);
+    let before = &after.tracks[0].take_lanes[0];
+    assert!(before.regions[0].muted && !before.regions[1].muted);
+    render.originals = Originals::Removed;
+    let after = landed(&multitrack, &render);
+    let ids: Vec<_> = (after.tracks[0].take_lanes[0].regions.iter())
+        .map(|r| r.id)
+        .collect();
+    assert_eq!(ids, [NodeId(11)]);
+}
+
+/// **A time range is rendered onto the multitrack**: a track each, or the
+/// mix on one, and what is muted or removed is what is inside it.
+#[test]
+fn a_range_lands_on_new_tracks_and_takes_only_what_is_in_it() {
+    let mut multitrack = multitrack();
+    let render = |tap, originals| Render {
+        scope: Scope::Range { from: 2.0, to: 4.5 },
+        tap,
+        destination: Destination::NewTrack,
+        originals,
+        ..Render::mixdown()
+    };
+    let after = landed(&multitrack, &render(Tap::PostStrip, Originals::Removed));
+    assert_eq!(after.tracks.len(), 4);
+    assert_eq!(sounding(&after, 1), [(1.0, 2.0, false), (4.5, 5.0, false)]);
+    assert_eq!(sounding(&after, 3), [(0.5, 2.0, false), (4.5, 6.5, false)]);
+    for print in [1, 3] {
+        let id = after.tracks[print].id.0;
+        assert_eq!(sounding(&after, id), [(2.0, 4.5, true)]);
+    }
+    // the mix goes through the master again, so only one that does nothing
+    let mix = render(Tap::Master, Originals::Muted);
+    let why = plan(&multitrack, &mix).unwrap_err();
+    assert!(why.contains("the master would be heard twice"), "{why}");
+    multitrack.master = Default::default();
+    let after = landed(&multitrack, &mix);
+    assert_eq!(after.tracks.len(), 3, "one track of both");
+    assert_eq!(after.tracks[2].name.as_deref(), Some("Mix (rendered)"));
+    assert_eq!(sounding(&after, 1), [(1.0, 2.0, false), (4.5, 5.0, false)]);
+}
+
+/// **Nothing is heard twice**: a render taken after a stage of its track is
+/// not put before that stage again, unless it does nothing.
+#[test]
+fn a_render_does_not_land_before_what_it_went_through() {
+    let multitrack = multitrack();
+    let asked = |region: u64, tap, destination| {
+        let mut render = Render::in_place(vec![NodeId(region)], tap);
+        render.destination = destination;
+        plan(&multitrack, &render).err().unwrap_or_default()
+    };
+    use Destination::{InPlace, NewLane, NewTrack};
+    for lands in [InPlace, NewLane] {
+        assert!(asked(10, Tap::PreFader, lands).contains("the effects of drums"));
+        assert!(asked(10, Tap::PostStrip, lands).contains("the effects of drums"));
+        assert_eq!(asked(10, Tap::Clip, lands), "");
+        // a strip and effects that do nothing are heard once
+        assert_eq!(asked(12, Tap::PostStrip, lands), "");
+        assert!(asked(12, Tap::ThroughMaster, lands).contains("the master"));
+    }
+    assert_eq!(asked(10, Tap::PostStrip, NewTrack), "");
+    assert!(asked(10, Tap::ThroughMaster, NewTrack).contains("the master"));
 }

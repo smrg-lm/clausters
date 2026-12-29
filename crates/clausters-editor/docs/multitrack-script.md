@@ -736,6 +736,11 @@ it wrote, the `sources` they are once they land, and `stretched`, what read
 what it stretched (none where nothing was): `{"algorithm": "vocoder",
 "variant": "real_time"}` or `"offline"`, or `{"algorithm": "wsola"}`.
 
+A render that lands on the multitrack mutes or removes only what it took in,
+and is refused where a stage it was taken after would be heard twice: a track
+rendered `"post_strip"` goes to a `"new_track"`, and `"master"` to a
+`"new_track"` or a `"file"`.
+
 ```python
 editor.mixdown("mix.wav", tail=2.0)                 # File > Export > Mixdown...
 editor.stems("stems/")                              # a file per track

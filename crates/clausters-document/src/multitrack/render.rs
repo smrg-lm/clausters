@@ -28,6 +28,7 @@ use std::collections::BTreeSet;
 use clausters_core::dsp::stretch::Tier;
 use serde::{Deserialize, Serialize};
 
+use super::area::Mint;
 use super::edit::MultitrackIntent;
 use super::target::CurveTarget;
 use super::{Content, Effect, Fade, Multitrack, Region, Second, TakeLane, Track, Window};
@@ -103,8 +104,8 @@ pub enum Scope {
     Regions { regions: Vec<NodeId> },
 }
 
-/// **Where in the tree the sound is taken.**
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// **Where in the tree the sound is taken**, each past the one before it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Tap {
     /// What the regions read, with nothing done to it: no fades, no level,
@@ -136,9 +137,11 @@ pub enum Destination {
     /// A region per track over the span rendered, in place of what it
     /// renders.
     InPlace,
-    /// A track per track, below it.
+    /// A track per track, below it; one of all of them for the master's mix,
+    /// after the last.
     NewTrack,
-    /// A take lane per track, made the one that plays.
+    /// A take lane per track, made the one that plays: what is rendered, and
+    /// a copy of what else the lane that played held.
     NewLane,
 }
 
@@ -242,8 +245,19 @@ pub enum Replaces {
     Nothing,
     /// Regions of a track, by a region over the span.
     Regions { track: NodeId, regions: Vec<NodeId> },
-    /// A track, by a track below it or a lane of it.
+    /// A track, by its own render: a freeze.
     Track { track: NodeId },
+    /// What is rendered of each of these tracks, by a track beside them or a
+    /// lane of the one there is.
+    Beside { originals: Vec<Original> },
+}
+
+/// **What a render took in of a track**: these regions of the lane it plays,
+/// or the whole of it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Original {
+    pub track: NodeId,
+    pub regions: Option<Vec<NodeId>>,
 }
 
 /// **One render to make**: a multitrack to sound, from `from` to `to` in
@@ -417,20 +431,85 @@ pub fn plan(multitrack: &Multitrack, render: &Render) -> Result<Vec<Job>, String
             }
         }
         Destination::InPlace | Destination::NewTrack | Destination::NewLane => {
-            if matches!(render.scope, Scope::Session | Scope::Range { .. }) {
-                return Err("a render onto the multitrack names tracks or regions".into());
-            }
-            for &track in &tracks {
-                let Some(span) = span_of(track) else {
-                    continue;
+            let ranged = matches!(render.scope, Scope::Range { .. });
+            let named = regions.is_some() || ranged;
+            // a span takes in what of each track sounds in it, and a scope of
+            // everything the tracks that are heard by themselves: a group is
+            // heard through what its tracks land as
+            let whole = matches!(render.scope, Scope::Session | Scope::Range { .. });
+            let tracks: Vec<NodeId> = (tracks.iter().copied())
+                .filter(|t| {
+                    !whole
+                        || sounds(&played, *t) && played.track(*t).is_some_and(|t| !t.is_folder())
+                })
+                .collect();
+            let inside = |track: NodeId| -> Vec<NodeId> {
+                let (from, to) = span.unwrap_or((f64::MIN, f64::MAX));
+                let mut held = regions_of(track);
+                held.retain(|id| {
+                    played
+                        .locate(*id)
+                        .map(|(_, _, r)| r)
+                        .is_some_and(|r| !ranged || r.position.get() < to && r.end().get() > from)
+                });
+                held
+            };
+            let original = |track: NodeId| Original {
+                track,
+                regions: named.then(|| inside(track)),
+            };
+            let reach = |track: NodeId| {
+                let fed = played.track(track)?.feed.bus().is_some();
+                let held = match ranged {
+                    true => span.filter(|_| fed || !inside(track).is_empty()),
+                    false => span_of(track),
                 };
+                held.or(span.filter(|_| fed && !named))
+            };
+            let tracks: Vec<(NodeId, (f64, f64))> = (tracks.into_iter())
+                .filter_map(|track| Some((track, reach(track)?)))
+                .collect();
+            for (track, _) in &tracks {
+                if let Some(twice) = heard_twice(multitrack, *track, render) {
+                    return Err(twice);
+                }
+            }
+            if render.tap == Tap::Master {
+                if render.destination != Destination::NewTrack {
+                    return Err("the master's mix lands on a new track or in a file".into());
+                }
+                let span = (tracks.iter().map(|(_, span)| *span))
+                    .reduce(|(a, b), (c, d)| (a.min(c), b.max(d)))
+                    .ok_or("there is nothing to render")?;
+                let ids: Vec<NodeId> = tracks.iter().map(|(track, _)| *track).collect();
+                let heard = if whole {
+                    all_tracks(&played)
+                } else {
+                    ids.clone()
+                };
+                let (multitrack, from, to, channels) = job(&heard, regions.as_ref(), span);
+                jobs.push(Job {
+                    multitrack,
+                    from,
+                    to,
+                    channels,
+                    name: "Mix".into(),
+                    replaces: Replaces::Beside {
+                        originals: ids.into_iter().map(original).collect(),
+                    },
+                });
+                return Ok(jobs);
+            }
+            for (track, span) in tracks {
                 let (multitrack, from, to, channels) = job(&[track], regions.as_ref(), span);
                 let replaces = match render.destination {
                     Destination::InPlace => Replaces::Regions {
                         track,
-                        regions: regions_of(track),
+                        regions: inside(track),
                     },
-                    _ => Replaces::Track { track },
+                    _ => Replaces::Beside {
+                        originals: vec![original(track)],
+                    },
                 };
                 jobs.push(Job {
                     multitrack,
@@ -484,6 +563,51 @@ pub fn for_join(multitrack: &Multitrack, region: NodeId) -> Result<Job, String> 
         held.matrix = None;
     }
     Ok(job)
+}
+
+/// **What of `track` would be heard twice** where `render` lands: a render
+/// taken after a stage is not put before it again, unless the stage does
+/// nothing. In words, with what to ask for instead.
+fn heard_twice(multitrack: &Multitrack, track: NodeId, render: &Render) -> Option<String> {
+    let held = multitrack.track(track)?;
+    let curved = |curves: &[super::Automation<Second>]| {
+        curves
+            .iter()
+            .any(|curve| curve.enabled && !curve.points.is_empty())
+    };
+    let through = |effects: &[Effect]| effects.iter().any(|effect| !effect.bypass);
+    let master = &multitrack.master;
+    let mastered = through(&master.effects)
+        || (master.level, master.pan) != (1.0, 0.0)
+        || curved(&master.automation);
+    let vca = (multitrack.links.iter()).any(|l| l.vca.is_some() && l.members.contains(&track));
+    let strip = (held.level, held.pan, held.width) != (1.0, 0.0, 1.0)
+        || held.muted
+        || curved(&held.automation)
+        || vca;
+    let name = super::picture::label(held);
+    let summed = super::routing::output_of(multitrack, held) != super::Output::Master;
+    let same_track = render.destination != Destination::NewTrack;
+    if same_track && render.tap >= Tap::PreFader && through(&held.effects) {
+        return Some(format!(
+            "the effects of {name} would be heard twice: render to a new track, or take the boxes"
+        ));
+    }
+    if same_track && render.tap >= Tap::PostStrip && strip {
+        return Some(format!(
+            "the fader and the curves of {name} would be heard twice: render to a new track, or \
+             take the boxes"
+        ));
+    }
+    if same_track && render.tap >= Tap::ThroughMaster && summed {
+        return Some(format!(
+            "the group {name} goes through would be heard twice: render to a new track"
+        ));
+    }
+    (render.tap >= Tap::ThroughMaster && mastered).then(|| {
+        "the master would be heard twice: take the tracks after their strips, or render to a file"
+            .into()
+    })
 }
 
 /// **Whether `track` has a signal of its own**: a VCA's track and a folder
@@ -936,17 +1060,16 @@ pub fn land(
     if jobs.iter().all(|j| j.replaces == Replaces::Nothing) {
         return Ok(None);
     }
-    let mut next = super::picture::fresh_id(multitrack);
-    let mut mint = || {
-        let id = NodeId(next);
-        next += 1;
-        id
+    let mut mint = Mint::new(multitrack);
+    let span = match render.scope {
+        Scope::Range { from, to } => Some((Second(from), Second(to))),
+        _ => None,
     };
     let mut tracks = multitrack.tracks.clone();
     for (job, source) in jobs.iter().zip(made) {
         let seconds = job.seconds();
         let mut region = Region::new(
-            mint(),
+            mint.next(),
             Second(job.from),
             Second(seconds),
             Content::window(Window {
@@ -958,30 +1081,18 @@ pub fn land(
         region.fade_in = Some(Fade::of(Second::ZERO));
         region.fade_out = Some(Fade::of(Second::ZERO));
         match &job.replaces {
-            Replaces::Nothing => {}
+            Replaces::Nothing | Replaces::Track { .. } => {}
             Replaces::Regions { track, regions } => {
-                let held = tracks
-                    .iter_mut()
-                    .find(|t| t.id == *track)
-                    .ok_or("there is no such track")?;
+                let held = found(&mut tracks, *track)?;
                 let lane = held
                     .active_take_lane_mut()
                     .ok_or("the track plays no take lane")?;
-                let named: BTreeSet<NodeId> = regions.iter().copied().collect();
                 region.name = lane
                     .regions
                     .iter()
-                    .find(|r| named.contains(&r.id))
+                    .find(|r| regions.contains(&r.id))
                     .and_then(|r| r.name.clone());
-                match render.originals {
-                    Originals::Removed => lane.regions.retain(|r| !named.contains(&r.id)),
-                    Originals::Muted => {
-                        for r in lane.regions.iter_mut().filter(|r| named.contains(&r.id)) {
-                            r.muted = true;
-                        }
-                    }
-                    Originals::Kept => {}
-                }
+                settle_regions(lane, regions, span, render.originals, &mut mint);
                 // above whatever it covers
                 region.layer = lane
                     .regions
@@ -992,37 +1103,136 @@ pub fn land(
                     .unwrap_or(0);
                 lane.place(region);
             }
-            Replaces::Track { track } => {
-                let index = tracks
-                    .iter()
-                    .position(|t| t.id == *track)
-                    .ok_or("there is no such track")?;
-                if render.destination == Destination::NewLane {
-                    let mut lane = TakeLane::new(mint());
-                    lane.place(region);
-                    let held = &mut tracks[index];
+            Replaces::Beside { originals } if render.destination == Destination::NewLane => {
+                for original in originals {
+                    let held = found(&mut tracks, original.track)?;
+                    let old = held
+                        .active_take_lane_mut()
+                        .ok_or("the track plays no take lane")?;
+                    let mut lane = TakeLane::new(mint.next());
+                    // what is rendered moves to the new lane, and what is
+                    // not is heard in it as it was
+                    if let Some(named) = &original.regions {
+                        let mut rest = old.clone();
+                        settle_regions(&mut rest, named, span, Originals::Removed, &mut mint);
+                        for mut kept in rest.regions {
+                            kept.id = mint.next();
+                            for curve in &mut kept.automation {
+                                curve.id = mint.next();
+                            }
+                            lane.place(kept);
+                        }
+                    }
+                    let every: Vec<NodeId> = old.regions.iter().map(|r| r.id).collect();
+                    let named = original.regions.as_ref().unwrap_or(&every);
+                    settle_regions(old, named, span, render.originals, &mut mint);
+                    lane.place(region.clone());
                     held.take_lanes.push(lane);
                     held.active = held.take_lanes.len() - 1;
-                    continue;
                 }
-                let mut made = Track::new(mint(), mint());
+            }
+            Replaces::Beside { originals } => {
+                let mut made = Track::new(mint.next(), mint.next());
                 made.channels = job.channels;
                 made.name = Some(format!("{} (rendered)", job.name));
                 if let Some(lane) = made.active_take_lane_mut() {
                     lane.place(region);
                 }
-                tracks.insert(index + 1, made);
-                match render.originals {
-                    Originals::Removed => {
-                        tracks.remove(index);
+                match originals.as_slice() {
+                    // below the track, going where it goes unless the way
+                    // there is in the render
+                    [original] if render.tap != Tap::Master => {
+                        made.output = match render.tap {
+                            Tap::ThroughMaster => super::Output::Master,
+                            _ => found(&mut tracks, original.track)?.output,
+                        };
+                        super::routing::place_beside(&mut tracks, made, original.track, true)?;
                     }
-                    Originals::Muted => tracks[index].muted = true,
-                    Originals::Kept => {}
+                    _ => {
+                        made.output = super::Output::Master;
+                        tracks.push(made);
+                    }
+                }
+                for original in originals {
+                    match &original.regions {
+                        Some(named) => {
+                            let held = found(&mut tracks, original.track)?;
+                            if let Some(lane) = held.active_take_lane_mut() {
+                                settle_regions(lane, named, span, render.originals, &mut mint);
+                            }
+                        }
+                        None => match render.originals {
+                            Originals::Removed => {
+                                tracks.retain(|t| t.id != original.track);
+                                for folder in &mut tracks {
+                                    folder.children.retain(|id| *id != original.track);
+                                }
+                            }
+                            Originals::Muted => {
+                                let held = found(&mut tracks, original.track)?;
+                                held.muted = true;
+                                silence_curves(&mut held.automation);
+                            }
+                            Originals::Kept => {}
+                        },
+                    }
                 }
             }
         }
     }
     Ok(Some(MultitrackIntent::SetTracks { tracks }))
+}
+
+/// The track `id` of `tracks`.
+fn found(tracks: &mut [Track], id: NodeId) -> Result<&mut Track, String> {
+    tracks
+        .iter_mut()
+        .find(|t| t.id == id)
+        .ok_or_else(|| "there is no such track".into())
+}
+
+/// **What becomes of the regions `named` of `lane`** once they are rendered,
+/// or of what of them is inside `span`: each is cut at its ends.
+fn settle_regions(
+    lane: &mut TakeLane,
+    named: &[NodeId],
+    span: Option<(Second, Second)>,
+    originals: Originals,
+    mint: &mut Mint,
+) {
+    if originals == Originals::Kept {
+        return;
+    }
+    let (rendered, mut kept): (Vec<Region>, Vec<Region>) = std::mem::take(&mut lane.regions)
+        .into_iter()
+        .partition(|r| named.contains(&r.id));
+    let rendered = match span {
+        Some((from, to)) => {
+            let (outside, inside) = super::area::split_lane(&rendered, from, to, mint, false);
+            kept.extend(outside);
+            inside
+        }
+        None => rendered,
+    };
+    if originals == Originals::Muted {
+        kept.extend(rendered.into_iter().map(|mut region| {
+            region.muted = true;
+            silence_curves(&mut region.automation);
+            region
+        }));
+    }
+    super::area::ordered(&mut kept);
+    lane.regions = kept;
+}
+
+/// **The curves over a mute put aside**, kept and not applied: one that is
+/// applied says when its track or its region sounds, over what is muted.
+fn silence_curves(curves: &mut [super::Automation<Second>]) {
+    for curve in curves {
+        if super::nodes::curve_port(curve) == Some(clausters_core::graphs::mixer::MUTE) {
+            curve.enabled = false;
+        }
+    }
 }
 
 /// **How far past a region a process renders**, each side, in seconds of
