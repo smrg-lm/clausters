@@ -373,6 +373,7 @@ fn a_pane_s_frame_of_what_moves_is_the_single_pass_frame() {
                 &views,
                 &Overlay {
                     chrome: Mesh::new(),
+                    hand: Mesh::new(),
                     floats: Vec::new(),
                     dialogs: Vec::new(),
                 },
@@ -624,6 +625,7 @@ fn a_scrolled_frame_is_the_whole_frame() {
                 &views,
                 &Overlay {
                     chrome: Mesh::new(),
+                    hand: Mesh::new(),
                     floats: Vec::new(),
                     dialogs: Vec::new(),
                 },
@@ -880,6 +882,7 @@ fn a_frame_of_parts_is_the_whole_frame() {
                     &[(rect, &view)],
                     &Overlay {
                         chrome: Mesh::new(),
+                        hand: Mesh::new(),
                         floats: Vec::new(),
                         dialogs: Vec::new(),
                     },
@@ -3182,6 +3185,7 @@ fn assert_whole(
     let rect = PaneRect { x: 0, y: 0, w, h };
     let over = Overlay {
         chrome: Mesh::new(),
+        hand: Mesh::new(),
         floats: Vec::new(),
         dialogs: Vec::new(),
     };

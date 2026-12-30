@@ -106,16 +106,11 @@ number, so one coming or going moves none of the others.
 
 ## Fixes
 
-All in `crates/clausters-gui/PLAN.md`, "Found by use", seen in the editor as a
-page; the causes are written there. The memory first, since it loses work.
-
-- ⬜ **Dragging a panel's edge in a page uses up the card's memory**.
-- ⬜ **A page that runs out of memory or of storage has no way back**. The
-  device made again after it is lost needs no decision; the rule for the rest
-  does. **Related:** "Application crash recovery and persistent undo"
+- ⬜ **A page that runs out of memory or of storage has no way back**
+  (`crates/clausters-gui/PLAN.md`, "Found by use"). The card's part is done;
+  the module's memory, the storage and what was not saved want one rule first.
+  **Related:** "Application crash recovery and persistent undo"
   (`crates/clausters-apps/PLAN.md`, Future directions).
-- ⬜ **A tab's name is drawn over the menu opened on it**.
-- ⬜ **The page flickers while the browser's window is resized**.
 
 ## Tests and reviews pending
 

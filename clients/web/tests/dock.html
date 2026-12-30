@@ -20,12 +20,41 @@
       back as it was read, and the dock's picture written; the second pane
       taken out into a canvas of its own and put back; a window naming a
       page opening on it, the pages switched and every pane where it was
-      left; and a pane closed leaving the dock.
+      left; the canvas resized by the frame that draws it, never emptied
+      before; the panes' edge dragged with the card holding no more after
+      than before, and a device out of memory given up for another that
+      draws the same picture (over WebGPU, where the browser has it); and a
+      pane closed leaving the dock.
       Verdict beaconed as a fetch, read from the access log.
     -->
     <script type="module">
       import { GuiHost, gui } from "../dist/index.js";
       import { loadCore } from "../dist/page.js";
+
+      // What the page holds on the card, in texels, where it draws over
+      // WebGPU: what a texture takes until it is destroyed.
+      const card = { live: new Map(), devices: [], most: 0 };
+      const held = () => [...card.live.values()].reduce((sum, n) => sum + n, 0);
+      if (globalThis.GPUDevice) {
+        const make = GPUDevice.prototype.createTexture;
+        GPUDevice.prototype.createTexture = function (of) {
+          const texture = make.call(this, of);
+          card.live.set(texture, texture.width * texture.height * texture.depthOrArrayLayers * texture.sampleCount);
+          card.most = Math.max(card.most, held());
+          return texture;
+        };
+        const free = GPUTexture.prototype.destroy;
+        GPUTexture.prototype.destroy = function () {
+          card.live.delete(this);
+          return free.call(this);
+        };
+        const ask = GPUAdapter.prototype.requestDevice;
+        GPUAdapter.prototype.requestDevice = async function (...of) {
+          const device = await ask.apply(this, of);
+          card.devices.push(device);
+          return device;
+        };
+      }
 
       const log = (line) => { document.getElementById("log").textContent += line + "\n"; };
       const verdict = (text) => {
@@ -177,6 +206,74 @@
         st = await host.dockCall({ verb: "page", name: "Main" });
         log(`pages: ${st.pages.map((p) => p.name).join(", ")}`);
         c.close();
+
+        // the page's box changed: the canvas keeps its size, and so its
+        // picture, until the frame that draws at the new one
+        const wide = canvas.width;
+        const kept = new Promise((resolve) => {
+          let first = true;
+          const seen = new ResizeObserver(() => {
+            if (first) { first = false; return; }
+            seen.disconnect();
+            resolve(canvas.width);
+          });
+          seen.observe(element);
+        });
+        await sleep(100);
+        element.style.width = "700px";
+        if ((await kept) !== wide) throw new Error("the canvas was emptied before its frame");
+        await until(() => canvas.width === Math.round(700 * devicePixelRatio), "the canvas at its new size");
+        log("resized by the frame that draws it");
+
+        // the edge between the two panes dragged: each step's textures go
+        // with the next
+        if (card.devices.length > 0) {
+          await sleep(300);
+          const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+          const now = await host.dockCall({ verb: "layout" });
+          const wasWide = rectOf(now, a.id)[2];
+          const [dx, dy, dw, dh] = now.dividers[0];
+          const hand = (kind, x) => host.dockCall({ verb: "pointer", kind, x, y: dy + dh / 2 });
+          const edge = dx + dw / 2;
+          const before = held();
+          card.most = before;
+          await hand("move", edge);
+          await hand("press", edge);
+          for (let i = 0; i < 60; i++) {
+            await hand("move", edge + 4 + (i % 30) * 4);
+            await frame();
+          }
+          await sleep(300);
+          const dragged = rectOf(await host.dockCall({ verb: "layout" }), a.id)[2];
+          if (dragged === wasWide) throw new Error("the edge did not move");
+          await hand("release", edge + 120);
+          await sleep(300);
+          log(`card, in texels: ${before} before the drag, ${card.most} at most, ${held()} after`);
+          if (held() > before * 1.2 || card.most > before * 3) {
+            throw new Error(`the drag left ${held()} texels of ${before}, ${card.most} at most`);
+          }
+
+          // the card says it has no memory: another device, the same picture
+          const picture = async (path) => {
+            await host.dockCapture(path);
+            const root = await navigator.storage.getDirectory();
+            const file = await (await root.getFileHandle(path)).getFile();
+            return new Uint8Array(await file.arrayBuffer());
+          };
+          const drawn = await picture("dock_before.png");
+          const devices = card.devices.length;
+          card.devices.at(-1).dispatchEvent(new GPUUncapturedErrorEvent("uncapturederror",
+            { error: new GPUOutOfMemoryError("said by the test"), cancelable: true }));
+          await until(() => card.devices.length > devices, "another device");
+          await sleep(500);
+          const again = await picture("dock_again.png");
+          if (drawn.length !== again.length || drawn.some((byte, i) => byte !== again[i])) {
+            throw new Error("another device draws another picture");
+          }
+          log("a device out of memory was given up for another");
+        } else {
+          log("no WebGPU here: the card is not looked at");
+        }
 
         // a pane closed leaves the dock
         b.close();

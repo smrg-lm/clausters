@@ -40,6 +40,7 @@
 //! and the page draw it the same way.
 
 use super::standing::Live;
+use crate::card::OnCard;
 use crate::painter::{Painter, Viewport};
 use crate::view::Target;
 use clausters_gui_draw::paint::Mesh;
@@ -296,14 +297,15 @@ pub(crate) struct Underlay {
 /// The picture's texture at one size; the binding in slot 0 copies it whole.
 struct Held {
     size: (u32, u32),
-    view: wgpu::TextureView,
+    view: OnCard<wgpu::TextureView>,
 }
 
 /// The atlas the boxes are drawn into, multisampled and resolved.
 struct Atlas {
     size: (u32, u32),
-    samples: wgpu::TextureView,
-    resolved: wgpu::TextureView,
+    samples: OnCard<wgpu::TextureView>,
+    /// The same texture as `samples` where that is resolved into nothing.
+    resolved: OnCard<wgpu::TextureView>,
 }
 
 /// The frame a kept target holds: which target, over which picture, with
@@ -591,7 +593,7 @@ impl Underlay {
             let resolved = if samples > 1 {
                 self.texture(device, "rects drawn again resolved", made, 1)
             } else {
-                drawn.clone()
+                OnCard::new((*drawn).clone())
             };
             self.rects = Some(Atlas {
                 size: made,
@@ -818,12 +820,12 @@ impl Underlay {
         label: &str,
         size: (u32, u32),
         samples: u32,
-    ) -> wgpu::TextureView {
+    ) -> OnCard<wgpu::TextureView> {
         let mut usage = wgpu::TextureUsages::RENDER_ATTACHMENT;
         if samples == 1 {
             usage |= wgpu::TextureUsages::TEXTURE_BINDING;
         }
-        device
+        let view = device
             .create_texture(&wgpu::TextureDescriptor {
                 label: Some(label),
                 size: wgpu::Extent3d {
@@ -838,7 +840,8 @@ impl Underlay {
                 usage,
                 view_formats: &[],
             })
-            .create_view(&wgpu::TextureViewDescriptor::default())
+            .create_view(&wgpu::TextureViewDescriptor::default());
+        OnCard::new(view)
     }
 
     /// **Binds a copy of `view` in `slot`**, each pixel reading the texel
@@ -885,7 +888,7 @@ fn upload_batches(
 /// panes are copied through it.
 #[derive(Default)]
 pub(crate) struct Shifts {
-    buffer: Option<wgpu::Buffer>,
+    buffer: Option<OnCard<wgpu::Buffer>>,
     /// The binding of each slot, with the texture it copies: kept while the
     /// slot copies that texture, made again with the buffer.
     bound: Vec<Option<(wgpu::TextureView, wgpu::BindGroup)>>,
@@ -947,12 +950,12 @@ impl Shifts {
         if made {
             let slots = (slot + 1).next_power_of_two().max(32);
             self.stride = u64::from(device.limits().min_uniform_buffer_offset_alignment).max(16);
-            self.buffer = Some(device.create_buffer(&wgpu::BufferDescriptor {
+            self.buffer = Some(OnCard::new(device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("kept picture shifts"),
                 size: self.stride * slots as u64,
                 usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
                 mapped_at_creation: false,
-            }));
+            })));
             self.staged.resize(slots, [0.0; 4]);
             // the new buffer holds nothing: every slot is written again
             self.dirty = Some((0, slots));

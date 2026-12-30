@@ -11,6 +11,7 @@
 use std::cell::Cell;
 use std::sync::Arc;
 
+use crate::card::{self, OnCard};
 use winit::window::Window;
 
 /// The window plus its wgpu surface, device, queue and current configuration
@@ -30,8 +31,8 @@ pub(crate) struct Gpu {
     samples: u32,
     /// The multisampled color attachment, when `samples > 1`: the pass draws
     /// into this and resolves into the surface texture. Sized with the surface,
-    /// so it is rebuilt on every [`resize`](Self::resize).
-    msaa: Option<wgpu::TextureView>,
+    /// and made by the first frame at a size ([`fit`](Self::fit)).
+    msaa: Option<OnCard<wgpu::TextureView>>,
     /// **The surface is not configured at the size asked for yet**: a window
     /// dragged by its edge says several sizes between two frames, and a
     /// surface configured waits for the card and makes its images again, so
@@ -48,7 +49,8 @@ pub(crate) struct Gpu {
 
 /// What a pane draws into and how it asks for a frame ([`Gpu::pane`]).
 struct Pane {
-    view: wgpu::TextureView,
+    /// `None` until a frame is drawn at the size it has ([`Gpu::fit`]).
+    view: Option<OnCard<wgpu::TextureView>>,
     /// The dock's window, asked for a frame when the pane wants one;
     /// `None` when the dock is drawn offscreen.
     redraws: Option<Arc<dyn Window>>,
@@ -150,7 +152,8 @@ impl Gpu {
             }
             1
         };
-        let mut gpu = Self {
+        card::drawn_on(adapter.get_info().backend);
+        Ok(Self {
             shown: Some((window, surface)),
             device,
             queue,
@@ -160,9 +163,7 @@ impl Gpu {
             unfit: Cell::new(false),
             adapter: describe(&adapter.get_info()),
             pane: None,
-        };
-        gpu.rebuild_msaa();
-        Ok(gpu)
+        })
     }
 
     /// **A window that is drawn and never shown**: a device asked for with no
@@ -241,7 +242,7 @@ impl Gpu {
         } else {
             1
         };
-        let mut gpu = Self {
+        Ok(Self {
             shown: None,
             device,
             queue,
@@ -251,9 +252,7 @@ impl Gpu {
             unfit: Cell::new(false),
             adapter: described,
             pane: None,
-        };
-        gpu.rebuild_msaa();
-        Ok(gpu)
+        })
     }
 
     /// The OS window this draws into, `None` offscreen.
@@ -296,6 +295,7 @@ impl Gpu {
             window.pre_present_notify();
         }
         frame.present();
+        card::free_dropped();
     }
 
     /// Asks the window for a frame ([`ask_redraw`]); offscreen there is no
@@ -322,7 +322,7 @@ impl Gpu {
     pub(crate) fn pane(dock: &Gpu, width: u32, height: u32) -> Self {
         let mut config = dock.config.clone();
         (config.width, config.height) = fitting(&dock.device, width, height);
-        let mut gpu = Self {
+        Self {
             shown: None,
             device: dock.device.clone(),
             queue: dock.queue.clone(),
@@ -331,20 +331,52 @@ impl Gpu {
             msaa: None,
             unfit: Cell::new(false),
             adapter: dock.adapter.clone(),
-            pane: None,
-        };
-        gpu.pane = Some(Pane {
-            view: gpu.pane_texture(),
-            redraws: dock.window().cloned(),
-        });
-        gpu.rebuild_msaa();
-        gpu
+            pane: Some(Pane {
+                view: None,
+                redraws: dock.window().cloned(),
+            }),
+        }
     }
 
-    /// The texture a pane's frames are drawn into, `None` for a window of its
-    /// own.
+    /// Whether this draws a pane of a dock.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn is_pane(&self) -> bool {
+        self.pane.is_some()
+    }
+
+    /// The texture a pane's frames are drawn into; `None` for a window of its
+    /// own, and for a pane with no frame drawn at its size yet.
     pub(crate) fn pane_view(&self) -> Option<&wgpu::TextureView> {
-        self.pane.as_ref().map(|p| &p.view)
+        self.pane.as_ref()?.view.as_deref()
+    }
+
+    /// **The textures of its size made, where it has none**: what a frame
+    /// asks for before it draws, so several sizes said between two frames
+    /// make one set, and a pane behind another's tab, which draws none, holds
+    /// none. Answers whether any was made: it holds no picture then, and the
+    /// frame is a whole one.
+    pub(crate) fn fit(&mut self) -> bool {
+        let mut made = false;
+        if self.pane.as_ref().is_some_and(|p| p.view.is_none()) {
+            let view = OnCard::new(self.pane_texture());
+            if let Some(pane) = &mut self.pane {
+                pane.view = Some(view);
+            }
+            made = true;
+        }
+        if self.samples > 1 && self.msaa.is_none() {
+            self.msaa = Some(OnCard::new(self.msaa_texture()));
+        }
+        made
+    }
+
+    /// **Lets the textures of its size go**, until its next frame
+    /// ([`fit`](Self::fit)): what a pane out of sight does.
+    pub(crate) fn rest(&mut self) {
+        self.msaa = None;
+        if let Some(pane) = &mut self.pane {
+            pane.view = None;
+        }
     }
 
     /// A pane's texture at the configuration's size: drawn into, and read by
@@ -381,11 +413,12 @@ impl Gpu {
     /// The multisampled attachment the pass draws into, `None` when this window
     /// draws straight into the surface.
     pub(crate) fn msaa_view(&self) -> Option<&wgpu::TextureView> {
-        self.msaa.as_ref()
+        self.msaa.as_deref()
     }
 
     /// **What this draws is `width` by `height` from its next frame on**,
-    /// which configures the surface ([`Self::next_frame`]).
+    /// which configures the surface ([`Self::next_frame`]) and makes the
+    /// textures ([`Self::fit`]).
     pub(crate) fn resize(&mut self, width: u32, height: u32) {
         if width == 0 || height == 0 {
             return;
@@ -395,23 +428,14 @@ impl Gpu {
             self.config.width = width;
             self.config.height = height;
             self.unfit.set(true);
-            if self.pane.is_some() {
-                let view = self.pane_texture();
-                if let Some(pane) = &mut self.pane {
-                    pane.view = view;
-                }
-            }
-            self.rebuild_msaa();
+            self.rest();
+            card::free_dropped();
         }
     }
 
-    /// (Re)creates the multisampled color attachment at the surface's current
-    /// size. A single-sampled window has none, and pays nothing.
-    fn rebuild_msaa(&mut self) {
-        if self.samples <= 1 {
-            self.msaa = None;
-            return;
-        }
+    /// The multisampled color attachment at the surface's current size, which
+    /// a single-sampled window has none of.
+    fn msaa_texture(&self) -> wgpu::TextureView {
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("msaa color"),
             size: wgpu::Extent3d {
@@ -426,7 +450,7 @@ impl Gpu {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
             view_formats: &[],
         });
-        self.msaa = Some(texture.create_view(&wgpu::TextureViewDescriptor::default()));
+        texture.create_view(&wgpu::TextureViewDescriptor::default())
     }
 }
 

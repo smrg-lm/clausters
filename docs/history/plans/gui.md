@@ -15980,3 +15980,65 @@ module of its own.
   Each front asks the servers its shown bars speak of (`Host::ask_servers`),
   the applications' engine as a client of its own, and the two answers are
   kept apart; the figures a click opens are the same server's.
+
+- ✅ **A tab's name is drawn over the menu opened on it** *(2026-12-29)*. The
+  context menu of a plot's tab shows the tab's title across its first row.
+  `Dock::picture` (`dock/edges.rs`) draws the bars and the dock's own menu into
+  one mesh, and a batch draws all of its glyphs after all of its shapes
+  (`Painter::draw_range`), so the menu's ground covers the tab's ground and not
+  its letters. The panes' popups are right because each layer is a batch of its
+  own (`Overlay::floats`). The chrome is shared, so the native dock has it too,
+  and the tip of a tab and the name of a drop zone go the same way. The fix
+  belongs in `picture`: what `draw_hand` draws goes in a layer over what
+  `draw_panels` draws. A test: the menu's ground is in a later batch than the
+  tabs' glyphs.
+  **Fixed (2026-12-30; programming error):** what the hand is doing (the menu,
+  a tab's tip, a landing) is a batch of its own over the bars'
+  (`Overlay::hand`), under what the panes float.
+
+- ✅ **Dragging a panel's edge in a page uses up the card's memory**
+  *(2026-12-29)*. The page went black after
+  `vkAllocateMemory failed with VK_ERROR_OUT_OF_DEVICE_MEMORY`, with several
+  plots behind tabs. Two causes that multiply:
+  - **A texture let go is not freed.** `Gpu::resize` makes the pane's texture
+    and its 4x multisampled attachment again for every size, and drops the old
+    ones. In a page, wgpu's drop does nothing (`Drop for WebTexture` and
+    `WebBuffer` are empty in wgpu 29) and the memory waits for the browser's
+    garbage collector, which does not see how large it is. Nothing in the host
+    calls `destroy()`. A pane of 1000 by 900 is about 18 MB a step of the drag.
+    The same holds for the underlay's and the dialog layer's textures and for
+    every buffer made again.
+  - **A hidden pane is resized as a shown one is.** `settle_dock` calls
+    `pane_fit` for every pane that has a rectangle, and `Dock::rect` answers
+    for the tabs behind too. They are not drawn, but each makes its textures at
+    every step, so each plot open adds its own share. Natively the memory comes
+    back, and the work is wasted all the same.
+
+  The fix: `destroy()` on what is replaced, once no frame under way reads it; a
+  hidden pane fitted only when it is shown; and to decide, whether a hidden
+  pane keeps its textures at all, and whether a pane is fitted at most once a
+  frame. The peaks of CPU during the drag are to be measured after it, slow and
+  fast, since the shown panes are also drawn whole at each step.
+  **Fixed (2026-12-30; design error, a drop taken for a free on every
+  backend):** what a window makes again is held in an `OnCard` (`card.rs`),
+  freed after the frame where a drop frees nothing. A pane's textures are made
+  by the frame that draws it, so a hidden one has none and several sizes
+  between two frames make one set. A dock of 800 by 300 dragged for sixty
+  steps over WebGPU holds 1.6 million texels before, during and after, where
+  without the freeing it went from 13.5 to 71.4. The step
+  itself takes about 3.3 ms of the page's thread in a dock of 1200 by 900, moved
+  slowly or fast, with no plot behind a tab or with eight.
+
+- ✅ **The page flickers while the browser's window is resized**
+  *(2026-12-29)*. It can be fixed. `dock` and `fit` in
+  `clients/web/src/gui/page.ts` write the canvas' `width` and `height` in the
+  `ResizeObserver`, which clears it. That runs after the turn's animation
+  frames and before the browser paints, and the host draws at the next
+  animation frame, so each step shows an empty canvas for a frame. Either the
+  host draws within that same callback, or the canvas keeps its size, stretched
+  by its CSS, until the frame that draws the new one configures the surface
+  (`Gpu::next_frame` already waits so on the host's side). The second makes
+  one resize a frame at most. To check in Chrome and in Firefox.
+  **Fixed (2026-12-30):** the canvas keeps its size, stretched by its CSS, and
+  the frame that draws at the new one writes it (`openCanvas` sizes it once,
+  before the first), in the page's dock, its canvases and the components.

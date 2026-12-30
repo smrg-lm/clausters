@@ -133,6 +133,7 @@ fn the_composed_picture_is_each_panes_own_picture() {
             &views,
             &Overlay {
                 chrome: Mesh::new(),
+                hand: Mesh::new(),
                 floats: Vec::new(),
                 dialogs: Vec::new(),
             },
@@ -285,4 +286,28 @@ fn a_textured_view_in_a_panes_dialog_is_drawn_over_it() {
     let area = (r.w * r.h) as usize;
     assert_eq!(without, 0, "under the dialog, the view is not seen");
     assert!(with * 10 >= area * 9, "{with} red pixels of {area}");
+}
+
+/// **A pane out of sight holds no picture on the card**, whatever size it is
+/// told, and draws the whole of it when it is seen again.
+#[test]
+fn a_pane_out_of_sight_holds_no_texture() {
+    use crate::gpu::Gpu;
+
+    let Ok(dock) = pollster::block_on(Gpu::offscreen(200, 100, 4)) else {
+        return;
+    };
+    let mut gpu = Gpu::pane(&dock, 80, 60);
+    assert!(gpu.pane_view().is_none(), "no frame asked for one yet");
+    assert!(gpu.fit(), "the first frame makes them");
+    assert!(!gpu.fit(), "and the next has them");
+    assert!(gpu.pane_view().is_some() && gpu.msaa_view().is_some());
+    gpu.rest();
+    for w in 81..90 {
+        gpu.resize(w, 60);
+        assert!(gpu.pane_view().is_none() && gpu.msaa_view().is_none());
+    }
+    assert!(gpu.fit(), "seen again, a whole frame");
+    let size = gpu.pane_view().expect("made").texture().size();
+    assert_eq!((size.width, size.height), (89, 60));
 }

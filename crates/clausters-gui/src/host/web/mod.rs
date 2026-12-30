@@ -64,6 +64,7 @@ mod canvas;
 mod capture;
 mod clipboard;
 mod compose;
+mod device;
 mod disk;
 mod dock;
 mod dropped;
@@ -98,17 +99,30 @@ fn log(msg: &str) {
     web_sys::console::log_1(&msg.into());
 }
 
-/// Writes a status line into the page's `#note` element (if present), so a
-/// failure the user must act on (no GPU adapter at all) is visible without the
-/// console.
+/// Writes a status line into the page's `#note` element, so a failure the
+/// user must act on (no GPU adapter at all) is visible without the console. A
+/// page with none is given one, over its top: nothing else can say it, since
+/// what failed is what draws.
 fn set_status(msg: &str) {
-    if let Some(el) = web_sys::window()
-        .and_then(|w| w.document())
-        .and_then(|d| d.get_element_by_id("note"))
-    {
-        el.set_text_content(Some(msg));
+    let Some(document) = web_sys::window().and_then(|w| w.document()) else {
+        return;
+    };
+    let note = document.get_element_by_id("note").or_else(|| {
+        let note = document.create_element("div").ok()?;
+        note.set_id("note");
+        note.set_attribute("role", "alert").ok()?;
+        note.set_attribute("style", NOTE).ok()?;
+        document.body()?.append_child(&note).ok()?;
+        Some(note)
+    });
+    if let Some(note) = note {
+        note.set_text_content(Some(msg));
     }
 }
+
+/// How a note this front makes is shown.
+const NOTE: &str = "position:fixed;top:0;left:0;right:0;z-index:1;padding:12px 16px;\
+                    font:14px system-ui,sans-serif;background:#7a1f1f;color:#fff";
 
 /// Which host instance on this page an event is for.
 ///
@@ -199,6 +213,9 @@ enum WebEvent {
     /// The async device for a shell's canvas -- the dock's or a floating
     /// panel's -- is ready.
     DockGpuReady(crate::host::dock::Which, Box<Gpu>),
+    /// The device drawing this canvas is gone, or has no memory left, and
+    /// why ([`device`]).
+    GpuLost(CanvasOf, String),
     /// The async WebGPU device for one canvas is ready.
     /// Boxed: a `Gpu` is ~276 bytes and every other variant is a handful, so
     /// carrying it inline would size the whole event queue to it.
@@ -387,6 +404,8 @@ struct WebApp {
     /// it; and the floating panels, each a window taken out of it, in a
     /// canvas of its own.
     shells: crate::host::front::dock::Shells<dock::Own>,
+    /// When a device was lost lately, by the page's clock ([`device`]).
+    gpu_losses: Vec<f64>,
     /// The dock's canvas, handed over before the loop resumed.
     pending_dock: Option<web_sys::HtmlCanvasElement>,
     /// The pointer's shapes drawn from an icon, made once: a page's cursor
@@ -561,6 +580,7 @@ impl WebApp {
             pending_attach: Vec::new(),
             pending_asks: Vec::new(),
             shells: Default::default(),
+            gpu_losses: Vec::new(),
             pending_dock: None,
             cursors: Default::default(),
             buses: Arc::new(StreamedBuses::default()),
@@ -1213,6 +1233,7 @@ impl WebApp {
                 scale,
             } => self.resize_dock(width, height, scale),
             WebEvent::DockGpuReady(which, gpu) => self.dock_gpu_ready(which, *gpu),
+            WebEvent::GpuLost(of, why) => self.gpu_lost(of, &why),
             WebEvent::Resize {
                 def_id,
                 width,

@@ -33,9 +33,9 @@ use crate::host::pointer::Pointer;
 /// **A shell's canvas, in a page**: its window, its surface once the GPU
 /// is up, and what the browser says over it.
 pub(super) struct Own {
-    window: Arc<dyn Window>,
+    pub(super) window: Arc<dyn Window>,
     /// The surface's GPU and the copy into it, once the device resolved.
-    render: Option<(Gpu, Composer)>,
+    pub(super) render: Option<(Gpu, Composer)>,
     /// What the browser says of the buttons over the canvas, shared with
     /// every pane's slot (`CanvasSlot::buttons`), as the modifiers are
     /// shared with every pane's hand.
@@ -90,6 +90,8 @@ impl Docked for WebApp {
             slot.visible = seen;
             if seen {
                 slot.request_redraw();
+            } else if let Some(render) = &mut slot.render {
+                render.rest();
             }
         }
     }
@@ -247,25 +249,7 @@ impl WebApp {
         // a page's one shell is its dock: it has no floating panel
         let layout = Dock::new((1, 1), metrics);
         log("dock: canvas attached; requesting GPU adapter");
-        let (proxy, host) = (web_proxy(), self.id);
-        let samples = self.host.msaa;
-        let gpu_window = window.clone();
-        wasm_bindgen_futures::spawn_local(async move {
-            match Gpu::new(gpu_window, samples).await {
-                Ok(gpu) => {
-                    if let Some(proxy) = proxy {
-                        let _ = proxy.send_event(HostEvent::To(
-                            host,
-                            WebEvent::DockGpuReady(which, Box::new(gpu)),
-                        ));
-                    }
-                }
-                Err(e) => {
-                    log(&e);
-                    set_status(&e);
-                }
-            }
-        });
+        self.ask_gpu(super::CanvasOf::Shell(which), window.clone());
         let mut shell = Shell::new(
             layout,
             scale,

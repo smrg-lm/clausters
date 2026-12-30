@@ -10,6 +10,7 @@
 //! and what is drawn over it (`Composer::compose`), each pixel the pane's
 //! own.
 
+use crate::card::OnCard;
 use clausters_gui_draw::rect::Rect;
 
 use super::items::Collected;
@@ -80,9 +81,9 @@ impl FloatDialog {
 /// size stands, and the batch that draws the card under them.
 pub(crate) struct DialogLayer {
     size: (u32, u32),
-    view: wgpu::TextureView,
+    view: OnCard<wgpu::TextureView>,
     /// The multisampled attachment, when the window antialiases.
-    msaa: Option<wgpu::TextureView>,
+    msaa: Option<OnCard<wgpu::TextureView>>,
     painter: Painter,
 }
 
@@ -90,7 +91,8 @@ impl DialogLayer {
     fn new(gpu: &Gpu, size: (u32, u32), base: &Painter) -> Self {
         let target = gpu.target();
         let texture = |samples: u32, usage| {
-            gpu.device
+            let view = gpu
+                .device
                 .create_texture(&wgpu::TextureDescriptor {
                     label: Some("pane dialog"),
                     size: wgpu::Extent3d {
@@ -105,7 +107,8 @@ impl DialogLayer {
                     usage,
                     view_formats: &[],
                 })
-                .create_view(&wgpu::TextureViewDescriptor::default())
+                .create_view(&wgpu::TextureViewDescriptor::default());
+            OnCard::new(view)
         };
         Self {
             size,

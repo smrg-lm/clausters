@@ -83,6 +83,8 @@ impl Docked for App {
             ws.occluded = !seen;
             if seen {
                 ws.repaint();
+            } else {
+                ws.render.rest();
             }
         }
     }

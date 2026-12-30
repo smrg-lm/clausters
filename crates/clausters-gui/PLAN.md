@@ -1442,55 +1442,14 @@ finished work, where a pending item reads as done.
   server, which may refuse the second name, and then nothing there can be
   deleted.
 
-The four that follow were seen by the user in the editor as a page, in Chrome,
-on 2026-12-29. Their causes were read in the code; nothing was reproduced or
-measured, and nothing is fixed.
-
-- ⬜ **A tab's name is drawn over the menu opened on it** *(2026-12-29)*. The
-  context menu of a plot's tab shows the tab's title across its first row.
-  `Dock::picture` (`dock/edges.rs`) draws the bars and the dock's own menu into
-  one mesh, and a batch draws all of its glyphs after all of its shapes
-  (`Painter::draw_range`), so the menu's ground covers the tab's ground and not
-  its letters. The panes' popups are right because each layer is a batch of its
-  own (`Overlay::floats`). The chrome is shared, so the native dock has it too,
-  and the tip of a tab and the name of a drop zone go the same way. The fix
-  belongs in `picture`: what `draw_hand` draws goes in a layer over what
-  `draw_panels` draws. A test: the menu's ground is in a later batch than the
-  tabs' glyphs.
-
-- ⬜ **Dragging a panel's edge in a page uses up the card's memory**
-  *(2026-12-29)*. The page went black after
-  `vkAllocateMemory failed with VK_ERROR_OUT_OF_DEVICE_MEMORY`, with several
-  plots behind tabs. Two causes that multiply:
-  - **A texture let go is not freed.** `Gpu::resize` makes the pane's texture
-    and its 4x multisampled attachment again for every size, and drops the old
-    ones. In a page, wgpu's drop does nothing (`Drop for WebTexture` and
-    `WebBuffer` are empty in wgpu 29) and the memory waits for the browser's
-    garbage collector, which does not see how large it is. Nothing in the host
-    calls `destroy()`. A pane of 1000 by 900 is about 18 MB a step of the drag.
-    The same holds for the underlay's and the dialog layer's textures and for
-    every buffer made again.
-  - **A hidden pane is resized as a shown one is.** `settle_dock` calls
-    `pane_fit` for every pane that has a rectangle, and `Dock::rect` answers
-    for the tabs behind too. They are not drawn, but each makes its textures at
-    every step, so each plot open adds its own share. Natively the memory comes
-    back, and the work is wasted all the same.
-
-  The fix: `destroy()` on what is replaced, once no frame under way reads it; a
-  hidden pane fitted only when it is shown; and to decide, whether a hidden
-  pane keeps its textures at all, and whether a pane is fitted at most once a
-  frame. The peaks of CPU during the drag are to be measured after it, slow and
-  fast, since the shown panes are also drawn whole at each step.
-
 - ⬜ **A page that runs out of memory or of storage has no way back**
-  *(2026-12-29)*. What each part does today:
-  - **The card.** Neither `set_device_lost_callback` nor
-    `on_uncaptured_error` is used, so after the failure above every frame
-    draws black. The host itself was still alive (it went on sending
-    `/gui_event`), so **the documents were still in memory and the reload is
-    what lost them**. A device asked for again, and each pane's resources built
-    on it, would lose nothing; if it fails again, hidden panes let go of theirs
-    and the reader is told.
+  *(2026-12-29, by the user in the editor as a page, in Chrome; the card's
+  part fixed 2026-12-30)*. A card out of memory, or a device the browser took
+  back, is given up for another and every pane is built on it
+  (`host/web/device.rs`), with nothing open lost. **What is left:**
+  - **The device lost over WebGL2, and natively.** The page's fallback has a
+    context of its own to restore, which wgpu does not; a native window whose
+    device is lost has no way back either. Neither was seen to happen.
   - **The module's memory.** A failed allocation in wasm ends the module, and
     the applications' build stops at 4 GiB. Only the server's buffers ask first
     (`try_reserve_exact`, `dsp/buffer.rs`); a blob, a take's samples and its
@@ -1506,14 +1465,3 @@ measured, and nothing is fixed.
 
   To settle: one rule for all of them (refuse the thing asked for, say why,
   keep what is open), and what is let go first when memory is short.
-
-- ⬜ **The page flickers while the browser's window is resized**
-  *(2026-12-29)*. It can be fixed. `dock` and `fit` in
-  `clients/web/src/gui/page.ts` write the canvas' `width` and `height` in the
-  `ResizeObserver`, which clears it. That runs after the turn's animation
-  frames and before the browser paints, and the host draws at the next
-  animation frame, so each step shows an empty canvas for a frame. Either the
-  host draws within that same callback, or the canvas keeps its size, stretched
-  by its CSS, until the frame that draws the new one configures the surface
-  (`Gpu::next_frame` already waits so on the host's side). The second makes
-  one resize a frame at most. To check in Chrome and in Firefox.

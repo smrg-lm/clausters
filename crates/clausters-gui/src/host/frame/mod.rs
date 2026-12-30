@@ -491,6 +491,14 @@ impl Batches {
         self.cost
     }
 
+    /// **Lets go of the copies on the card** a window keeps between frames,
+    /// for one out of sight: its next frame is a whole one.
+    pub(crate) fn rest(&mut self) {
+        self.underlay.release();
+        self.dialog_layer = None;
+        self.want_whole();
+    }
+
     /// **The picture changed**: the next frame lays the window out and draws
     /// all of it. What every redraw is unless it was asked for
     /// [`want_live`](Self::want_live) alone.
@@ -996,6 +1004,8 @@ pub(crate) fn render(
     theme: &Theme,
     whole: bool,
 ) -> Drawn {
+    // textures just made hold no picture to draw over
+    let whole = gpu.fit() || whole;
     let (fb_w, fb_h) = (gpu.config.width.max(1), gpu.config.height.max(1));
     batches.cost = FrameCost::default();
     super::blink::set_phase(inputs.caret);
@@ -1537,6 +1547,7 @@ pub(crate) fn capture(
     let theme = tree.theme.as_deref().unwrap_or(theme);
     let (width, height) = (gpu.config.width.max(1), gpu.config.height.max(1));
     let texture = read_target(&gpu.device, gpu.config.format, (width, height))?;
+    gpu.fit();
     draw_whole(
         gpu,
         renderers,

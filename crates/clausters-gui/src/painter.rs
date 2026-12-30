@@ -5,6 +5,7 @@
 //! nothing of a device; this is what puts it on one, beside the other
 //! pipelines a window's pass draws (`view`, `waveform`, `spectrogram`).
 
+use crate::card::OnCard;
 use clausters_gui_draw::paint::{FLOATS_PER_GLYPH_VERTEX, FLOATS_PER_VERTEX, Mesh};
 
 /// A window's sheet, shared by every batch it draws ([`Painter::sharing`]).
@@ -13,7 +14,7 @@ type Shared = std::rc::Rc<std::cell::RefCell<Option<Sheet>>>;
 /// Uploads a [`Mesh`] and draws it.
 pub struct Painter {
     pipeline: wgpu::RenderPipeline,
-    vertex_buffer: wgpu::Buffer,
+    vertex_buffer: OnCard<wgpu::Buffer>,
     capacity_vertices: u64,
     num_vertices: u32,
     /// Where each viewport's flat vertices are ([`Painter::upload_parts`]).
@@ -71,7 +72,7 @@ impl Uploaded {
 /// One batch's textured vertices -- its glyphs or its pictures: what a
 /// [`Painter`] holds beside the sheet its window shares.
 struct Layer {
-    vertex_buffer: wgpu::Buffer,
+    vertex_buffer: OnCard<wgpu::Buffer>,
     capacity_vertices: u64,
     num_vertices: u32,
     /// Where each viewport's vertices are in the buffer ([`Painter::upload_parts`]).
@@ -82,12 +83,12 @@ impl Layer {
     fn new(device: &wgpu::Device) -> Self {
         let float = std::mem::size_of::<f32>() as wgpu::BufferAddress;
         let capacity_vertices = 6 * 256;
-        let vertex_buffer = device.create_buffer(&wgpu::BufferDescriptor {
+        let vertex_buffer = OnCard::new(device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("textured vertices"),
             size: capacity_vertices * FLOATS_PER_GLYPH_VERTEX as u64 * float,
             usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
-        });
+        }));
         Self {
             vertex_buffer,
             capacity_vertices,
@@ -111,14 +112,14 @@ impl Layer {
         let needed = (clip.len() / FLOATS_PER_GLYPH_VERTEX) as u64;
         if needed > self.capacity_vertices {
             self.capacity_vertices = needed.next_power_of_two();
-            self.vertex_buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            self.vertex_buffer = OnCard::new(device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("textured vertices"),
                 size: self.capacity_vertices
                     * FLOATS_PER_GLYPH_VERTEX as u64
                     * std::mem::size_of::<f32>() as u64,
                 usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
                 mapped_at_creation: false,
-            });
+            }));
         }
         if !clip.is_empty() {
             queue.write_buffer(&self.vertex_buffer, 0, bytemuck::cast_slice(&clip));
@@ -305,7 +306,7 @@ struct Sheet {
     pipeline: wgpu::RenderPipeline,
     bind_layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
-    texture: wgpu::Texture,
+    texture: OnCard<wgpu::Texture>,
     bind_group: wgpu::BindGroup,
     /// How many rows the texture has.
     rows: u32,
@@ -326,7 +327,7 @@ impl Sheet {
         bind_layout: &wgpu::BindGroupLayout,
         sampler: &wgpu::Sampler,
         rows: u32,
-    ) -> (wgpu::Texture, wgpu::BindGroup) {
+    ) -> (OnCard<wgpu::Texture>, wgpu::BindGroup) {
         let texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some(kind.label()),
             size: wgpu::Extent3d {
@@ -356,7 +357,7 @@ impl Sheet {
                 },
             ],
         });
-        (texture, bind_group)
+        (OnCard::new(texture), bind_group)
     }
 
     fn new(device: &wgpu::Device, kind: SheetKind, target: crate::view::Target, rows: u32) -> Self {
@@ -536,12 +537,12 @@ impl Painter {
             Some(wgpu::BlendState::ALPHA_BLENDING),
         );
         let capacity_vertices = 6 * 256;
-        let vertex_buffer = device.create_buffer(&wgpu::BufferDescriptor {
+        let vertex_buffer = OnCard::new(device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("paint vertices"),
             size: capacity_vertices * FLOATS_PER_VERTEX as u64 * std::mem::size_of::<f32>() as u64,
             usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
-        });
+        }));
         Self {
             pipeline,
             vertex_buffer,
@@ -641,14 +642,14 @@ impl Painter {
         let needed = (clip.len() / FLOATS_PER_VERTEX) as u64;
         if needed > self.capacity_vertices {
             self.capacity_vertices = needed.next_power_of_two();
-            self.vertex_buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            self.vertex_buffer = OnCard::new(device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("paint vertices"),
                 size: self.capacity_vertices
                     * FLOATS_PER_VERTEX as u64
                     * std::mem::size_of::<f32>() as u64,
                 usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
                 mapped_at_creation: false,
-            });
+            }));
         }
         if !clip.is_empty() {
             queue.write_buffer(&self.vertex_buffer, 0, bytemuck::cast_slice(&clip));

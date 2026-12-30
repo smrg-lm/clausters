@@ -45,7 +45,7 @@
 // unmounted by its host.
 
 import { server } from "./engine/server.ts";
-import { canvasBox, guiHost, onScaleChange } from "./gui/page.ts";
+import { canvasBox, guiHost, onScaleChange, openCanvas } from "./gui/page.ts";
 import { decodePacket } from "./base/osc.ts";
 import { freeBundle, openBundle, startBundle } from "./bundle.ts";
 import type { Mounted } from "./bundle.ts";
@@ -330,9 +330,7 @@ export class ClaustersBundle extends ElementBase {
      * the host never reads the DOM, so the element reports the pixels.
      */
     private sizeCanvas(): void {
-        const { width, height } = canvasBox(this);
-        this.canvas.width = width;
-        this.canvas.height = height;
+        openCanvas(this.canvas, this);
     }
 
     /**
@@ -364,15 +362,8 @@ export class ClaustersBundle extends ElementBase {
         });
         const report = () => {
             const { width, height, scale } = canvasBox(this);
-            // The backing store follows the box here, not only at mount: an
-            // element measured before the browser laid it out (a component
-            // appended from script, mounting in the same task) opens with a
-            // 1x1 canvas, and this first firing is what corrects it. Written
-            // only on a change, since assigning to a canvas' size clears it.
-            if (this.canvas.width !== width || this.canvas.height !== height) {
-                this.canvas.width = width;
-                this.canvas.height = height;
-            }
+            // The canvas' own size is the host's to write from here on, in
+            // the frame that draws at it (see `openCanvas`).
             void guiHost().then((gui) => gui.bridge.resize(defId, width, height, scale));
         };
         // **Measured once now, not only when the observer first fires.** The
@@ -382,6 +373,7 @@ export class ClaustersBundle extends ElementBase {
         // and the other before. Measuring here (the box is laid out by now)
         // makes `clausters-ready` mean what it says in both: the canvas is the
         // element's size, and the host has been told so.
+        this.sizeCanvas();
         report();
         this.resizeObserver = new ResizeObserver(report);
         this.resizeObserver.observe(this);

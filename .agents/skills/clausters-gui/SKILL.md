@@ -89,6 +89,7 @@ What is written **once against `wgpu`/WGSL** runs natively and in the browser un
 | `spectrogram::Stft` | windowed-FFT time-frequency analysis (FFT from `clausters_core::dsp::fft`) with the same cache shape, plus `FreqScale`, the renderer and the view |
 | `waveform` | the audio data (raw samples + a peak pyramid per channel) and a navigable view's vertical state. **No pipeline**: its picture is triangles through `host::graphics::signal::trace`, the one renderer of a signal against time, and the render regimes are a per-frame *data* choice |
 | `gpu` | device/surface bring-up shared by every front; WebGPU with the WebGL2 fallback on wasm |
+| `card` | `OnCard`, what holds a texture or a buffer a window makes again as it lives: over WebGPU a drop frees nothing until the page collects it, so a new one is held so |
 | `view` | the `TimelineView` trait both heavy views implement |
 
 ### The graphics knowledge that governs them

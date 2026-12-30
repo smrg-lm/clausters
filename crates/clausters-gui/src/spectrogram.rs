@@ -12,6 +12,7 @@
 
 pub mod tiles;
 
+use crate::card::OnCard;
 use std::ops::Range;
 
 pub use clausters_core::analysis::stft::{
@@ -149,12 +150,12 @@ pub struct SpectrogramRenderer {
 /// place the visible window. Drawn through the window's shared
 /// [`SpectrogramRenderer`].
 struct Card {
-    texture: wgpu::Texture,
+    texture: OnCard<wgpu::Texture>,
     /// **The loudest each bin is**, one texel a bin: what a band is drawn
     /// against when each band is at its own scale.
-    rows: wgpu::Texture,
+    rows: OnCard<wgpu::Texture>,
     bind_group: wgpu::BindGroup,
-    uniform_buffer: wgpu::Buffer,
+    uniform_buffer: OnCard<wgpu::Buffer>,
 }
 
 /// The layers a texture starts with. Never one: a backend over GL makes a
@@ -193,10 +194,10 @@ impl Card {
         });
         let bind_group = Self::bind(device, renderer, &uniform_buffer, &texture, &rows);
         Self {
-            texture,
-            rows,
+            texture: OnCard::new(texture),
+            rows: OnCard::new(rows),
             bind_group,
-            uniform_buffer,
+            uniform_buffer: OnCard::new(uniform_buffer),
         }
     }
 
@@ -270,7 +271,7 @@ impl Card {
         encoder.copy_texture_to_texture(self.texture.as_image_copy(), texture.as_image_copy(), was);
         queue.submit([encoder.finish()]);
         self.bind_group = Self::bind(device, renderer, &self.uniform_buffer, &texture, &self.rows);
-        self.texture = texture;
+        self.texture = OnCard::new(texture);
     }
 
     /// Writes `bytes`, `width` columns of every row, into layer `layer` from

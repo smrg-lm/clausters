@@ -143,7 +143,7 @@ impl App {
                         }
                     }
                 };
-                if gpu.pane_view().is_some() {
+                if gpu.is_pane() {
                     info!(
                         "gui_def {id}: opened window \"{title}\" as a pane at {}x{}",
                         gpu.config.width, gpu.config.height

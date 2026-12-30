@@ -166,6 +166,14 @@ much of the storage the browser gives the page is used, so deleting there is how
 its room is freed. The Open dialog has the same tools, and a save has New folder
 alone, as it has on the desktop.
 
+## When the graphics card stops
+
+The browser can take the graphics card away from a page: its driver started
+again, or it ran out of memory. The page asks for it again and draws what was
+open, with nothing lost. If it keeps happening, a line at the top of the page
+says so and nothing more is drawn; what is open is still there, so save it with
+`Ctrl+S` before reloading the page.
+
 ## Projects
 
 A [project](projects.md) of the page is a folder of its storage, opened

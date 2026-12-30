@@ -23,11 +23,11 @@ import { loadCore } from "../base/core.ts";
 import { splitPageIds } from "../base/pool.ts";
 import { decodePacket } from "../base/osc.ts";
 import type { Connection } from "../base/connection.ts";
-import { canvasBox, onScaleChange } from "./canvasbox.ts";
+import { canvasBox, onScaleChange, openCanvas } from "./canvasbox.ts";
 
 // Measuring an element stayed a leaf so an embedder can use it
 // without booting an engine; re-exported here, where callers expect it.
-export { canvasBox, onScaleChange };
+export { canvasBox, onScaleChange, openCanvas };
 export type { CanvasBox } from "./canvasbox.ts";
 
 /**
@@ -613,10 +613,9 @@ async function boot(
             const surface = target ?? useFallback();
             const apply = () => {
                 const { width, height, scale } = canvasBox(element);
-                surface.width = width;
-                surface.height = height;
                 bridge.resize(defId, width, height, scale);
             };
+            openCanvas(surface, element);
             apply();
             const observer = new ResizeObserver(apply);
             observer.observe(element);
@@ -646,10 +645,9 @@ async function boot(
             bridge.dock(surface);
             const apply = () => {
                 const { width, height, scale } = canvasBox(element);
-                surface.width = width;
-                surface.height = height;
                 bridge.resizeDock(width, height, scale);
             };
+            openCanvas(surface, element);
             apply();
             const observer = new ResizeObserver(apply);
             observer.observe(element);

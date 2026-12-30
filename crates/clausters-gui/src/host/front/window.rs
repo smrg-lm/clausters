@@ -102,6 +102,14 @@ impl WindowRender {
         !self.sums_owed.is_empty()
     }
 
+    /// **A pane went out of sight**: what is of its size on the card goes
+    /// until it is drawn again, so a tab behind another costs its data and
+    /// no picture.
+    pub(crate) fn rest(&mut self) {
+        self.gpu.rest();
+        self.batches.rest();
+    }
+
     /// The window's framebuffer, never empty.
     pub(crate) fn fb(&self) -> (u32, u32) {
         (self.gpu.config.width.max(1), self.gpu.config.height.max(1))

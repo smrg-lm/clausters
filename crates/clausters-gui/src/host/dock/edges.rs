@@ -26,10 +26,14 @@ use super::{Dock, PaneRect};
 
 pub use crate::host::widget::DockEdge as Edge;
 
-/// **What a shell draws over its panes**: its chrome, and over that what
-/// the panes float over it, as two batches.
+/// **What a shell draws over its panes**: its chrome, over that what the
+/// hand is doing (its menu, a tab's tip, where a panel would land), and over
+/// both what the panes float over it. A batch each, since a batch draws its
+/// glyphs after all of its shapes and a tab's title would read through the
+/// menu opened on it.
 pub struct Overlay {
     pub chrome: Mesh,
+    pub hand: Mesh,
     /// What the panes float over the dock, one batch a layer
     /// ([`FLOAT_LAYERS`](crate::host::frame::FLOAT_LAYERS)), every pane's
     /// in each.
@@ -219,10 +223,11 @@ impl Dock {
         floats: &[PaneFloat<'_>],
         clock: Option<f64>,
     ) -> Overlay {
-        let mut chrome = Mesh::new();
+        let (mut chrome, mut hand) = (Mesh::new(), Mesh::new());
         let metrics = *self.metrics();
         self.entrance.begin(clock.unwrap_or(0.0), clock.is_some());
-        self.draw(&mut Draw::new(&mut chrome, &metrics, theme));
+        self.draw_panels(&mut Draw::new(&mut chrome, &metrics, theme));
+        self.draw_hand(&mut Draw::new(&mut hand, &metrics, theme));
         self.entrance.end(true);
         let layers = floats.iter().map(|f| f.layers.len()).max().unwrap_or(0);
         let mut meshes: Vec<Mesh> = (0..layers).map(|_| Mesh::new()).collect();
@@ -274,6 +279,7 @@ impl Dock {
         }
         Overlay {
             chrome,
+            hand,
             floats: meshes,
             dialogs,
         }

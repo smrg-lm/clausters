@@ -378,30 +378,7 @@ impl WebApp {
         log(&format!(
             "def {def_id}: canvas attached; requesting GPU adapter"
         ));
-        let (proxy, host) = (web_proxy(), self.id);
-        let samples = self.host.msaa;
-        wasm_bindgen_futures::spawn_local(async move {
-            match Gpu::new(window, samples).await {
-                Ok(gpu) => {
-                    if let Some(proxy) = proxy {
-                        let _ = proxy.send_event(HostEvent::To(
-                            host,
-                            WebEvent::GpuReady {
-                                def_id,
-                                gpu: Box::new(gpu),
-                            },
-                        ));
-                    }
-                }
-                Err(e) => {
-                    // No GPU adapter at all (neither WebGPU nor WebGL2): surface
-                    // a clear, actionable message instead of aborting; the canvas
-                    // stays blank but the page survives.
-                    log(&e);
-                    set_status(&e);
-                }
-            }
-        });
+        self.ask_gpu(super::CanvasOf::Window(def_id), window);
     }
 
     /// Drops a def's canvas: the wgpu surface and every derived resource go.

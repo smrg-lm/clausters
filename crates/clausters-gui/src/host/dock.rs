@@ -2119,6 +2119,8 @@ pub(crate) struct Composer {
     shifts: Shifts,
     /// The dock's own chrome, drawn over the panes.
     chrome: Painter,
+    /// What the hand is doing over it, drawn over it ([`Overlay::hand`]).
+    hand: Painter,
     /// What the panes draw over the dock, drawn over the chrome: a batch a
     /// layer, since a batch draws its glyphs after all of its shapes, and
     /// the chrome's letters must not show through a list, nor a dialog's
@@ -2136,6 +2138,7 @@ impl Composer {
             copier: Copier::new(device, target),
             shifts: Shifts::default(),
             floats: Vec::new(),
+            hand: Painter::sharing(device, target, &chrome),
             chrome,
             target,
         }
@@ -2165,6 +2168,8 @@ impl Composer {
         // panes: what did not change since the last frame is not uploaded
         self.chrome
             .upload_changed(device, queue, &over.chrome, size.0.max(1), size.1.max(1));
+        self.hand
+            .upload_changed(device, queue, &over.hand, size.0.max(1), size.1.max(1));
         while self.floats.len() < over.floats.len() {
             let painter = Painter::sharing(device, self.target, &self.chrome);
             self.floats.push(painter);
@@ -2226,6 +2231,7 @@ impl Composer {
         pass.set_viewport(0.0, 0.0, sw as f32, sh as f32, 0.0, 1.0);
         pass.set_scissor_rect(0, 0, sw, sh);
         self.chrome.draw(&mut pass);
+        self.hand.draw(&mut pass);
         let mut floats = self.floats.iter().take(over.floats.len());
         // the first holds the dialogs' cards, and their views go over it
         if let Some(cards) = floats.next() {

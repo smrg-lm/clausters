@@ -15,6 +15,7 @@
 //! validation error scope) and leaves the canvas un-painted with a warning,
 //! never crashing the host.
 
+use crate::card::OnCard;
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -97,7 +98,7 @@ pub struct CanvasView {
     /// natively, a task later in a tab. What a broken shader does is then one
     /// rule in one place: nothing is drawn.
     compiled: Rc<Cell<bool>>,
-    uniform_buffer: wgpu::Buffer,
+    uniform_buffer: OnCard<wgpu::Buffer>,
     bind_group: wgpu::BindGroup,
     pipeline_layout: wgpu::PipelineLayout,
     target: crate::view::Target,
@@ -111,12 +112,12 @@ pub struct CanvasView {
 impl CanvasView {
     pub fn new(device: &wgpu::Device, target: crate::view::Target, shader_src: &str) -> Self {
         // 8 f32: resolution.xy, time, pad, params.xyzw.
-        let uniform_buffer = device.create_buffer(&wgpu::BufferDescriptor {
+        let uniform_buffer = OnCard::new(device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("canvas uniforms"),
             size: 12 * std::mem::size_of::<f32>() as u64,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
-        });
+        }));
         let bind_group_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("canvas bind group layout"),
             entries: &[wgpu::BindGroupLayoutEntry {

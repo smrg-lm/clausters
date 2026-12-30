@@ -570,13 +570,7 @@ fn an_empty_dock_has_no_panel() {
     let mut ws = dock((400, 300), 4.0, &[1]);
     ws.remove(1);
     assert!(ws.groups().is_empty());
-    let mut mesh = Mesh::new();
-    let m = *ws.metrics();
-    ws.draw(&mut clausters_gui_draw::draw::Draw::new(
-        &mut mesh,
-        &m,
-        &Theme::default(),
-    ));
+    ws.picture(&Theme::default(), &[], None);
     ws.moved(10.0, 5.0);
     assert_eq!(ws.pressed(), None);
     assert_eq!(ws.state()["panes"], json!([]));
@@ -707,6 +701,25 @@ fn a_panels_menu_moves_and_closes_its_window() {
     ws.picked(super::bar::Target::Pane(2), "page:new");
     assert_eq!(ws.page_names().len(), 2);
     assert_eq!(ws.tree().panes(), [2], "2 on the new page, shown");
+}
+
+/// **The menu is a batch over the bars'**: a batch draws its glyphs after all
+/// of its shapes, so in one with the bars the title of the tab it was opened
+/// on read through its first row.
+#[test]
+fn the_menu_is_drawn_in_a_batch_over_the_tabs() {
+    let mut ws = dock((800, 400), 4.0, &[1, 2]);
+    let theme = Theme::default();
+    let bars = ws.picture(&theme, &[], None);
+    assert!(!bars.chrome.is_empty() && bars.hand.is_empty());
+    ws.open_pane_menu(1, super::bar::MenuAt::Point(10.0, 10.0));
+    let open = ws.picture(&theme, &[], None);
+    assert!(!open.hand.is_empty(), "the menu is over them");
+    assert_eq!(
+        open.chrome.flat_vertices().len(),
+        bars.chrome.flat_vertices().len(),
+        "and nothing of it among them"
+    );
 }
 
 /// **A floating panel keeps its bar and asks its way back**: the window of

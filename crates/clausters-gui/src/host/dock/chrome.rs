@@ -21,13 +21,6 @@ use crate::host::graphics::choice;
 use crate::host::popup::Tip;
 
 impl Dock {
-    /// **The dock's chrome**, into `d`: its panels' bars and its pages,
-    /// then what the hand is doing over them.
-    pub fn draw(&self, d: &mut Draw) {
-        self.draw_panels(d);
-        self.draw_hand(d);
-    }
-
     /// **The ground of a dock inside a window**: the dividers between its
     /// parts in the color the host's dock clears its surface to
     /// ([`super::divider_color`]), so the two read alike. Its parts stand on

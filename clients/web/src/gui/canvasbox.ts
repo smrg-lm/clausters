@@ -75,3 +75,19 @@ export function canvasBox(element: Element): CanvasBox {
         scale,
     };
 }
+
+/**
+ * Gives `canvas` the size of `element`, once, before the host draws in it.
+ *
+ * **Only then.** Writing a canvas' size clears it, and a page hears of a new
+ * box after its turn's animation frames: written there, each step of a window
+ * being resized is painted empty until the host's next frame. The host writes
+ * the size itself, in the frame that draws at it, and until then the picture
+ * it has is stretched to the box.
+ */
+export function openCanvas(canvas: HTMLCanvasElement, element: Element): void {
+    const { width, height } = canvasBox(element);
+    if (canvas.width === width && canvas.height === height) return;
+    canvas.width = width;
+    canvas.height = height;
+}
