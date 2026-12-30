@@ -22,9 +22,9 @@
       page opening on it, the pages switched and every pane where it was
       left; the canvas resized by the frame that draws it, never emptied
       before; the panes' edge dragged with the card holding no more after
-      than before, and a device out of memory given up for another that
-      draws the same picture (over WebGPU, where the browser has it); and a
-      pane closed leaving the dock.
+      than before (over WebGPU, where the browser has it); a device lost
+      given up for another that draws the same picture, a plot of a file in
+      it; and a pane closed leaving the dock.
       Verdict beaconed as a fetch, read from the access log.
     -->
     <script type="module">
@@ -252,28 +252,47 @@
           if (held() > before * 1.2 || card.most > before * 3) {
             throw new Error(`the drag left ${held()} texels of ${before}, ${card.most} at most`);
           }
+        } else {
+          log("no WebGPU here: the card is not looked at");
+        }
 
-          // the card says it has no memory: another device, the same picture
-          const picture = async (path) => {
-            await host.dockCapture(path);
-            const root = await navigator.storage.getDirectory();
-            const file = await (await root.getFileHandle(path)).getFile();
-            return new Uint8Array(await file.arrayBuffer());
-          };
-          const drawn = await picture("dock_before.png");
+        // the device goes -- out of memory over WebGPU, its context taken by
+        // the browser over WebGL -- and another draws the same picture, what
+        // was read from a file with the rest
+        const storage = await navigator.storage.getDirectory();
+        const take = await (await storage.getFileHandle("dock_take.f32", { create: true })).createWritable();
+        await take.write(Float32Array.from({ length: 8000 }, (_, i) => Math.sin(i * i * 1e-5)));
+        await take.close();
+        const file = host.open(gui.view({ title: "file", w: 200, h: 200 },
+          gui.plot({ path: "/dock_take.f32", navigable: true })));
+        await sleep(800);
+        const picture = async (path) => {
+          await host.dockCapture(path);
+          const written = await (await storage.getFileHandle(path)).getFile();
+          return new Uint8Array(await written.arrayBuffer());
+        };
+        const drawn = await picture("dock_before.png");
+        if (card.devices.length > 0) {
           const devices = card.devices.length;
           card.devices.at(-1).dispatchEvent(new GPUUncapturedErrorEvent("uncapturederror",
             { error: new GPUOutOfMemoryError("said by the test"), cancelable: true }));
           await until(() => card.devices.length > devices, "another device");
-          await sleep(500);
-          const again = await picture("dock_again.png");
-          if (drawn.length !== again.length || drawn.some((byte, i) => byte !== again[i])) {
-            throw new Error("another device draws another picture");
-          }
-          log("a device out of memory was given up for another");
         } else {
-          log("no WebGPU here: the card is not looked at");
+          const context = canvas.getContext("webgl2").getExtension("WEBGL_lose_context");
+          const taken = new Promise((resolve) => canvas.addEventListener("webglcontextlost", resolve, { once: true }));
+          context.loseContext();
+          await taken;
+          await sleep(200);
+          context.restoreContext();
         }
+        await sleep(1000);
+        const again = await picture("dock_again.png");
+        if (drawn.length !== again.length || drawn.some((byte, i) => byte !== again[i])) {
+          throw new Error("another device draws another picture");
+        }
+        log("a lost device was given up for another");
+        file.close();
+        await sleep(200);
 
         // a pane closed leaves the dock
         b.close();

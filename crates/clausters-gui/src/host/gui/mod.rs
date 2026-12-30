@@ -24,7 +24,8 @@
 //! under the one front ([`crate::host::front`], which reads the host's
 //! effects and hands the input to the gesture machine), [`windows`] the
 //! window lifecycle, [`capture`] a window's picture written to a file,
-//! [`clipboard`] the desktop's clipboard, [`serverleg`] the audio-server
+//! [`clipboard`] the desktop's clipboard, [`device`] a window's device and
+//! what becomes of it when it is lost, [`serverleg`] the audio-server
 //! client leg, and `midi` the MIDI input port -- in backticks because that
 //! one is behind a feature, and a link into a module a configuration
 //! compiles out resolves in one build and not the next.
@@ -32,6 +33,7 @@
 mod app;
 mod capture;
 mod clipboard;
+mod device;
 mod dock;
 mod dropped;
 mod front;
@@ -108,6 +110,9 @@ pub enum UserEvent {
     /// **The application in the process is done**: the loop ends, and
     /// [`run_local`] returns on the thread that called it.
     LocalQuit,
+    /// The device drawing this window or shell is gone, or has no memory
+    /// left, and why ([`device`]).
+    GpuLost(crate::host::front::device::SurfaceOf, String),
     /// **The desktop prefers dark** (or light, `false`): the look the
     /// reader left to the system follows it ([`crate::host::look`]).
     SystemDark(bool),

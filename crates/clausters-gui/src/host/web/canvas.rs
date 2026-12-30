@@ -99,6 +99,11 @@ pub(super) struct CanvasSlot {
     pub(super) paster: Option<super::clipboard::Paster>,
     /// The listeners of a drag of files over the canvas (`dropped`).
     pub(super) dropper: Option<super::dropped::Dropper>,
+    /// The listeners of its WebGL context (`device`).
+    pub(super) context: Option<super::device::ContextWatch>,
+    /// Its device was lost: what its pictures were read from is read again
+    /// once it has another ([`WebApp::draws_with`]).
+    pub(super) lost: bool,
 }
 
 /// The window-level pointer listener a [`CanvasSlot`] keeps, removed when the
@@ -155,6 +160,8 @@ impl CanvasSlot {
             composer: None,
             paster: None,
             dropper: None,
+            context: None,
+            lost: false,
         }
     }
 
@@ -367,18 +374,23 @@ impl WebApp {
         slot.watch_buttons();
         slot.composer = compose::Composer::attach(self.id, def_id);
         slot.paster = window.canvas().map(|c| c.clone()).and_then(|c| {
-            let to = super::CanvasOf::Window(def_id);
+            let to = super::SurfaceOf::Window(def_id);
             super::clipboard::Paster::attach(self.id, to, c.into(), true)
         });
         slot.dropper = window.canvas().map(|c| c.clone()).and_then(|c| {
-            let to = super::CanvasOf::Window(def_id);
+            let to = super::SurfaceOf::Window(def_id);
             super::dropped::Dropper::attach(self.id, to, c.into(), self.drag_taken.clone())
         });
+        slot.context = super::device::ContextWatch::attach(
+            self.id,
+            super::SurfaceOf::Window(def_id),
+            window.as_ref(),
+        );
         self.canvases.insert(def_id, slot);
         log(&format!(
             "def {def_id}: canvas attached; requesting GPU adapter"
         ));
-        self.ask_gpu(super::CanvasOf::Window(def_id), window);
+        self.ask_gpu(super::SurfaceOf::Window(def_id), window);
     }
 
     /// Drops a def's canvas: the wgpu surface and every derived resource go.
@@ -393,6 +405,28 @@ impl WebApp {
         self.pending_attach.retain(|(id, _)| *id != def_id);
         self.fetches.drop_def(def_id);
         self.on_tree_changed();
+    }
+
+    /// **Canvas `def` draws with `gpu` from now on**: its resources built on
+    /// it, and what finished downloading while the device was still coming up
+    /// given its slots. One that lost a device before reads again what its
+    /// pictures were made from, the pictures having gone with it.
+    pub(super) fn draws_with(&mut self, def: i32, gpu: crate::gpu::Gpu) {
+        let Some(slot) = self.canvases.get_mut(&def) else {
+            return;
+        };
+        slot.render = Some(WindowRender::new(gpu));
+        let pending = std::mem::take(&mut slot.pending_bulk);
+        let again = std::mem::take(&mut slot.lost);
+        self.build_resources(def);
+        if again {
+            self.fetches.drop_def(def);
+            self.start_bulk(def);
+        }
+        for (at, data) in pending {
+            self.place_bulk_at(def, at, data);
+        }
+        self.request_redraw(def);
     }
 
     /// (Re)builds one canvas' GPU resources from what the tree already holds:

@@ -32,11 +32,15 @@
 //!   reaches or to its chrome, what a pane is told as the layout moves, and
 //!   the answers to `/gui_dock`, over what each platform's shell is.
 //!
+//! - **A device lost** ([`device`]): whose surface it drew, and whether
+//!   another is worth asking for.
+//!
 //! Where a shell needs to do something after the front has -- a page aims
 //! its composition field after a press, and starts its tick when a gesture
 //! leaves work for it -- the front calls a hook with a default that does
 //! nothing ([`Front::settled`], [`Front::gesture_effects_end`]).
 
+pub(crate) mod device;
 pub(crate) mod dock;
 pub(crate) mod leg;
 pub(crate) mod outside;

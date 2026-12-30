@@ -1445,11 +1445,8 @@ finished work, where a pending item reads as done.
 - ⬜ **A page that runs out of memory or of storage has no way back**
   *(2026-12-29, by the user in the editor as a page, in Chrome; the card's
   part fixed 2026-12-30)*. A card out of memory, or a device the browser took
-  back, is given up for another and every pane is built on it
-  (`host/web/device.rs`), with nothing open lost. **What is left:**
-  - **The device lost over WebGL2, and natively.** The page's fallback has a
-    context of its own to restore, which wgpu does not; a native window whose
-    device is lost has no way back either. Neither was seen to happen.
+  back, is given up for another and every pane is built on it, on every
+  platform (`host/web/device.rs`, `host/gui/device.rs`), with nothing open lost. **What is left:**
   - **The module's memory.** A failed allocation in wasm ends the module, and
     the applications' build stops at 4 GiB. Only the server's buffers ask first
     (`try_reserve_exact`, `dsp/buffer.rs`); a blob, a take's samples and its

@@ -37,6 +37,11 @@ impl App {
     pub(super) fn finish_captures(&mut self) {
         let now = Instant::now();
         for (def_id, path, from, until) in std::mem::take(&mut self.capturing) {
+            // one whose device was lost has another soon
+            if now < until && self.dark.holds(def_id) {
+                self.capturing.push((def_id, path, from, until));
+                continue;
+            }
             if !self.windows.contains_key(&def_id) {
                 self.send(from, captured(def_id, &path, Some("the window closed")));
                 continue;

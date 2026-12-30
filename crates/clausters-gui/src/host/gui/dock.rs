@@ -30,6 +30,7 @@ use winit::window::{Window, WindowAttributes, WindowId};
 use crate::gpu::Gpu;
 use crate::host::dock::{Composer, Dock, Which, divider_color};
 use crate::host::front::Front;
+use crate::host::front::device::SurfaceOf;
 use crate::host::front::dock::{Docked, Shells, dialog_views, pane_views, picture};
 use crate::host::pointer::Pointer;
 use crate::host::{ClientId, png};
@@ -40,11 +41,27 @@ use super::app::App;
 /// The size a dock's window opens at, in logical pixels.
 const OPENS_AT: (u32, u32) = (1280, 800);
 
-/// **A shell's window, natively**: the platform's window and the device
-/// drawing into it, and the copy of every pane into its surface.
+/// **A shell's window, natively**: the platform's window, and the device
+/// drawing into it with the copy of every pane into its surface.
 pub(in crate::host::gui) struct Own {
-    gpu: Gpu,
-    composer: Composer,
+    /// `None` for one drawn offscreen.
+    pub(super) window: Option<Arc<dyn Window>>,
+    /// The size it was opened at, in device pixels, which one offscreen
+    /// keeps.
+    pub(super) size: (u32, u32),
+    /// `None` while its device is lost and there is no other yet
+    /// ([`super::device`]).
+    pub(super) render: Option<(Gpu, Composer)>,
+}
+
+impl Own {
+    /// Asks its window for a frame ([`crate::gpu::ask_redraw`]); offscreen
+    /// one is drawn when a capture wants it.
+    pub(super) fn request_redraw(&self) {
+        if let Some(window) = &self.window {
+            crate::gpu::ask_redraw(&**window);
+        }
+    }
 }
 
 /// The dock's shell, or a floating panel's.
@@ -96,7 +113,7 @@ impl Docked for App {
     }
 
     fn shell_raise(&self, which: Which) {
-        if let Some(window) = self.shells.get(which).and_then(|s| s.own.gpu.window()) {
+        if let Some(window) = self.shells.get(which).and_then(|s| s.own.window.as_ref()) {
             window.set_minimized(false);
             window.focus_window();
         }
@@ -104,13 +121,13 @@ impl Docked for App {
 
     fn shell_redraw(&self, which: Which) {
         if let Some(shell) = self.shells.get(which) {
-            shell.own.gpu.request_redraw();
+            shell.own.request_redraw();
         }
     }
 
     fn shell_pointer(&mut self, which: Which, pointer: Pointer) {
         if let Some(shell) = self.shells.get(which)
-            && let Some(window) = shell.own.gpu.window()
+            && let Some(window) = &shell.own.window
         {
             let px = crate::host::pointer::pointer_px(shell.scale);
             window.set_cursor(self.cursors.cursor(pointer, px));
@@ -148,14 +165,14 @@ impl Docked for App {
             .shells
             .floats
             .get(&def)
-            .and_then(|s| s.own.gpu.window())
+            .and_then(|s| s.own.window.as_ref())
         {
             window.set_title(title);
         }
     }
 
     fn dock_position(&self) -> Option<(i32, i32)> {
-        let window = self.shells.main.as_ref()?.own.gpu.window()?;
+        let window = self.shells.main.as_ref()?.own.window.as_ref()?;
         let at = window.outer_position().ok()?;
         Some((at.x, at.y))
     }
@@ -165,7 +182,7 @@ impl App {
     /// The shell whose window is `id`: the dock's, or a floating panel's.
     pub(super) fn shell_of(&self, id: WindowId) -> Option<Which> {
         self.shells
-            .find(|s| s.own.gpu.window().is_some_and(|w| w.id() == id))
+            .find(|s| s.own.window.as_ref().is_some_and(|w| w.id() == id))
     }
 
     /// **The GPU of window `id` as a pane of the dock**, the dock's
@@ -178,15 +195,28 @@ impl App {
                 .dock_opens
                 .clone()
                 .unwrap_or_else(|| ("clausters".into(), OPENS_AT));
-            self.shells.main = Some(self.open_shell(lp, &title, size, false)?);
+            self.shells.main = Some(self.open_shell(lp, &title, size, None)?);
         }
         self.place_pane(Which::Main, id);
-        let shell = self.shells.main.as_ref()?;
-        let rect = shell.layout.rect(id)?;
-        let gpu = Gpu::pane(&shell.own.gpu, rect.w, rect.h);
-        shell.own.gpu.request_redraw();
+        let gpu = self.pane_gpu(Which::Main, id)?;
         self.settle_dock();
         Some(gpu)
+    }
+
+    /// The device pane `id` of shell `which` draws with, at the size it has
+    /// there, the shell asked for a frame to show it in.
+    pub(super) fn pane_gpu(&self, which: Which, id: i32) -> Option<Gpu> {
+        let shell = self.shells.get(which)?;
+        let rect = shell.layout.rect(id)?;
+        let (gpu, _) = shell.own.render.as_ref()?;
+        shell.own.request_redraw();
+        Some(Gpu::pane(gpu, rect.w, rect.h))
+    }
+
+    /// The shell window `id` is drawn in: the dock's, or its floating
+    /// panel's.
+    pub(super) fn shell_holding(&self, id: i32) -> Option<Which> {
+        self.shells.find(|s| s.layout.holds(id))
     }
 
     /// **The GPU of window `id` as a floating panel**: a window of the
@@ -195,21 +225,16 @@ impl App {
     pub(super) fn open_float(&mut self, lp: Loop, id: i32, (w, h): (u32, u32)) -> Option<Gpu> {
         let title = self.host.window_title(id).unwrap_or_default();
         let bar = Dock::floating((1, 1), self.host.metrics.resolved(1.0)).bar_height();
-        let shell = self.open_shell(lp, &title, (w, h + bar), true)?;
+        let shell = self.open_shell(lp, &title, (w, h + bar), Some(id))?;
         self.host.set_ui_scale(id, shell.scale);
         // the window's own size at its scale, under the bar at that scale
-        if let (Some(window), Some((pw, ph))) =
-            (shell.own.gpu.window(), self.host.window_size_px(id))
-        {
+        if let (Some(window), Some((pw, ph))) = (&shell.own.window, self.host.window_size_px(id)) {
             let bar = shell.layout.bar_height();
             let _ = window.request_surface_size(winit::dpi::PhysicalSize::new(pw, ph + bar).into());
         }
         self.shells.floats.insert(id, shell);
         self.place_pane(Which::Float(id), id);
-        let shell = self.shells.floats.get(&id)?;
-        let rect = shell.layout.rect(id)?;
-        let gpu = Gpu::pane(&shell.own.gpu, rect.w, rect.h);
-        shell.own.gpu.request_redraw();
+        let gpu = self.pane_gpu(Which::Float(id), id)?;
         self.settle_dock();
         Some(gpu)
     }
@@ -223,13 +248,13 @@ impl App {
         for shell in self.shells.iter_mut() {
             // the dock's menu or a tab's tip coming in, a frame at a time
             if shell.layout.entering(now) {
-                shell.own.gpu.request_redraw();
+                shell.own.request_redraw();
                 waiting = true;
             }
             if shell.layout.waiting() {
                 // a tip that came due is drawn
                 if shell.layout.elapsed(now) {
-                    shell.own.gpu.request_redraw();
+                    shell.own.request_redraw();
                 }
                 waiting |= shell.layout.waiting();
             }
@@ -239,14 +264,16 @@ impl App {
 
     /// A shell's window and its GPU, `size` logical pixels: on the screen,
     /// or offscreen for a headless host. The dock's, or a floating panel's
-    /// (`floating`).
+    /// (`floating`, by its window).
     fn open_shell(
         &mut self,
         lp: Loop,
         title: &str,
         size: (u32, u32),
-        floating: bool,
+        floating: Option<i32>,
     ) -> Option<Shell> {
+        let of = SurfaceOf::Shell(floating.map_or(Which::Main, Which::Float));
+        let floating = floating.is_some();
         let (gpu, scale) = match lp {
             Loop::Shown(event_loop) => {
                 let mut attrs = WindowAttributes::default()
@@ -265,7 +292,7 @@ impl App {
                     }
                 };
                 let scale = window.scale_factor() as f32;
-                match pollster::block_on(Gpu::new(window, self.host.msaa)) {
+                match self.device_for(of, Some(window), size) {
                     Ok(gpu) => (gpu, scale),
                     Err(e) => {
                         warn!("dock: cannot start the GPU: {e}");
@@ -279,7 +306,7 @@ impl App {
                     (size.0 as f32 * scale).round() as u32,
                     (size.1 as f32 * scale).round() as u32,
                 );
-                match pollster::block_on(Gpu::offscreen(w, h, self.host.msaa)) {
+                match self.device_for(of, None, (w, h)) {
                     Ok(gpu) => (gpu, scale),
                     Err(e) => {
                         warn!("dock: cannot start the GPU: {e}");
@@ -307,7 +334,12 @@ impl App {
             Dock::new(size, metrics)
         };
         let composer = Composer::new(&gpu.device, gpu.config.format);
-        Some(Shell::new(layout, scale, Own { gpu, composer }))
+        let own = Own {
+            window: gpu.window().cloned(),
+            size,
+            render: Some((gpu, composer)),
+        };
+        Some(Shell::new(layout, scale, own))
     }
 
     /// **The dock's window closes as the host decided** ([`DockClose`](crate::host::DockClose)):
@@ -331,6 +363,7 @@ impl App {
             }
             DockClose::All => {
                 let mut all: Vec<i32> = self.windows.keys().copied().collect();
+                all.extend(self.dark.defs());
                 all.sort_unstable();
                 for id in all {
                     self.close_all_by_user(id);
@@ -379,11 +412,13 @@ impl App {
                 }
             },
             WindowEvent::SurfaceResized(size) => {
-                shell.own.gpu.resize(size.width, size.height);
+                if let Some((gpu, _)) = &mut shell.own.render {
+                    gpu.resize(size.width, size.height);
+                }
                 shell
                     .layout
                     .set_size((size.width.max(1), size.height.max(1)));
-                shell.own.gpu.request_redraw();
+                shell.own.request_redraw();
                 // a floating panel is its window's size under its bar
                 if let Which::Float(def) = which {
                     let bar = shell.layout.bar_height();
@@ -426,7 +461,9 @@ impl App {
         let Some(shell) = shells.get_mut(which) else {
             return;
         };
-        let Own { gpu, composer } = &mut shell.own;
+        let Some((gpu, composer)) = &mut shell.own.render else {
+            return;
+        };
         if gpu.surface().is_none() {
             return;
         }
@@ -478,7 +515,7 @@ impl App {
             windows.get(&id).and_then(|ws| ws.render.gpu.pane_view())
         });
         let dialogs = dialog_views(&shell.layout, batches);
-        let Own { gpu, composer } = &mut shell.own;
+        let (gpu, composer) = shell.own.render.as_mut().ok_or("its device was lost")?;
         let readback = composer.capture(gpu, clear, &views, &chrome, &dialogs)?;
         readback.wait(&gpu.device)?;
         Ok(readback)

@@ -27,7 +27,7 @@ use wasm_bindgen::prelude::Closure;
 use wasm_bindgen::{JsCast, JsValue};
 
 use super::files::{field, holds_opfs, list_opfs, write_blob};
-use super::{CanvasOf, HostEvent, HostId, WebApp, WebEvent, web_proxy};
+use super::{HostEvent, HostId, SurfaceOf, WebApp, WebEvent, web_proxy};
 use crate::host::files::{copy_name, join};
 use crate::host::front::dock::Docked;
 use crate::host::front::outside::{self, Outsider};
@@ -133,7 +133,7 @@ impl Dropper {
     /// carried, as the loop last found, which is what the browser is shown.
     pub(super) fn attach(
         host: HostId,
-        to: CanvasOf,
+        to: SurfaceOf,
         canvas: web_sys::EventTarget,
         taken: Rc<Cell<bool>>,
     ) -> Option<Self> {
@@ -197,17 +197,17 @@ impl WebApp {
     /// its pixels.
     fn dragged_over(
         &self,
-        to: CanvasOf,
+        to: SurfaceOf,
         (x, y): (f64, f64),
     ) -> Option<(i32, (f64, f64), Option<usize>)> {
         match to {
-            CanvasOf::Window(def) => Some((def, (x, y), None)),
-            CanvasOf::Shell(which) => self.shell_carried_at(which, (x, y)),
+            SurfaceOf::Window(def) => Some((def, (x, y), None)),
+            SurfaceOf::Shell(which) => self.shell_carried_at(which, (x, y)),
         }
     }
 
     /// **What the browser said of a drag of files over canvas `to`.**
-    pub(super) fn on_dragged(&mut self, to: CanvasOf, drag: Drag) {
+    pub(super) fn on_dragged(&mut self, to: SurfaceOf, drag: Drag) {
         match drag {
             Drag::Over { at, types } => {
                 if !self.dragging_in {

@@ -39,6 +39,7 @@ use winit::platform::web::{WindowAttributesWeb, WindowExtWeb};
 use winit::window::{Window, WindowAttributes, WindowId};
 
 use crate::gpu::Gpu;
+use crate::host::front::device::SurfaceOf;
 use crate::host::front::leg::ServerLeg as _;
 use crate::peaks::MultiPyramid;
 use crate::spectrogram::Stft;
@@ -85,7 +86,7 @@ mod store;
 mod themes;
 mod threads;
 
-use crate::host::front::window::{Framed as _, WindowRender, tick_window};
+use crate::host::front::window::{Framed as _, tick_window};
 pub use bridge::{GuiBridge, bundle_boot_packets, start};
 use canvas::CanvasSlot;
 pub use serverleg::{PageServerLink, WsServerLink};
@@ -160,16 +161,6 @@ enum HostEvent {
     To(HostId, WebEvent),
 }
 
-/// **Whose canvas a browser's event came to**: a window's own, or a
-/// shell's (the dock's, a floating panel's), whose panes are inside it. A
-/// paste lands as the window's, or as that of the pane the shell's keyboard
-/// goes to; a drag is over the window, or over the pane under it.
-#[derive(Clone, Copy, Debug)]
-pub(super) enum CanvasOf {
-    Window(i32),
-    Shell(crate::host::dock::Which),
-}
-
 /// What the binding surface and the async GPU hand the running app, through the
 /// winit web event loop's proxy (single-threaded, so the non-`Send` `Gpu` and
 /// the byte buffers move freely).
@@ -215,7 +206,9 @@ enum WebEvent {
     DockGpuReady(crate::host::dock::Which, Box<Gpu>),
     /// The device drawing this canvas is gone, or has no memory left, and
     /// why ([`device`]).
-    GpuLost(CanvasOf, String),
+    GpuLost(SurfaceOf, String),
+    /// The browser gave this canvas its WebGL context back.
+    ContextRestored(SurfaceOf),
     /// The async WebGPU device for one canvas is ready.
     /// Boxed: a `Gpu` is ~276 bytes and every other variant is a handful, so
     /// carrying it inline would size the whole event queue to it.
@@ -297,13 +290,13 @@ enum WebEvent {
     },
     /// **The browser's `paste` landed for `to`**, with the text it carried
     /// (`clipboard`).
-    Pasted { to: CanvasOf, text: Option<String> },
+    Pasted { to: SurfaceOf, text: Option<String> },
     /// The paste key was pressed for `to` and let through to the browser
     /// (`clipboard`).
-    PasteKey { to: CanvasOf },
+    PasteKey { to: SurfaceOf },
     /// **The browser said something of a drag of files** over canvas `to`
     /// (`dropped`).
-    Dragged { to: CanvasOf, drag: dropped::Drag },
+    Dragged { to: SurfaceOf, drag: dropped::Drag },
     /// The files let go, each under the path it is to have in the page's
     /// storage and its browser's `File` (`dropped`).
     DropNamed(Vec<dropped::Named>),
@@ -405,7 +398,7 @@ struct WebApp {
     /// canvas of its own.
     shells: crate::host::front::dock::Shells<dock::Own>,
     /// When a device was lost lately, by the page's clock ([`device`]).
-    gpu_losses: Vec<f64>,
+    gpu_losses: crate::host::front::device::Losses,
     /// The dock's canvas, handed over before the loop resumed.
     pending_dock: Option<web_sys::HtmlCanvasElement>,
     /// The pointer's shapes drawn from an icon, made once: a page's cursor
@@ -580,7 +573,7 @@ impl WebApp {
             pending_attach: Vec::new(),
             pending_asks: Vec::new(),
             shells: Default::default(),
-            gpu_losses: Vec::new(),
+            gpu_losses: Default::default(),
             pending_dock: None,
             cursors: Default::default(),
             buses: Arc::new(StreamedBuses::default()),
@@ -1234,6 +1227,7 @@ impl WebApp {
             } => self.resize_dock(width, height, scale),
             WebEvent::DockGpuReady(which, gpu) => self.dock_gpu_ready(which, *gpu),
             WebEvent::GpuLost(of, why) => self.gpu_lost(of, &why),
+            WebEvent::ContextRestored(of) => self.context_restored(of),
             WebEvent::Resize {
                 def_id,
                 width,
@@ -1297,15 +1291,7 @@ impl WebApp {
                     "def {def_id}: GPU device ready on {}; surface {}x{}",
                     gpu.adapter, gpu.config.width, gpu.config.height
                 ));
-                slot.render = Some(WindowRender::new(*gpu));
-                let pending = std::mem::take(&mut slot.pending_bulk);
-                self.build_resources(def_id);
-                // Bulk data that finished downloading while the device was
-                // still coming up gets its GPU slots now.
-                for (at, data) in pending {
-                    self.place_bulk_at(def_id, at, data);
-                }
-                self.request_redraw(def_id);
+                self.draws_with(def_id, *gpu);
             }
             WebEvent::Inbound(from, bytes) => self.on_inbound(event_loop, from, &bytes),
             WebEvent::ConnectServer(url) => self.connect_server(&url),

@@ -26,6 +26,7 @@ use crate::view::Renderers;
 
 use super::app::{App, WindowState};
 use super::{Loop, NODETREE_POLL, PLACEHOLDER_ORIGIN};
+use crate::host::front::device::SurfaceOf;
 use crate::host::front::dock::Docked;
 use crate::host::front::window::WindowRender;
 use crate::host::front::{Front, Hand};
@@ -68,7 +69,18 @@ impl App {
     /// The title follows the new tree; the **size does not**. A declared size is
     /// what a window opens at, and re-imposing it on every redefine would take
     /// back a size the person had chosen with the mouse.
+    ///
+    /// One waiting for a device ([`super::device`]) is left waiting: it opens
+    /// with the tree it finds then.
     pub(super) fn open_window(&mut self, lp: Loop, id: i32, origin: ClientId) {
+        if !self.dark.holds(id) {
+            self.open_on(lp, id, origin, None);
+        }
+    }
+
+    /// [`open_window`](Self::open_window), on `given` where the window has a
+    /// device already.
+    pub(super) fn open_on(&mut self, lp: Loop, id: i32, origin: ClientId, given: Option<Gpu>) {
         // Read the window metadata, releasing the host borrow before mutating
         // and before re-borrowing the tree for the waveforms.
         let Some(title) = self.host.window_title(id) else {
@@ -105,6 +117,7 @@ impl App {
             }
             None => {
                 let gpu = match lp {
+                    _ if let Some(gpu) = given => gpu,
                     // a pane of the dock, on its device, or -- taken out of
                     // it -- a floating panel's
                     _ if self.host.dock => {
@@ -137,7 +150,7 @@ impl App {
                             .host
                             .window_size_px(id)
                             .unwrap_or((px(width), px(height)));
-                        match pollster::block_on(Gpu::offscreen(w, h, self.host.msaa)) {
+                        match self.device_for(SurfaceOf::Window(id), None, (w, h)) {
                             Ok(gpu) => gpu,
                             Err(e) => return warn!("gui_def {id}: cannot start the GPU: {e}"),
                         }
@@ -261,7 +274,7 @@ impl App {
         if let Some((w, h)) = self.host.window_size_px(id) {
             let _ = window.request_surface_size(PhysicalSize::new(w, h).into());
         }
-        let gpu = match pollster::block_on(Gpu::new(window, self.host.msaa)) {
+        let gpu = match self.device_for(SurfaceOf::Window(id), Some(window), (width, height)) {
             Ok(gpu) => gpu,
             Err(e) => {
                 warn!("gui_def {id}: cannot start the GPU: {e}");
@@ -475,6 +488,9 @@ impl App {
         {
             self.by_winit.remove(&window.id());
         }
+        if let Some(window) = self.dark.close(id) {
+            self.by_winit.remove(&window);
+        }
         self.unplace_pane(id);
         // what it was left as is kept as it closes
         self.host.remember_window(id);
@@ -491,17 +507,18 @@ impl App {
     /// [`close_by_user`](Self::close_by_user), for a window a quit closes
     /// with every other.
     pub(super) fn close_all_by_user(&mut self, id: i32) {
-        if self.windows.contains_key(&id) {
+        if self.windows.contains_key(&id) || self.dark.holds(id) {
             self.close_by_user(id);
         }
     }
 
     fn close_by_user(&mut self, id: i32) {
-        if let Some(ws) = self.windows.get(&id)
-            && ws.origin != PLACEHOLDER_ORIGIN
+        let origin = self.windows.get(&id).map(|ws| ws.origin);
+        if let Some(origin) = origin.or_else(|| self.dark.origin(id))
+            && origin != PLACEHOLDER_ORIGIN
         {
             self.send(
-                ws.origin,
+                origin,
                 OscMessage {
                     addr: GUI_CLOSED.into(),
                     args: vec![OscType::Int(id)],
@@ -520,7 +537,13 @@ impl App {
     ///
     /// **A window whose owner asks first is not closed here** (`ask_close`):
     /// the owner is told, and frees it once nothing is left to lose.
+    ///
+    /// **One waiting for a device stays**: what its owner would ask, about
+    /// changes not saved, cannot be drawn.
     pub(super) fn user_close(&mut self, id: i32, lp: Loop) {
+        if self.dark.holds(id) {
+            return;
+        }
         if let Some(ctx) = self.window_ctx(id)
             && let Some(ws) = self.windows.get_mut(&id)
             && let Some(effects) = ws.hand.gestures.close(&mut self.host, &ctx)
@@ -533,7 +556,7 @@ impl App {
             self.close_by_user(dependent);
         }
         self.close_by_user(id);
-        if self.standalone && self.windows.is_empty() {
+        if self.standalone && self.none_open() {
             lp.exit();
         }
     }

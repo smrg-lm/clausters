@@ -214,7 +214,7 @@ impl Front for App {
         self.drop_window(def);
         // An owner that frees the last window of a standalone host -- a close
         // it was asked for -- ends it, as the close mark does.
-        if self.standalone && self.windows.is_empty() {
+        if self.standalone && self.none_open() {
             lp.exit();
         }
     }

@@ -45,7 +45,19 @@ pub(crate) struct Gpu {
     /// into, which the dock composes into its own surface, and what
     /// asks that surface for a frame. `None` for a window of its own.
     pane: Option<Pane>,
+    /// Whether this draws over WebGL, whose context the browser takes back
+    /// and gives back by itself.
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) webgl: bool,
+    /// The surface was lost the last time it was asked for a drawable, and
+    /// who is told if it still is once configured again ([`Self::watch`]).
+    surface_lost: Cell<bool>,
+    lost: Option<Lost>,
 }
+
+/// Who is told that a device is gone, with the reason as the platform says
+/// it: from whatever thread the driver says it on.
+pub(crate) type Lost = Arc<dyn Fn(String) + Send + Sync>;
 
 /// What a pane draws into and how it asks for a frame ([`Gpu::pane`]).
 struct Pane {
@@ -93,6 +105,16 @@ impl Gpu {
     /// and otherwise falls back to **WebGL2**, which nearly every browser has --
     /// so a Linux/older-Android browser whose WebGPU is disabled still renders.
     pub(crate) async fn new(window: Arc<dyn Window>, samples: u32) -> Result<Self, String> {
+        Self::new_on(window, samples, false).await
+    }
+
+    /// [`new`](Self::new), on a **software** adapter when `software` is set:
+    /// what a window falls back to when its card keeps being lost.
+    pub(crate) async fn new_on(
+        window: Arc<dyn Window>,
+        samples: u32,
+        software: bool,
+    ) -> Result<Self, String> {
         let instance = new_instance().await;
         let surface = instance
             .create_surface(window.clone())
@@ -103,7 +125,7 @@ impl Gpu {
             .request_adapter(&wgpu::RequestAdapterOptions {
                 power_preference: wgpu::PowerPreference::default(),
                 compatible_surface: Some(&surface),
-                force_fallback_adapter: false,
+                force_fallback_adapter: software,
             })
             .await
             .map_err(|e| format!("no suitable GPU adapter ({e}); {NO_ADAPTER_HINT}"))?;
@@ -163,6 +185,10 @@ impl Gpu {
             unfit: Cell::new(false),
             adapter: describe(&adapter.get_info()),
             pane: None,
+            #[cfg(target_arch = "wasm32")]
+            webgl: adapter.get_info().backend == wgpu::Backend::Gl,
+            surface_lost: Cell::new(false),
+            lost: None,
         })
     }
 
@@ -252,6 +278,8 @@ impl Gpu {
             unfit: Cell::new(false),
             adapter: described,
             pane: None,
+            surface_lost: Cell::new(false),
+            lost: None,
         })
     }
 
@@ -277,12 +305,47 @@ impl Gpu {
         }
         match surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(f)
-            | wgpu::CurrentSurfaceTexture::Suboptimal(f) => Some(f),
+            | wgpu::CurrentSurfaceTexture::Suboptimal(f) => {
+                self.surface_lost.set(false);
+                Some(f)
+            }
+            // lost and still lost once configured again: it is made anew,
+            // with all that draws into it
+            wgpu::CurrentSurfaceTexture::Lost if self.surface_lost.replace(true) => {
+                if let Some(lost) = &self.lost {
+                    lost("the window's surface was lost".into());
+                }
+                None
+            }
             _ => {
                 surface.configure(&self.device, &self.config);
                 None
             }
         }
+    }
+
+    /// **Says when this device is lost or out of memory**, or its surface is
+    /// gone for good, to `lost`. A device let go on purpose is neither. An
+    /// error of another kind is a frame that did not draw whole, and is
+    /// logged: unwatched, wgpu ends the program with it.
+    pub(crate) fn watch(&mut self, lost: Lost) {
+        let told = lost.clone();
+        self.device.set_device_lost_callback(move |reason, why| {
+            if reason != wgpu::DeviceLostReason::Destroyed {
+                told(why);
+            }
+        });
+        let told = lost.clone();
+        self.device
+            .on_uncaptured_error(Arc::new(move |error: wgpu::Error| match error {
+                wgpu::Error::Validation { .. } => {
+                    crate::host::diag::warn!("the GPU refused a frame: {error}");
+                }
+                wgpu::Error::OutOfMemory { .. } | wgpu::Error::Internal { .. } => {
+                    told(error.to_string());
+                }
+            }));
+        self.lost = Some(lost);
     }
 
     /// **Presents `frame`, under the window system's contract**: winit is
@@ -335,6 +398,10 @@ impl Gpu {
                 view: None,
                 redraws: dock.window().cloned(),
             }),
+            #[cfg(target_arch = "wasm32")]
+            webgl: dock.webgl,
+            surface_lost: Cell::new(false),
+            lost: None,
         }
     }
 

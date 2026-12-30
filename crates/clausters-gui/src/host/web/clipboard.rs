@@ -33,7 +33,7 @@ use crate::host::clipboard::SystemClipboard;
 use crate::host::front::Front;
 
 use super::files::{call, field};
-use super::{CanvasOf, HostEvent, HostId, WebApp, WebEvent, web_proxy};
+use super::{HostEvent, HostId, SurfaceOf, WebApp, WebEvent, web_proxy};
 
 /// The text the browser last handed over, shared by the clipboard and the
 /// front that fills it.
@@ -138,7 +138,7 @@ fn catcher_field() -> Option<web_sys::HtmlElement> {
 
 /// **The browser's `paste`, handed to the host** as the paste of `to`; the
 /// keyboard goes back to `back` after it, where it was aimed away for it.
-fn on_paste(host: HostId, to: CanvasOf, back: Option<web_sys::HtmlElement>) -> Listener {
+fn on_paste(host: HostId, to: SurfaceOf, back: Option<web_sys::HtmlElement>) -> Listener {
     Closure::<dyn FnMut(web_sys::Event)>::new(move |event: web_sys::Event| {
         event.prevent_default();
         let data = field(&event, "clipboardData");
@@ -162,7 +162,7 @@ impl Paster {
     /// is a field already does not.
     pub(super) fn attach(
         host: HostId,
-        to: CanvasOf,
+        to: SurfaceOf,
         canvas: web_sys::EventTarget,
         catch: bool,
     ) -> Option<Self> {
@@ -233,10 +233,10 @@ impl Paster {
 impl WebApp {
     /// **The window a paste of `to` is for**: the window, or the pane the
     /// shell's keyboard goes to.
-    pub(super) fn paste_window(&self, to: CanvasOf) -> Option<i32> {
+    pub(super) fn paste_window(&self, to: SurfaceOf) -> Option<i32> {
         match to {
-            CanvasOf::Window(def) => Some(def),
-            CanvasOf::Shell(which) => self.shells.focus(which),
+            SurfaceOf::Window(def) => Some(def),
+            SurfaceOf::Shell(which) => self.shells.focus(which),
         }
     }
 

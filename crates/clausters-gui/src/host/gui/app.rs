@@ -315,9 +315,18 @@ pub(super) struct App {
     /// opens as: its owner, its modifiers, its gesture machine, its
     /// histories.
     pub(super) carried: HashMap<i32, super::windows::Carried>,
+    /// The windows whose device was lost, until they have another, and the
+    /// devices lost of late.
+    pub(super) dark: super::device::Darks,
+    pub(super) losses: crate::host::front::device::Losses,
 }
 
 impl App {
+    /// Whether every window has closed: one waiting for a device has not.
+    pub(super) fn none_open(&self) -> bool {
+        self.windows.is_empty() && self.dark.is_empty()
+    }
+
     pub(super) fn new(
         mut host: Host,
         socket: Arc<UdpSocket>,
@@ -374,6 +383,8 @@ impl App {
             shells: Default::default(),
             cursors: Default::default(),
             carried: HashMap::new(),
+            dark: Default::default(),
+            losses: Default::default(),
         }
     }
 
@@ -585,6 +596,7 @@ impl App {
                 self.apply(lp, ClientId::Local, effects);
             }
             UserEvent::LocalQuit => lp.exit(),
+            UserEvent::GpuLost(of, why) => self.gpu_lost(lp, of, &why),
             UserEvent::SystemDark(dark) => self.follow_dark(dark),
         }
     }
@@ -619,6 +631,11 @@ impl App {
         for def_id in self.hold.holding() {
             self.redraw(def_id);
             next_wake = Some(now + Duration::from_millis(16));
+        }
+
+        // a window whose device was lost asks for another
+        if let Some(at) = self.relight_due(lp, now) {
+            next_wake = Some(next_wake.map_or(at, |t| t.min(at)));
         }
 
         // Drain replies from an embedded server (standalone): the UDP leg uses a

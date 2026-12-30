@@ -47,6 +47,8 @@ pub(super) struct Own {
     /// The listeners of a drag of files over the canvas, onto the pane
     /// under it (`dropped`).
     _dropper: Option<super::dropped::Dropper>,
+    /// The listeners of the canvas' WebGL context (`device`).
+    _context: Option<super::device::ContextWatch>,
     /// A size the page reported before the GPU came up.
     pending_size: Option<(u32, u32)>,
 }
@@ -237,19 +239,21 @@ impl WebApp {
         let mods = crate::host::front::Mods::default();
         let listener = watch_buttons(window.as_ref(), &buttons, mods.cell());
         let paster = window.canvas().map(|c| c.clone()).and_then(|c| {
-            let to = super::CanvasOf::Shell(which);
+            let to = super::SurfaceOf::Shell(which);
             super::clipboard::Paster::attach(self.id, to, c.into(), true)
         });
         let dropper = window.canvas().map(|c| c.clone()).and_then(|c| {
-            let to = super::CanvasOf::Shell(which);
+            let to = super::SurfaceOf::Shell(which);
             super::dropped::Dropper::attach(self.id, to, c.into(), self.drag_taken.clone())
         });
+        let context =
+            super::device::ContextWatch::attach(self.id, SurfaceOf::Shell(which), window.as_ref());
         let scale = window.scale_factor() as f32;
         let metrics = self.host.metrics.resolved(scale);
         // a page's one shell is its dock: it has no floating panel
         let layout = Dock::new((1, 1), metrics);
         log("dock: canvas attached; requesting GPU adapter");
-        self.ask_gpu(super::CanvasOf::Shell(which), window.clone());
+        self.ask_gpu(super::SurfaceOf::Shell(which), window.clone());
         let mut shell = Shell::new(
             layout,
             scale,
@@ -260,6 +264,7 @@ impl WebApp {
                 _listener: listener,
                 _paster: paster,
                 _dropper: dropper,
+                _context: context,
                 pending_size: None,
             },
         );
@@ -323,20 +328,11 @@ impl WebApp {
         else {
             return;
         };
-        let Some(slot) = canvases.get_mut(&def) else {
-            return;
-        };
-        if slot.render.is_some() {
+        if canvases.get(&def).is_none_or(|slot| slot.render.is_some()) {
             return;
         }
         let gpu = Gpu::pane(gpu, rect.w, rect.h);
-        slot.render = Some(WindowRender::new(gpu));
-        let pending = std::mem::take(&mut slot.pending_bulk);
-        self.build_resources(def);
-        for (at, data) in pending {
-            self.place_bulk_at(def, at, data);
-        }
-        self.request_redraw(def);
+        self.draws_with(def, gpu);
     }
 
     /// The dock's device is up: the surface takes the canvas' size, and

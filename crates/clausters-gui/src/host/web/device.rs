@@ -13,12 +13,13 @@
 //! only what is on screen. Where that keeps happening, asking again is no
 //! help, and the reader is told while what is open can still be saved.
 
-use super::*;
+//!
+//! **A WebGL context is the browser's to give back**: a canvas has one for
+//! its life, so nothing is asked for while it is lost, and the canvas draws
+//! again once the browser says it is restored ([`ContextWatch`]). It gives
+//! back only one whose loss the page said it would handle.
 
-/// How many devices may be lost within [`WITHIN_MS`] before no other is
-/// asked for.
-const LOSSES: usize = 3;
-const WITHIN_MS: f64 = 60_000.0;
+use super::*;
 
 /// What a reader is told once no other device is asked for.
 const GIVEN_UP: &str = "The graphics card stopped drawing this page, and starting it again did \
@@ -28,18 +29,18 @@ const GIVEN_UP: &str = "The graphics card stopped drawing this page, and startin
 impl WebApp {
     /// **Asks for the device that draws `window`**, the canvas of `of`:
     /// `WebEvent::GpuReady` or `WebEvent::DockGpuReady` answers it.
-    pub(super) fn ask_gpu(&self, of: CanvasOf, window: Arc<dyn Window>) {
+    pub(super) fn ask_gpu(&self, of: SurfaceOf, window: Arc<dyn Window>) {
         let (host, samples) = (self.id, self.host.msaa);
         wasm_bindgen_futures::spawn_local(async move {
             match Gpu::new(window, samples).await {
-                Ok(gpu) => {
-                    watch(&gpu, host, of);
+                Ok(mut gpu) => {
+                    gpu.watch(Arc::new(move |why| send(host, WebEvent::GpuLost(of, why))));
                     let gpu = Box::new(gpu);
                     send(
                         host,
                         match of {
-                            CanvasOf::Window(def_id) => WebEvent::GpuReady { def_id, gpu },
-                            CanvasOf::Shell(which) => WebEvent::DockGpuReady(which, gpu),
+                            SurfaceOf::Window(def_id) => WebEvent::GpuReady { def_id, gpu },
+                            SurfaceOf::Shell(which) => WebEvent::DockGpuReady(which, gpu),
                         },
                     );
                 }
@@ -57,18 +58,23 @@ impl WebApp {
     /// **The device drawing `of` is gone**: what was built on it goes, and
     /// another is asked for. One said of a canvas that is waiting for its
     /// device already is the same loss, said twice.
-    pub(super) fn gpu_lost(&mut self, of: CanvasOf, why: &str) {
-        let (lost, window) = match of {
-            CanvasOf::Window(def) => {
+    pub(super) fn gpu_lost(&mut self, of: SurfaceOf, why: &str) {
+        let (lost, webgl, window) = match of {
+            SurfaceOf::Window(def) => {
                 let Some(slot) = self.canvases.get_mut(&def) else {
                     return;
                 };
                 let Some(render) = slot.render.take() else {
                     return;
                 };
-                (render.gpu.device.clone(), slot.window.clone())
+                slot.lost = true;
+                (
+                    render.gpu.device.clone(),
+                    render.gpu.webgl,
+                    slot.window.clone(),
+                )
             }
-            CanvasOf::Shell(which) => {
+            SurfaceOf::Shell(which) => {
                 let Some(shell) = self.shells.get_mut(which) else {
                     return;
                 };
@@ -78,43 +84,115 @@ impl WebApp {
                 for def in shell.layout.panes() {
                     if let Some(slot) = self.canvases.get_mut(&def) {
                         slot.render = None;
+                        slot.lost = true;
                     }
                 }
-                (gpu.device.clone(), shell.own.window.clone())
+                (gpu.device.clone(), gpu.webgl, shell.own.window.clone())
             }
         };
         // all it still holds, now rather than when the page collects it
         lost.destroy();
-        let now = canvas::now_ms();
-        self.gpu_losses.retain(|at| now - at < WITHIN_MS);
-        self.gpu_losses.push(now);
-        if self.gpu_losses.len() > LOSSES {
+        self.gpu_losses.lost(canvas::now_ms());
+        if !self.gpu_losses.another() {
             log(&format!("{of:?}: the GPU device was lost again: {why}"));
             return set_status(GIVEN_UP);
+        }
+        if webgl && context_lost(window.as_ref()) {
+            return log(&format!(
+                "{of:?}: the WebGL context was lost ({why}); waiting for the browser to restore it"
+            ));
         }
         log(&format!(
             "{of:?}: the GPU device was lost ({why}); requesting another"
         ));
         self.ask_gpu(of, window);
     }
+
+    /// The browser gave the canvas of `of` its WebGL context back: a canvas
+    /// with no device asks for one on it.
+    pub(super) fn context_restored(&mut self, of: SurfaceOf) {
+        let waiting = match of {
+            SurfaceOf::Window(def) => self
+                .canvases
+                .get(&def)
+                .filter(|slot| slot.render.is_none())
+                .map(|slot| slot.window.clone()),
+            SurfaceOf::Shell(which) => self
+                .shells
+                .get(which)
+                .filter(|shell| shell.own.render.is_none())
+                .map(|shell| shell.own.window.clone()),
+        };
+        if let Some(window) = waiting
+            && self.gpu_losses.another()
+        {
+            log(&format!("{of:?}: the WebGL context is back"));
+            self.ask_gpu(of, window);
+        }
+    }
 }
 
-/// **Says when `gpu`'s device is lost or out of memory.** One this front let
-/// go itself is neither. An error of another kind is a frame that did not
-/// draw, and is logged.
-fn watch(gpu: &Gpu, host: HostId, of: CanvasOf) {
-    gpu.device.set_device_lost_callback(move |reason, why| {
-        if reason != wgpu::DeviceLostReason::Destroyed {
-            send(host, WebEvent::GpuLost(of, why));
+/// Whether the WebGL context `window`'s canvas draws with is lost now.
+fn context_lost(window: &dyn Window) -> bool {
+    window
+        .canvas()
+        .and_then(|canvas| canvas.get_context("webgl2").ok().flatten())
+        .and_then(|context| {
+            let f = files::field(&context, "isContextLost");
+            f.dyn_into::<js_sys::Function>().ok()?.call0(&context).ok()
+        })
+        .is_some_and(|lost| lost.is_truthy())
+}
+
+/// **Hears a canvas lose its WebGL context, and get it back.** Over WebGPU
+/// neither is ever said.
+pub(super) struct ContextWatch {
+    canvas: web_sys::EventTarget,
+    lost: Closure<dyn FnMut(web_sys::Event)>,
+    restored: Closure<dyn FnMut(web_sys::Event)>,
+}
+
+const LOST: &str = "webglcontextlost";
+const RESTORED: &str = "webglcontextrestored";
+
+impl ContextWatch {
+    /// Over `window`'s canvas, the one `of` is drawn in.
+    pub(super) fn attach(host: HostId, of: SurfaceOf, window: &dyn Window) -> Option<Self> {
+        let canvas: web_sys::EventTarget = window.canvas()?.clone().into();
+        let lost = Closure::<dyn FnMut(web_sys::Event)>::new(move |event: web_sys::Event| {
+            // what asks the browser for it back
+            event.prevent_default();
+            send(
+                host,
+                WebEvent::GpuLost(of, "the browser took the WebGL context".into()),
+            );
+        });
+        let restored = Closure::<dyn FnMut(web_sys::Event)>::new(move |_| {
+            send(host, WebEvent::ContextRestored(of));
+        });
+        let watch = Self {
+            canvas,
+            lost,
+            restored,
+        };
+        for (name, heard) in [(LOST, &watch.lost), (RESTORED, &watch.restored)] {
+            watch
+                .canvas
+                .add_event_listener_with_callback(name, heard.as_ref().unchecked_ref())
+                .ok()?;
         }
-    });
-    gpu.device
-        .on_uncaptured_error(Arc::new(move |error: wgpu::Error| match error {
-            wgpu::Error::Validation { .. } => log(&format!("{of:?}: {error}")),
-            wgpu::Error::OutOfMemory { .. } | wgpu::Error::Internal { .. } => {
-                send(host, WebEvent::GpuLost(of, error.to_string()));
-            }
-        }));
+        Some(watch)
+    }
+}
+
+impl Drop for ContextWatch {
+    fn drop(&mut self) {
+        for (name, heard) in [(LOST, &self.lost), (RESTORED, &self.restored)] {
+            let _ = self
+                .canvas
+                .remove_event_listener_with_callback(name, heard.as_ref().unchecked_ref());
+        }
+    }
 }
 
 fn send(host: HostId, event: WebEvent) {
