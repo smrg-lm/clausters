@@ -2087,7 +2087,7 @@ fn the_window_holds_its_dialogs_and_the_bar_opens_them_only_where_there_are() {
     let children = tree["children"].as_array().unwrap();
     assert_eq!(
         children.len(),
-        2 + 8,
+        2 + 9,
         "the scroll, the status line, and a dialog each form"
     );
     assert!(

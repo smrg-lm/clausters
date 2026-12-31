@@ -582,7 +582,7 @@ mod tests {
     fn the_dialogs_are_held_closed() {
         let ids = ids();
         let held = dialogs(&FORMS, &ids).expect("numbered");
-        assert_eq!(held.len(), 8, "a dialog each form");
+        assert_eq!(held.len(), 9, "a dialog each form");
         // the file forms are the host's file dialog, one each prefix
         let files: Vec<&Value> = held.iter().filter(|d| d["type"] == "file_dialog").collect();
         assert_eq!(files.len(), 2, "the open and the file form");

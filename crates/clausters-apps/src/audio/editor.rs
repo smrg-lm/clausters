@@ -465,7 +465,7 @@ impl Converse for AudioEditor {
     /// take from its samples until they land; a render is samples, which
     /// nothing makes again, so a take that reads one is said, once, and an
     /// operation over it refuses ([`GONE`]) until an undo goes past it. A file
-    /// opened and gone is kept there ([`Self::set_aside`]) unless the window
+    /// opened and gone is kept there (`set_aside`) unless the window
     /// asks about it.
     fn came_back(&mut self, out: &mut Outcome) -> Option<String> {
         use clausters_core::platform::files;
