@@ -1,22 +1,26 @@
 //! Where a browser element's **bulk data** comes from: the page's storage,
 //! or a URL.
 //!
-//! The native front resolves a `path`/`cache` by mapping the file
-//! (`mapfile::MmapLoader`, native-only). A page has a filesystem too, the
+//! The native front resolves a `path`/`cache` by reading the file. A page has a filesystem too, the
 //! origin private file system its file commands already read and write
 //! (`files.rs`), so the same two props name a file there first; one the
 //! storage does not hold, or one written as a URL (`http:`, `https:`,
 //! `blob:`, `data:`), is fetched against the page origin instead, which is
 //! how a page reaches a file it serves. A server `buffer` is pulled over the
 //! audio-server leg. This module is that resolution: what a tree asks for
-//! ([`collect_bulk`]), the read itself, and where the answer lands -- a GPU
+//! ([`collect_bulk`]), the read itself, what its bytes become being the
+//! same natively ([`crate::host::frame::decoded`]), and where the answer lands -- a GPU
 //! slot for a navigable heavy view, the tree for a take drawn into the mesh.
 //!
 //! The rule the whole path serves is the crate's: bulk moves as bulk. A
 //! minutes-long take reaches a clip as a peak pyramid over one fetch, never as
 //! JSON over OSC.
 
+use std::path::PathBuf;
+
 use super::*;
+use crate::host::disk::long::{At, Found, LONG_BYTES, Long, SAMPLES};
+use crate::host::frame::decoded;
 use crate::host::front::leg::ServerLeg;
 use crate::host::widget::element::{Bulk, SlotKey};
 
@@ -34,6 +38,7 @@ fn collect_bulk(
     again: bool,
     buffer_refs: &mut Vec<(i32, i32, bool)>,
     requests: &mut Vec<(i32, Bulk)>,
+    long: &mut Vec<(i32, Long)>,
 ) {
     let id = widget.id.or(owner);
     // Two questions, one walk. `again` asks only the widgets that were **told**
@@ -65,14 +70,59 @@ fn collect_bulk(
             Bulk::Buffer(bufnum) => buffer_refs.push((id, bufnum, false)),
             // A take being recorded into: its shape, and the overview fills it.
             Bulk::Recording { buffer, .. } => buffer_refs.push((id, buffer, true)),
+            Bulk::Long(samples) => long.push((id, samples)),
             want => requests.push((id, want)),
         }
     }
     for child in &mut widget.children {
         // A clip's body carries no id of its own: the fetch is keyed by the
         // container's, which is what the reply resolves back through.
-        collect_bulk(child, id, again, buffer_refs, requests);
+        collect_bulk(child, id, again, buffer_refs, requests, long);
     }
+}
+
+/// **Looks at the file of samples there may be too many of to hold**, and
+/// tells the host what it found: one the storage has where it is, one only
+/// the page's origin has brought into a folder of the page's own when it is
+/// long, by the browser, so its bytes never come into this memory whole.
+async fn look(host: HostId, def_id: i32, widget_id: i32, long: Long, named: PathBuf) {
+    let found = async {
+        let path = named.to_string_lossy();
+        if !has_scheme(&path)
+            && let Ok(stat) = super::disk::stat(&path).await
+        {
+            return Ok(Some(Found {
+                path: named.clone(),
+                stat,
+                folder: None,
+            }));
+        }
+        let blob = body(&path, "blob").await?;
+        let len = super::files::field(&blob, "size").as_f64().unwrap_or(0.0) as u64;
+        if len < LONG_BYTES {
+            return Ok(None);
+        }
+        super::work::ready().await?;
+        let folder = super::work::plot_folder();
+        let path = folder.file(SAMPLES);
+        super::files::write_blob(&path, blob).await?;
+        Ok::<_, String>(Some(Found {
+            path: PathBuf::from(&*path),
+            stat: super::disk::stat(&path).await?,
+            folder: Some(folder),
+        }))
+    };
+    // what could not be looked at is said as it is read
+    let found = found.await.ok().flatten();
+    super::tell(
+        host,
+        WebEvent::Found {
+            def_id,
+            widget_id,
+            long,
+            found,
+        },
+    );
 }
 
 /// Reads one bulk resource (the page's storage, else a fetch) and decodes it
@@ -85,7 +135,11 @@ pub(super) async fn fetch_bulk(host: HostId, def_id: i32, widget_id: i32, reques
     let Some(url) = request.resource().map(|p| p.to_string_lossy().into_owned()) else {
         return; // a server buffer: the client leg's, not a fetch
     };
-    let data = read(&url, request).await;
+    let data = async {
+        let bytes = read_bytes(&url).await.map_err(|e| format!("{url}: {e}"))?;
+        decoded(&url, &bytes, request)
+    };
+    let data = data.await;
     if let Some(proxy) = web_proxy() {
         let _ = proxy.send_event(HostEvent::To(
             host,
@@ -98,132 +152,39 @@ pub(super) async fn fetch_bulk(host: HostId, def_id: i32, widget_id: i32, reques
     }
 }
 
-/// The resource at `url`, decoded as `request` asks, or why not. **What it
-/// takes is asked for before it is made**: the samples, a copy a channel each
-/// and what is measured of them.
-async fn read(url: &str, request: Bulk) -> Result<Loaded, String> {
-    let bytes = read_bytes(url).await.map_err(|e| format!("{url}: {e}"))?;
-    let len = bytes.len() as u64;
-    let more = match &request {
-        Bulk::PeakCache(_) | Bulk::StftCache(_) | Bulk::Samples { .. } => len,
-        Bulk::Stft {
-            window_size, hop, ..
-        } => len * 2 + len / (*hop).max(1) as u64 * (*window_size as u64 / 2 + 1),
-        _ => len * 2,
-    };
-    clausters_core::platform::memory::room_for(more).map_err(|why| format!("{url}: {why}"))?;
-    Ok(match request {
-        Bulk::PeakCache(_) => {
-            let Some(multi) = MultiPyramid::from_bytes(&bytes) else {
-                return Err(format!("{url}: malformed peak pyramid"));
-            };
-            log(&format!(
-                "waveform: fetched peak cache {url} ({} samples x {} channel(s), no raw data)",
-                multi.frames(),
-                multi.num_channels()
-            ));
-            Loaded::Peaks(Arc::new(WaveformData::with_multi_pyramid(multi)))
-        }
-        Bulk::Peaks {
-            channels,
-            base_bucket,
-            ..
-        } => {
-            let flat = decode_f32(&bytes)?;
-            log(&format!(
-                "waveform: fetched {} samples x {channels} channel(s) from {url} (pyramids built in wasm)",
-                flat.len() / channels.max(1)
-            ));
-            Loaded::Peaks(Arc::new(WaveformData::from_interleaved(
-                &flat,
-                channels,
-                base_bucket,
-            )))
-        }
-        Bulk::StftCache(_) => {
-            let Some(stft) = Stft::from_bytes(&bytes) else {
-                return Err(format!("{url}: malformed STFT cache"));
-            };
-            log(&format!(
-                "spectrogram: fetched STFT cache {url} ({} frames x {} bins)",
-                stft.n_frames(),
-                stft.n_bins()
-            ));
-            Loaded::Stfts(vec![stft])
-        }
-        Bulk::Stft {
-            channels,
-            window_size,
-            hop,
-            wintype,
-            sample_rate,
-            ..
-        } => {
-            let flat = decode_f32(&bytes)?;
-            let stfts = frame::stft_channels(
-                frame::deinterleave(&flat, channels),
-                (window_size, hop, wintype),
-                sample_rate,
-            );
-            log(&format!(
-                "spectrogram: fetched {} samples x {channels} channel(s) from {url} (STFT in wasm)",
-                flat.len() / channels.max(1)
-            ));
-            Loaded::Stfts(stfts)
-        }
-        Bulk::Samples { channels, .. } => {
-            let mut flat = decode_f32(&bytes)?;
-            let channels = channels.max(1);
-            flat.truncate(flat.len() / channels * channels);
-            log(&format!(
-                "plot: fetched {} samples x {channels} channel(s) from {url}",
-                flat.len() / channels
-            ));
-            Loaded::Samples(flat.into())
-        }
-        // a buffer names no URL and never reaches the fetch, whether its
-        // samples are wanted or only its shape
-        Bulk::Buffer(_) | Bulk::Recording { .. } => return Err(format!("{url}: no file")),
-    })
-}
-
 /// The bytes a `path`/`cache` names: the file of that path in the page's
 /// storage, and failing that the URL, so a page reaches both the files it
 /// wrote and the ones it serves. A URL with a scheme is only ever fetched.
 async fn read_bytes(resource: &str) -> Result<Vec<u8>, String> {
-    const SCHEMES: [&str; 4] = ["http:", "https:", "blob:", "data:"];
-    if !SCHEMES.iter().any(|s| resource.starts_with(s))
+    if !has_scheme(resource)
         && let Ok(bytes) = super::files::read_opfs(resource).await
     {
         return Ok(bytes);
     }
-    fetch_bytes(resource).await
+    let bytes = body(resource, "arrayBuffer").await?;
+    super::files::bytes_of(&js_sys::Uint8Array::new(&bytes))
 }
 
-/// One `fetch` of `url` to raw bytes (an `ArrayBuffer`), erroring on a non-2xx
-/// status so a missing resource is visible instead of decoding garbage.
-async fn fetch_bytes(url: &str) -> Result<Vec<u8>, String> {
+/// Whether `resource` is a URL that says how it is fetched.
+fn has_scheme(resource: &str) -> bool {
+    const SCHEMES: [&str; 4] = ["http:", "https:", "blob:", "data:"];
+    SCHEMES.iter().any(|s| resource.starts_with(s))
+}
+
+/// **One `fetch` of `url`, its body as `form`** (`arrayBuffer` or `blob`),
+/// erroring on a non-2xx status so a missing resource is visible instead of
+/// decoding garbage.
+async fn body(url: &str, form: &str) -> Result<JsValue, String> {
     use wasm_bindgen_futures::JsFuture;
     let window = web_sys::window().ok_or("no window")?;
     let response = JsFuture::from(window.fetch_with_str(url))
         .await
         .map_err(|e| format!("{e:?}"))?;
-    let response: web_sys::Response = response.dyn_into().map_err(|_| "not a Response")?;
-    if !response.ok() {
-        return Err(format!("HTTP {}", response.status()));
+    let status: &web_sys::Response = response.dyn_ref().ok_or("not a Response")?;
+    if !status.ok() {
+        return Err(format!("HTTP {}", status.status()));
     }
-    let buffer = JsFuture::from(response.array_buffer().map_err(|e| format!("{e:?}"))?)
-        .await
-        .map_err(|e| format!("{e:?}"))?;
-    super::files::bytes_of(&js_sys::Uint8Array::new(&buffer))
-}
-
-/// Decodes raw little-endian `f32` bytes flat (interleaved as sent) -- the
-/// multichannel views de-interleave downstream.
-fn decode_f32(bytes: &[u8]) -> Result<Vec<f32>, String> {
-    let mut flat = clausters_core::platform::memory::vec_for::<f32>(bytes.len() / 4)?;
-    flat.extend(clausters_core::wire::osc::blob_samples(bytes));
-    Ok(flat)
+    super::files::call(&response, form, &[]).await
 }
 
 impl WebApp {
@@ -250,8 +211,38 @@ impl WebApp {
             return Vec::new();
         };
         let mut buffer_refs = Vec::new();
-        let mut requests = Vec::new();
-        collect_bulk(tree, None, again, &mut buffer_refs, &mut requests);
+        let (mut requests, mut long) = (Vec::new(), Vec::new());
+        collect_bulk(
+            tree,
+            None,
+            again,
+            &mut buffer_refs,
+            &mut requests,
+            &mut long,
+        );
+        let mut settled = false;
+        for (widget, samples) in long {
+            match samples.at.clone() {
+                At::File(path) => {
+                    wasm_bindgen_futures::spawn_local(look(self.id, def, widget, samples, path));
+                }
+                // what a message carried is here to be settled at once
+                At::Held(_) => {
+                    self.host.settle_long(def, widget, &samples, None);
+                    settled = true;
+                }
+            }
+        }
+        if settled && let Some(tree) = self.host.window_def_mut(def) {
+            collect_bulk(
+                tree,
+                None,
+                true,
+                &mut buffer_refs,
+                &mut requests,
+                &mut Vec::new(),
+            );
+        }
         if buffer_refs.is_empty() && requests.is_empty() {
             return buffer_refs;
         }

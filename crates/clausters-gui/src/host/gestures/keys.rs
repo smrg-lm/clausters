@@ -1322,6 +1322,19 @@ fn copy_selection(
         );
         return Some(true);
     }
+    // a list's samples are in its files, read a stretch at a time
+    let rate = ctx.sample_rate;
+    let list = (host.widget_kind(ctx.def_id, id))
+        .and_then(|w| w.as_element()?.samples()?.list_to_copy(rate));
+    if let Some((list, rate)) = list {
+        return Some(match host.copy_from_list(&list, (from, len as u64), rate) {
+            Ok(()) => true,
+            Err(why) => {
+                emit(host, out, ctx.def_id, id, refusal(verb, &why));
+                false
+            }
+        });
+    }
     match element_block(host, ctx, id, from, len as u64) {
         Some(block) => {
             clip.put_samples(block.samples.into(), block.channels, block.sample_rate);

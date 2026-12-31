@@ -270,18 +270,23 @@ def plot(obj, *, dur: float = 1.0, controls=None, defs=(), n: int = 1024,
         # No rate: clock time is meaningless, so the x axis reads in counts.
         props["ruler"] = "samples"
     props = {k: v for k, v in props.items() if v is not None}
+    spilled = None
     if len(samples) <= guidef.INLINE_MAX:
         widget = guidef.plot(id=widget_id, data=[float(x) for x in samples],
                              navigable=True, **props)
     else:
         # The bulk path's one implementation, shared with `guidef.Source`: the
-        # samples spill to a temp raw-f32 file the host maps, removed at exit.
-        widget = guidef.plot(id=widget_id, path=guidef.spill(samples),
+        # samples spill to a temp raw-f32 file the host reads, removed when the
+        # window goes.
+        spilled = guidef.spill(samples)
+        widget = guidef.plot(id=widget_id, path=spilled,
                              navigable=True, **props)
     if h is None:
         h = 260 if chans <= 1 else 160 + 140 * chans
     tree = guidef.window(widget, title=title or label or "plot", w=w, h=h)
     window_id = host.open(tree)
+    if spilled is not None:
+        host._spilled[int(window_id)] = spilled
     return PlotWindow(host, window_id, widget_id)
 
 
@@ -458,7 +463,7 @@ def _ambient_host(server=None):
     ``server`` is the audio server the caller needs the host to be a client
     of -- `clausters.scope` passes the resolved live server so the owned host
     boots with its address and shared-memory segment (the tap/bus read path);
-    `plot` passes nothing (plot data rides mapped files, no client leg). An
+    `plot` passes nothing (plot data rides files, no client leg). An
     owned host booted leg-less is **pointed at** ``server`` when a leg is
     first needed (``/gui_server``, as a host attached to is), and keeps
     every window open on it: an application opened before a `scope` is

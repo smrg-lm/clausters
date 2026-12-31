@@ -743,6 +743,15 @@ impl Samples for SignalElement {
         self.source.data()?.segments.clone()
     }
 
+    fn list_to_copy(&self, server_rate: f64) -> Option<(Arc<crate::host::disk::List>, f64)> {
+        let list = self.source.data()?.segments.clone()?;
+        Some((list, self.freq_rate(server_rate)))
+    }
+
+    fn settle_long(&mut self, list: Option<Arc<crate::host::disk::List>>) {
+        self.settled(list);
+    }
+
     fn name_list(&mut self, key: i32) -> bool {
         let Some(data) = self.source.data_mut() else {
             return false;
@@ -811,6 +820,14 @@ impl Samples for SignalElement {
         }
         now.samples = Arc::clone(&was.samples);
         now.body = was.body.clone();
+        if was.reads_raw() {
+            now.segments = was.segments.clone();
+            now.buffer = was.buffer;
+            now.named = was.named.clone();
+            now.written_in = was.written_in.clone();
+            now.settled = was.settled;
+        }
+        self.read_whole_if_needed();
         self.slot_dirty = true;
         self.refresh_analysis();
         true
@@ -834,6 +851,7 @@ impl Samples for SignalElement {
         // until the new one has come, and the read is still owed.
         let reload = was_el.reload_asked || self.reload_asked;
         let form = self.draws_form();
+        let spans = self.reads_spans();
         let Source::Data(was) = &was_el.source else {
             return false;
         };
@@ -845,6 +863,20 @@ impl Samples for SignalElement {
         // list rather than the key. A list that changed is the same take
         // edited, so the picture is carried and the read is owed.
         let mut reload = reload;
+        // **A file read a span at a time is the same list while it is as it
+        // was**, which whoever loads for the host looks at: the list and its
+        // picture are carried, and the file is still to be looked at.
+        let raw = spans
+            && was.reads_raw()
+            && now.segments.is_none()
+            && now.cache.is_none()
+            && now.path.is_some()
+            && now.path == was.named
+            && now.channels == was.channels;
+        if raw {
+            now.segments = was.segments.clone();
+            now.buffer = was.buffer;
+        }
         if let (Some(was_list), Some(now_list)) = (&was.segments, &now.segments)
             && now.buffer.is_none()
             && was.buffer.is_some()
@@ -854,7 +886,7 @@ impl Samples for SignalElement {
         }
         let same = now.buffer.is_some()
             && now.buffer == was.buffer
-            && now.path.is_none()
+            && (now.path.is_none() || raw)
             && now.cache.is_none()
             && was.path.is_none()
             && was.cache.is_none()

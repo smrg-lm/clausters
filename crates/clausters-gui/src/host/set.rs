@@ -198,8 +198,15 @@ impl Host {
             })
             .map(|(k, _)| k.clone())
             .collect();
-        let kept: Vec<(String, Value)> =
-            props.iter().filter(|(k, _)| !writes(k)).cloned().collect();
+        // nor are samples too many to hold: the view's file has them
+        let long = |v: &Value| {
+            v.as_array()
+                .is_some_and(|a| a.len() as u64 * 4 >= crate::host::disk::long::LONG_BYTES)
+        };
+        let kept: Vec<(String, Value)> = (props.iter())
+            .filter(|(k, v)| !writes(k) && !(k == "data" && long(v)))
+            .cloned()
+            .collect();
         let mut stood = self
             .registry
             .get(id)
@@ -207,6 +214,10 @@ impl Host {
             .unwrap_or_default();
         if !self.registry.set(id, kept) {
             return false;
+        }
+        if props.iter().any(|(k, v)| k == "data" && long(v)) {
+            // what stood before is not what stands now
+            self.registry.restore(id, "data", None);
         }
         if let Some(on) = focus {
             self.set_focused(id, on, effects);
@@ -477,6 +488,12 @@ impl Host {
         if keys
             .iter()
             .any(|k| matches!(k.as_str(), "segments" | "lists"))
+            // a view of long samples told to draw what needs them all, or
+            // others, lets go of its list
+            || !self.long.is_empty()
+                && keys.iter().any(|k| {
+                    matches!(k.as_str(), "data" | "view" | "layers" | "measure" | "fills")
+                })
         {
             // its length too, so a view set in the same answer stands
             self.sync_lists();

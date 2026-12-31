@@ -22,25 +22,7 @@ use std::path::{Path, PathBuf};
 use clausters_core::platform::files;
 
 use super::kept::KEPT;
-
-/// **The file inside every working folder that says a tab made it**, the
-/// one thing a [`sweep`] reads to take a folder at all; the file worker
-/// (`clients/web/src/gui/apps-files.ts`) writes and reads it.
-pub const MARKER: &str = ".clausters-work";
-
-/// **What the lock a working folder is held by is named**, before the
-/// folder's own name; the file worker holds its folders by the same.
-pub(super) const TAB_LOCK: &str = "clausters-work:";
-
-/// **Where working folders are made in a page**: `clausters/work` in the
-/// cache folder, as on a desktop, which in a page is `/.cache` in its
-/// storage.
-pub fn root() -> PathBuf {
-    clausters_core::platform::folders::cache()
-        .unwrap_or_default()
-        .join("clausters")
-        .join("work")
-}
+pub use super::page_folders::{MARKER, root};
 
 /// **A working folder, held**: its folder is removed when this is dropped,
 /// and by the next [`sweep`] when its tab went without dropping it.

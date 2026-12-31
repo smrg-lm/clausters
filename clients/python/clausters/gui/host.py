@@ -262,6 +262,8 @@ class GuiHost:
         #: because both may be registered on one widget at once.
         self._on_interface: dict = {}
         self._on_closed: dict = {}
+        # window id -> the file of its samples `clausters.plot` spilled
+        self._spilled: dict = {}
         # what an application left each closed window as (`/gui_closed`'s
         # second argument), until its handler takes it
         self._left: dict = {}
@@ -1622,6 +1624,15 @@ class GuiHost:
             ("/gui_set", int(wid), *_prop_args({"value": value})),
             ("/gui_ack", int(seq)))
 
+    def _drop_spilled(self, id: int):
+        """Remove the file of the samples window ``id`` drew, if it was spilled
+        for it alone."""
+        path = self._spilled.pop(id, None)
+        if path is not None:
+            from .guidef import unspill
+
+            unspill(path)
+
     def _recycle_subtree(self, id: int, *, keep_root: bool):
         """Return ``id``'s subtree ids to the pool and forget its child map and
         event handlers. With ``keep_root`` the root id stays allocated (a
@@ -1636,6 +1647,7 @@ class GuiHost:
         if keep_root:
             return
         self._on_closed.pop(id, None)
+        self._drop_spilled(id)
         self._handles.pop(id, None)
         self._alloc.free(id)
 
@@ -2033,6 +2045,7 @@ class GuiHost:
             self._open.discard(wid)
             self._apps.discard(wid)
             self._on_released.pop(wid, None)
+            self._drop_spilled(wid)
             func = self._on_closed.get(wid)
             if func is not None:
                 func()

@@ -4494,3 +4494,35 @@ what the module holds is what is open, so anything let go of would be a picture
 that comes back wrong or an undo that is gone, for a request that may not fit
 even so. The card is another matter: its pictures are made again from what the
 module holds, and are.
+
+## Long samples are a list of one part, and the host decides it (2026-12-30)
+
+**Context.** A plot's samples were held whole in the host with their pyramid,
+and natively mapped from the client's file. Several plots of some megabytes are
+what a page has least room for, and a map is a constraint on a file its owner
+may rewrite: it cannot be truncated or removed while mapped on every platform,
+and shortening it under the reader ends the process on others.
+
+**Decision.** From a mebibyte of samples on, a view that reads by spans is
+drawn as a take is: a list of one part over the file, through the answerer that
+already draws takes. The document, the applications and the engine have no part
+in it.
+
+**The host decides, by the size.** Neither client gained a prop or a verb: a
+script says what to look at, and how the samples are held is not something it
+could answer better. Under the threshold a file is read whole, which takes
+milliseconds; the summary of a mebibyte takes about seven to measure, and
+takes some five per cent of the samples' room.
+
+**What the host writes is its own.** The samples a message carried and every
+summary go to folders in the host's working folder, one for each thing written,
+removed when the last view that reads it goes. Nothing is written beside a
+file a client named, as a peaks file was before: a client's folder is not ours
+to leave things in. What a program that went leaves is swept as any working
+folder is, by its marker and its lock.
+
+**A file rewritten in place is another file**, known by its length and its age,
+so its summary is measured again when the view is told to reload.
+
+*The alternative, a list named by the clients (`segments`)*, would have made
+each of them measure, name and remove files, twice, for what one host does.

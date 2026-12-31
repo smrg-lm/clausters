@@ -82,7 +82,7 @@ page.</div>
       async function run() {
         $("run").disabled = true;
 
-        log("1/6 ping (SynthDef, rendered offline): two channel lanes, time ruler");
+        log("1/7 ping (SynthDef, rendered offline): two channel lanes, time ruler");
         const winDef = await plot(ping(), { dur: 0.6, channels: 2 });
         await wait(PAUSE);
         log("    view -> spectrum (the same render, analyzed)");
@@ -93,7 +93,7 @@ page.</div>
         await wait(PAUSE);
         winDef.close();
 
-        log("2/6 env (adsr through the engine's EnvGen): the whole curve");
+        log("2/7 env (adsr through the engine's EnvGen): the whole curve");
         const winEnv = await plot(Env.adsr(0.05, 0.2, 0.6, 0.4));
         await wait(PAUSE);
         log("    min -> -1.0 (pin the floor: the curve squashes into the top half)");
@@ -104,12 +104,12 @@ page.</div>
         await wait(PAUSE);
         winEnv.close();
 
-        log("3/6 sequence (pseq): stepped values over an index axis");
+        log("3/7 sequence (pseq): stepped values over an index axis");
         const winSeq = await plot(seq.pseq([0, 2, 4, 7, 4, 2], 4));
         await wait(PAUSE);
         winSeq.close();
 
-        log("4/6 sequence (pwhite 40..4700): the value axis auto-fits the range");
+        log("4/7 sequence (pwhite 40..4700): the value axis auto-fits the range");
         const winRand = await plot(seq.pwhite(40.0, 4700.0), { n: 200 });
         await wait(PAUSE);
         log("    min -> -4700 (pin far below the data: traces squash up)");
@@ -120,7 +120,7 @@ page.</div>
         await wait(PAUSE);
         winRand.close();
 
-        log("5/6 ping_chain (GraphDef spectrum): the 880 Hz peak on a log axis");
+        log("5/7 ping_chain (GraphDef spectrum): the 880 Hz peak on a log axis");
         const g = new GraphDef("ping_chain");
         g.add("ping", { freq: 880.0 });
         const winSpec = await plot(g, {
@@ -136,7 +136,14 @@ page.</div>
         await wait(PAUSE);
         winSpec.close();
 
-        log("6/6 melody (EventSequence): a roll that does not edit, then its page");
+        log("6/7 long sequence (a million values): zoom in with the wheel to one value");
+        const long = Float32Array.from({ length: 1_000_000 }, (_, i) =>
+          3.0 * Math.sin(i / 5000) * Math.sin(i / 7));
+        const winLong = await plot(long, { n: 1_000_000 });
+        await wait(PAUSE);
+        winLong.close();
+
+        log("7/7 melody (EventSequence): a roll that does not edit, then its page");
         const melody = new EventSequence(
           [72, 74, 76, 77, 79, 77, 76, 74, 72]
             .map((note, i) => [i / 2, new Event({ midinote: note, dur: 0.5 })]),

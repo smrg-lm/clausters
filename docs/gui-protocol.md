@@ -222,8 +222,18 @@ widget kind never changes the protocol, and a host that does not know a type lay
 it out but does not paint it — old hosts and new scripts still interoperate.
 
 Bulk data (waveform samples, a peak cache) never rides the JSON: a widget names a
-local `path`/`cache` the host maps (or fetches, in a browser), a server `buffer`
-it pulls over its client leg, or — for small bodies only — a trailing `blob`.
+local `path`/`cache` the host reads (or fetches, in a browser), a server `buffer`
+it pulls over its client leg, or — for small bodies, and in a page — a trailing
+`blob`.
+
+**Samples of a mebibyte or more are read where they are shown.** The host
+measures a summary of the file, draws from it, and reads the samples of the
+span a zoom shows; it holds neither whole. Samples a message carried are
+written to the host's own working folder first, and what the host writes goes
+with the last view that reads it. A file named by a `path` is only read, and
+nothing is written beside it. An owner that rewrites it says `reload`. A view
+that needs every sample at once (a loudness layer, a `signal` that does not
+navigate) reads the file whole.
 
 And on a **redraw** it names none of them. A def has to describe every widget in
 the subtree it redraws, so a track restated because one clip moved would otherwise
@@ -338,7 +348,7 @@ The **edit-back payloads**:
 | `"copy"` | `start len`, as `"cut"` | Ctrl+C over a view whose owner copies (`copies: "owner"`): the copy is the owner's to make, and it puts what it made on the clipboard with `/gui_clipboard`. A cut over such a view emits one `"cut"` request; the owner copies and publishes successfully before removing the span |
 | `"paste"` | `position kind json` plus one **blob** per bulk payload — the position in samples, a double | Ctrl+V. The clipboard travels *with* the request — it is the host's, so a block copied in one window pastes against an owner that never saw it. `kind` is the clipboard's (`text`/`elements`/`samples`/`spectral`/`buffer`), `json` the whole typed document, and the blobs are the payloads it names, interleaved little-endian `f32`. `position` is on the **timeline's** axis: the position cursor, or where a click left a selection of zero length when none is placed, and never the start of a selection swept elsewhere. An owner writing onto a clip converts it into the clip's own time |
 | `"mix"` | the same as `"paste"` | Ctrl+Shift+V: a paste that **adds** the block onto what is under it rather than putting it in. Same payload, its own word, so an owner that has no mix declines it rather than inserting by mistake |
-| `"refused"` | `verb reason` | the host could not do its own half — a copy whose source it cannot read (a mapped overview, a live view), a paste whose payload did not travel, a **stroke where the samples are not drawn one by one**. Said out loud, because a key or a pencil that silently does nothing teaches that it sometimes does not work |
+| `"refused"` | `verb reason` | the host could not do its own half — a copy whose source it cannot read (a peak overview, a live view), a paste whose payload did not travel, a **stroke where the samples are not drawn one by one**. Said out loud, because a key or a pencil that silently does nothing teaches that it sometimes does not work |
 | `"view"` | `start len` (samples, doubles, since a window's edge falls between two), or `x y zoom` on a `plane` | the navigation window zoomed or panned — the timeline group's shared window, or a 2D workspace's plane |
 | `"view_y"` | `start len` | the vertical display window zoomed or panned. `0, 1` is the whole axis; an **amplitude** axis may be opened **past** it — down to a start under 0 and a length over 1, up to four times the domain — because a floating-point signal can sit above full scale and a view clamped to ±1 draws the part that matters flat against its own edge. A **frequency** axis cannot: there is nothing above Nyquist to open onto |
 | `"view_x"` | `start len` (0..1) | an element's **own** horizontal window zoomed or panned — a navigable `spectrum`'s frequency axis, which is in no navigation group (a group's shared window reports `"view"`) |
@@ -374,8 +384,8 @@ authority does, and the split is worth stating because it is the same one
 everything else in this chapter follows.
 
 A **copy is a read**, so the host does it: it takes the selected span out of the
-samples it has *mapped* and puts it on its own clipboard, typed, carrying the
-rate it was taken at. A source the host cannot read — a mapped peak overview has
+samples it can *read* and puts it on its own clipboard, typed, carrying the
+rate it was taken at. A source the host cannot read — a peak overview has
 no samples behind it, a live view has no addressable past — **declines and says
 so** (`"refused" "copy" <reason>`), because a block of silence on the clipboard
 is the one answer worse than no.
@@ -1430,7 +1440,7 @@ answers `layers` with the form it was given.
   every caption over a picture already gets. A stack that names both draws both
   from the one source: the samples are summarized for the traces and analyzed
   for the texture, which is why such a view reads the **samples** (inline, a
-  mapped file, a server buffer) rather than a summary. A source that is a
+  file, a server buffer) rather than a summary. A source that is a
   summary and nothing else — a peaks cache, a streamed overview — has no
   spectrum to show, and its texture layer draws nothing rather than a picture of
   something else.
@@ -1582,7 +1592,7 @@ without the edit disappearing with it. It is refused on a source that names a
 file, a cache or a server buffer: those are re-read by resolving the resource
 again, and pushing samples at one would leave the picture half from each.
 
-**`reload` is the other half of that sentence, for a source that is mapped.**
+**`reload` is the other half of that sentence, for a source that is a file or a buffer.**
 `/gui_set reload 1` makes the element forget what it resolved, so the loader
 reads its file, cache or server buffer again — the way an owner says *the
 the samples are where they always were, and the window moved*. A source with nothing behind it

@@ -34,17 +34,6 @@ pub mod mapped;
 #[cfg(feature = "standalone")]
 pub mod embed;
 
-// Mapping a local file (raw samples or a prebuilt peak cache) for the bulk-data
-// path: a multi-megabyte buffer read from a shared resource, not over OSC.
-// Unix-only, like `shm`.
-#[cfg(unix)]
-pub mod mapfile;
-
-// The native [`BulkLoader`]: resolves a waveform/plot's local `path`/`cache` to
-// samples or a peak pyramid through the mmap path above. The browser resolves
-// the same references as URLs through `fetch`.
-pub mod bulk;
-
 // The native [`FontSource`] (the `font-atlas` feature): the typeface a build
 // draws with, read from a file the command line names or from the system's own
 // faces. The browser fetches one instead and pushes the bytes through the same

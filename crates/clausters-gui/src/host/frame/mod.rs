@@ -26,6 +26,7 @@
 //! [`draw`] is the *write* half: the three mesh passes over those snapshots,
 //! which by then hold no borrow of the host tree.
 
+mod decoded;
 mod dialog_layer;
 pub(crate) mod draw;
 pub(crate) mod items;
@@ -44,6 +45,7 @@ pub(crate) use underlay::{Copier, Shifts};
 
 use crate::host::diag;
 use crate::host::widget::size;
+pub(crate) use decoded::decoded;
 use dialog_layer::{DialogLayer, FloatDialog};
 use draw::*;
 pub(crate) use draw::{StatusReadings, channel_name};

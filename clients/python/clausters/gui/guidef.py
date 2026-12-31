@@ -524,7 +524,7 @@ def _claim(scope: dict, name: str, node):
 
 
 #: Inline ``data`` ceiling: at most this many floats ride the GuiDef JSON.
-#: Anything longer spills to a temp raw-``f32`` file the host maps -- the bulk
+#: Anything longer spills to a temp raw-``f32`` file the host reads -- the bulk
 #: path, where the samples never touch OSC. The same number `clausters.plot`
 #: has always used, now in one place.
 INLINE_MAX = 2048
@@ -535,7 +535,8 @@ _tmp_files: list[str] = []
 
 def spill(samples) -> str:
     """Write `samples` to a temp raw little-endian ``f32`` file and return its
-    path, remembering it so it is removed when the interpreter exits.
+    path, remembering it so it is removed when the interpreter exits, or when
+    `unspill` says nothing draws it any more.
 
     The bulk path's one implementation: `Source` and `clausters.plot` both take
     it, so "how large data reaches the host" is decided once.
@@ -550,15 +551,25 @@ def spill(samples) -> str:
     return path
 
 
-@atexit.register
-def _remove_spilled():
+def unspill(path: str):
+    """Remove a file `spill` wrote, once nothing draws it."""
     import os
 
-    for path in _tmp_files:
-        try:
-            os.remove(path)
-        except OSError:
-            pass
+    if path not in _tmp_files:
+        return
+    try:
+        os.remove(path)
+    except FileNotFoundError:
+        pass
+    except OSError:
+        return  # held open still: it goes when the interpreter exits
+    _tmp_files.remove(path)
+
+
+@atexit.register
+def _remove_spilled():
+    for path in list(_tmp_files):
+        unspill(path)
 
 
 class Source:
@@ -568,7 +579,7 @@ class Source:
     scalar**, and there are two families of them. The samples of a signal view,
     which the wire spells several ways -- ``data`` (a small list inline in the
     JSON), ``blob`` (an index into the message's trailing binary arguments),
-    ``path`` (a mapped raw-f32 file), ``cache`` (a prebuilt peak pyramid),
+    ``path`` (a raw-f32 file), ``cache`` (a prebuilt peak pyramid),
     ``buffer`` (a server buffer number) -- where which one is right is a question
     about **size and where the samples already are**, not about what you are
     drawing, and ``blob=0`` in particular is a correspondence kept by hand
@@ -826,7 +837,7 @@ def source(samples=None, *, buffer: "int | None" = None, path: "str | None" = No
 
     For **samples**, give it an iterable of floats, or name samples that already
     live somewhere the host can reach: ``buffer=`` (a server buffer number),
-    ``path=`` (a raw little-endian f32 file it maps) or ``cache=`` (a prebuilt
+    ``path=`` (a raw little-endian f32 file it reads) or ``cache=`` (a prebuilt
     peak pyramid, see `peaks_cache_file`). ``channels`` de-interleaves it,
     ``sample_rate`` gives the time ruler its unit and ``base_bucket`` sizes the
     peak pyramid.
@@ -2927,7 +2938,7 @@ def waveform(*, autofit: bool | None = None,
       loaded. The most compact **bulk path**: nothing rides OSC. A cache built
       with ``channels > 1`` holds every channel in the one file.
     - ``path`` -- a path to a file of raw little-endian ``f32`` samples (see
-      `samples_to_file`, or the server's ``/buffer_export``) the host memory-maps; a
+      `samples_to_file`, or the server's ``/buffer_export``) the host reads; a
       **multi-megabyte buffer renders with no OSC and no re-send**.
     - ``buffer`` -- a server buffer number; the host fetches its samples from the
       audio server over OSC (it must be started with ``--server``). The async
@@ -3090,7 +3101,7 @@ def spectrogram(*, autofit: bool | None = None,
                 y_len: float | None = None, link: int | None = None, markers=None, axes: dict | None = None,
                 color: str | None = None, id: int | None = None, **props) -> View:
     """The heavy ``spectrogram`` (STFT time-frequency) view, fed like the
-    `waveform`: a mapped ``path`` of raw little-endian ``f32``, a server
+    `waveform`: a ``path`` of raw little-endian ``f32``, a server
     ``buffer``, inline ``data``/``blob``, or a prebuilt single-channel STFT
     ``cache`` file (`spectrogram_cache_file` writes one). ``channels``
     de-interleaves the source (default 1); each channel gets its own analysis,
@@ -3669,7 +3680,7 @@ def plot(*, data=None, blob: int | None = None,
     samples come from:
 
     - ``path`` -- a file of raw little-endian ``f32`` (see `samples_to_file`, or
-      an NRT render written out) the host memory-maps; the **bulk path**, no
+      an NRT render written out) the host reads; the **bulk path**, no
       OSC. ``channels`` (default 1) de-interleaves it -- **every** channel is
       drawn, as stacked lanes or as ``overlay=True`` per-color traces.
     - ``cache`` -- a peaks cache written beside the take, and ``buffer`` -- a
@@ -4250,7 +4261,7 @@ samples_to_blob = _samples_to_blob
 
 def samples_to_file(samples, path: str) -> str:
     """Writes `samples` to `path` as raw little-endian ``f32`` -- the **local
-    shared resource** a ``waveform(path=...)`` maps. Unlike `samples_to_blob`
+    shared resource** a ``waveform(path=...)`` reads. Unlike `samples_to_blob`
     (which rides the ``/gui_def`` message and so must fit a datagram), a file has
     no size limit: this is how a multi-megabyte buffer reaches the host without
     OSC. Returns `path`."""
@@ -4262,7 +4273,7 @@ def samples_to_file(samples, path: str) -> str:
 def peaks_cache_file(samples, path: str, base_bucket: int = 256, channels: int = 1) -> str:
     """Builds the peak-pyramid cache for `samples` (via the shared native core,
     so it is byte-identical to the host's own) and writes it to `path` -- the most
-    compact bulk path, mapped by a ``waveform(cache=...)``. The host renders the
+    compact bulk path, read by a ``waveform(cache=...)``. The host renders the
     overview without ever loading the raw samples. With ``channels > 1`` the
     samples are interleaved frames and the file is the **multichannel** cache
     (one resource, a pyramid per channel -- the editor-grade stacked lanes).
@@ -4278,7 +4289,7 @@ def spectrogram_cache_file(samples, path: str, window_size: int = 1024, hop: int
                            sample_rate: float = 48000.0) -> str:
     """Analyzes mono `samples` into the **spectrogram cache** (via the shared
     native core, so it is byte-identical to the host's own analysis) and
-    writes it to `path` -- what a ``spectrogram(cache=...)`` maps. The host
+    writes it to `path` -- what a ``spectrogram(cache=...)`` reads. The host
     draws the take without loading its samples or analyzing them.
 
     `window_size` is the analysis window (a power of two from 256 to 4096),
@@ -4295,7 +4306,7 @@ def spectrogram_cache_file(samples, path: str, window_size: int = 1024, hop: int
 def peaks_cache_update_file(path: str, samples, start: int, frames: int) -> str:
     """Rewrites the part of the cache at `path` that a **frame span** touched,
     from `samples` (the whole interleaved buffer as it now stands) -- the owner's
-    half of an edit, so the picture that maps this file follows without the
+    half of an edit, so the picture drawn from this file follows without the
     take being re-summarized.
 
     Returns `path`. Raises `ValueError` when the samples are not the buffer the
@@ -4315,7 +4326,7 @@ def peaks_cache_empty_file(path: str, frames: int, channels: int = 1,
                            base_bucket: int = 256) -> str:
     """Writes the cache of a take **allocated and not yet recorded into** to
     `path` -- `frames` frames of `channels` channels, every bucket a measured
-    zero. The file a ``waveform(cache=...)`` maps before the recording starts,
+    zero. The file a ``waveform(cache=...)`` reads before the recording starts,
     grown from there by `peaks_cache_stream_file`.
 
     Returns `path`."""

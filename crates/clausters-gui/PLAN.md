@@ -67,7 +67,7 @@ The host has a headless protocol front (for tests, automation and no-display mac
 
 The typed widget tree is the **single source of truth**, held by the host: the windowed front renders and hit-tests from it and writes interaction results straight back into it, so a script's `/gui_set` and a user's drag are the same edit to one tree and the next frame shows both. A control's value flows out as `/gui_event <id> <value>` to the script that built the window (whose address is captured at `/gui_def`), and a user-closed window as `/gui_closed <id>`; the heavy views send their navigation out the same way.
 
-That "transport- and GPU-agnostic logic" claim is made structural by a **platform seam** (G11): the host is split into a platform-agnostic core (the widget tree, layout, protocol dispatch, the light-widget drawing) that compiles for the browser (`wasm32`) unchanged, and a native I/O shell behind four small traits - `Transport` (send OSC to the audio server), `BusSource` (a control bus, read from shared memory natively), `BulkLoader` (resolve a waveform/plot's local file to samples or a peak pyramid), and `DefStore` (persist named GuiDefs). The browser fills the same seams over its only carrier (WebSocket) and over `fetch`, reusing every line of the agnostic core; `check-wasm.sh` compiles the core for `wasm32` so it can never silently re-couple to native I/O. The in-process embedded server is, *for now*, the one explicitly native-only path - a browser host drives a *separate* audio server over WebSocket. That scope boundary is not a law: the "in-browser audio engine" track below relaxes it through the very same `Transport`/`ServerLink` seam.
+That "transport- and GPU-agnostic logic" claim is made structural by a **platform seam** (G11): the host is split into a platform-agnostic core (the widget tree, layout, protocol dispatch, the light-widget drawing) that compiles for the browser (`wasm32`) unchanged, and a native I/O shell behind three small traits - `Transport` (send OSC to the audio server), `BusSource` (a control bus, read from shared memory natively) and `DefStore` (persist named GuiDefs); the bytes of a local file are read by each shell and decoded in one place (`host::frame::decoded`). The browser fills the same seams over its only carrier (WebSocket) and over `fetch`, reusing every line of the agnostic core; `check-wasm.sh` compiles the core for `wasm32` so it can never silently re-couple to native I/O. The in-process embedded server is, *for now*, the one explicitly native-only path - a browser host drives a *separate* audio server over WebSocket. That scope boundary is not a law: the "in-browser audio engine" track below relaxes it through the very same `Transport`/`ServerLink` seam.
 
 ### One drawing primitive for the light widgets
 
@@ -195,7 +195,7 @@ Computing the analysis for a long file is the one expensive pass, so both `Pyram
 
 ### Bulk data moves through local shared resources, not the wire
 
-Two decisions follow once the data gets large. **First, where the analysis lives.** The peak pyramid and the forward FFT are not GUI-private: a pyramid is general client functionality (any client with a waveform view), and the FFT is shared with the server's `FFT`/`IFFT` UGens. So they live **once** in `clausters-core` (`peaks`, `fft` over `microfft`) and are reached from non-Rust clients through the FFI; this crate's `peaks` is a re-export and the spectrogram calls the core FFT. **Second, how the bytes move.** A multi-megabyte buffer cannot ride an OSC datagram (the ~64 KB cap), and chunking it over `/buffer_getRange` re-traverses the network asynchronously for data already in local RAM. So large payloads move as **memory-mapped files**: a `waveform` names a `path` (raw `f32`) or a `cache` (a prebuilt pyramid) the host maps read-only and reads zero-copy, and a server buffer reaches the same path via `/buffer_export` (a raw dump to a local file) rather than `/buffer_getRange`. The network reads stay the async fallback, and the browser - which can map neither shared memory nor files - is exactly that fallback's client: `path`/`cache` become URLs fetched against the page origin (the pyramid for raw fetches built in wasm from the same core), and a server buffer rides chunked `/buffer_getRange` over WebSocket through the shared fetch machine (`host::fetch`); the synchronous `BulkLoader` trait stays the native (mmap) fill, since a fetch cannot block. This is the same move the control buses made in the audio path (read from the shared segment, zero messages), generalized to bulk audio.
+Two decisions follow once the data gets large. **First, where the analysis lives.** The peak pyramid and the forward FFT are not GUI-private: a pyramid is general client functionality (any client with a waveform view), and the FFT is shared with the server's `FFT`/`IFFT` UGens. So they live **once** in `clausters-core` (`peaks`, `fft` over `microfft`) and are reached from non-Rust clients through the FFI; this crate's `peaks` is a re-export and the spectrogram calls the core FFT. **Second, how the bytes move.** A multi-megabyte buffer cannot ride an OSC datagram (the ~64 KB cap), and chunking it over `/buffer_getRange` re-traverses the network asynchronously for data already in local RAM. So large payloads move as **files**: a `waveform` names a `path` (raw `f32`) or a `cache` (a prebuilt pyramid) the host reads, whole when it is short and a span at a time when it is long (`host::disk::long`), and a server buffer reaches the same path via `/buffer_export` (a raw dump to a local file) rather than `/buffer_getRange`. The network reads stay the async fallback, and the browser - which can map neither shared memory nor files - is exactly that fallback's client: `path`/`cache` become URLs fetched against the page origin (the pyramid for raw fetches built in wasm from the same core), and a server buffer rides chunked `/buffer_getRange` over WebSocket through the shared fetch machine (`host::fetch`). This is the same move the control buses made in the audio path (read from the shared segment, zero messages), generalized to bulk audio.
 
 ### Three render regimes (no wasted work, and never "by samples" naively)
 
@@ -1370,26 +1370,6 @@ holds what is open.
   moves another box. **Waits on** the patcher's editing surface (`P5`, in
   `docs/history/plans/gui.md`), whose design changes what a box is on the
   wire: an id there, and `host::held` for what is in the hand.
-
-- ⬜ **A long plot read from a file, as the audio editor reads a take**
-  *(the user, 2026-12-29)*. A plot of more than 2048 values is written to a
-  temporary file natively (`guidef.spill`) and handed over as one blob in a
-  page (`plot.ts`), and the host then reads it whole and builds its peaks in
-  memory. At several megabytes a plot, with several open, that is what a page
-  has least of. **What exists already**: the `signal` element a plot is drawn
-  by is the audio editor's own view, and it takes a list of segments over
-  files, whose summaries are kept beside the files, whose samples are read
-  only for the span on screen and whose spectrogram comes in tiles
-  (`host::disk`, `web/disk.rs` over OPFS, `host::fetch`, `host::columns`).
-  **Recommended**: past a size, a plot is that element over a list of one
-  segment, its file in a temporary folder (in a page, of OPFS), with no
-  application, document or engine behind it. Layers of annotations are then
-  layers of the shared view, which the audio editor gets as well. To settle:
-  the size it starts at; who removes the file, and when (the plot closed, the
-  session ended, what a tab that crashed left); what a `Source` rewritten in
-  place does to the summary; and plain values, whose range is not full scale.
-  Related: `S24` in `crates/clausters-server/PLAN.md`, which asks whether
-  `plot` names a server buffer.
 
 ## Found by use: the running list of fixes
 

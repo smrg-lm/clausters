@@ -309,6 +309,9 @@ struct LocalDisk {
     io: crate::host::disk::native::Disk,
     replies: Vec<OscMessage>,
     defined: Vec<i32>,
+    /// The folders made in it, and whether nothing can be written.
+    folders: Vec<std::path::PathBuf>,
+    full: bool,
 }
 
 impl crate::host::disk::DiskLink for Local {
@@ -316,6 +319,21 @@ impl crate::host::disk::DiskLink for Local {
         let mut d = self.0.borrow_mut();
         d.defined.push(key);
         d.answerer.define(key, list);
+        for order in d.answerer.take_measures() {
+            let made = !d.full && crate::host::disk::native::measure(&order).is_ok();
+            d.answerer.measured(&order, made);
+        }
+    }
+    fn folder(&self) -> Result<std::sync::Arc<crate::host::disk::long::Folder>, String> {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let name = format!("clausters-gui-folder-{}-{n}", std::process::id());
+        let path = std::env::temp_dir().join(name);
+        std::fs::create_dir_all(&path).unwrap();
+        self.0.borrow_mut().folders.push(path.clone());
+        Ok(crate::host::disk::long::Folder::new(path, |path| {
+            let _ = std::fs::remove_dir_all(path);
+        }))
     }
     fn forget(&self, key: i32) {
         self.0.borrow_mut().answerer.forget(key);
@@ -1006,3 +1024,6 @@ fn a_texture_is_asked_of_what_answers_it() {
     assert!(super::answers(7, &run));
     assert!(super::answers(7, &trace));
 }
+
+#[path = "long_tests.rs"]
+mod long_tests;

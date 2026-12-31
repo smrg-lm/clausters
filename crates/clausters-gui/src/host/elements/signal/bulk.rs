@@ -26,8 +26,52 @@
 
 use std::sync::Arc;
 
-use super::{SignalElement, Source};
+use super::{Data, Presentation, SignalElement, Source};
+use crate::host::disk::List;
+use crate::host::disk::long::{At, LONG_BYTES, Long};
 use crate::host::widget::element::{Bulk, Loaded};
+
+impl Data {
+    /// Whether it is drawn from a list over long samples.
+    pub(super) fn reads_raw(&self) -> bool {
+        self.segments.as_ref().is_some_and(|list| list.is_raw())
+    }
+
+    /// Where its samples are, while how they are read is not settled and
+    /// there may be too many to hold.
+    pub(super) fn long(&self) -> Option<At> {
+        if self.settled || self.cache.is_some() {
+            return None;
+        }
+        if let Some(path) = &self.path {
+            return Some(At::File(path.clone()));
+        }
+        let many = self.samples.len() as u64 * 4 >= LONG_BYTES;
+        (many && self.buffer.is_none()).then(|| At::Held(Arc::clone(&self.samples)))
+    }
+
+    /// The file a list over long samples reads is to be looked at again.
+    fn look_again(&mut self) {
+        if self.reads_raw() && self.path.is_none() {
+            let file = self.segments.as_ref().and_then(|list| list.first_file());
+            let read = file.map(|file| std::path::PathBuf::from(&*file.path));
+            self.path = self.named.take().or(read);
+        }
+        self.settled = false;
+    }
+
+    /// **Samples a message brings take the place of these**: whether they
+    /// may, which they do where no file, cache or buffer was named.
+    pub(super) fn takes_inline(&mut self) -> bool {
+        if self.written_in.take().is_some() {
+            self.segments = None;
+            self.buffer = None;
+            self.path = None;
+        }
+        self.settled = false;
+        self.path.is_none() && self.cache.is_none() && self.buffer.is_none()
+    }
+}
 
 impl SignalElement {
     /// Forgets what this element resolved, so the next pass asks for it again
@@ -45,6 +89,8 @@ impl SignalElement {
         let Source::Data(data) = &mut self.source else {
             return;
         };
+        // a list over a file is drawn until the file was looked at again
+        data.look_again();
         if data.path.is_none() && data.cache.is_none() && data.buffer.is_none() {
             return;
         }
@@ -53,7 +99,8 @@ impl SignalElement {
         // view that forgot its body here drew nothing, then the new summary
         // filling in from the left. A file or a cache is read again at once,
         // and forgets.
-        let keeps = data.buffer.is_some() && data.path.is_none() && data.cache.is_none();
+        let keeps = data.reads_raw()
+            || data.buffer.is_some() && data.path.is_none() && data.cache.is_none();
         if !keeps || unseen {
             data.body = None;
         }
@@ -130,6 +177,15 @@ impl SignalElement {
         // nothing to derive: a bulk load of analyses has thrown the samples
         // away, and a peaks cache never had them.
         let spectral = self.is_texture_view() && !self.draws_traces();
+        if self.reads_spans()
+            && let Some(at) = data.long()
+        {
+            return Some(Bulk::Long(Long {
+                at,
+                channels: data.channels,
+                sample_rate: self.editor.sample_rate,
+            }));
+        }
         if spectral {
             if self.is_live() {
                 return None; // a waterfall analyzes what the tick retains
@@ -205,6 +261,74 @@ impl SignalElement {
         data.buffer
             .filter(|_| !held_counts || data.is_empty())
             .map(Bulk::Buffer)
+    }
+
+    /// **Whether this view draws only the span it shows**, so its samples can
+    /// be read from their file a span at a time: a navigable trace or
+    /// time-frequency picture of samples nobody writes. A measure of the
+    /// whole signal (a spectrum, a phase figure, a loudness curve), a picture
+    /// of two forms and one the hand redraws need every sample.
+    pub fn reads_spans(&self) -> bool {
+        let traces = self.draws_traces();
+        self.caps.navigable
+            && !self.caps.editable
+            && !self.fills
+            && !self.wants_loudness()
+            && traces != self.is_texture_view()
+            && matches!(
+                self.presentation,
+                Presentation::Signal | Presentation::TimeFrequency
+            )
+            && self.source.data().is_some_and(|d| d.bulk || !traces)
+    }
+
+    /// Settles how the long samples of this view are read
+    /// ([`Samples::settle_long`](crate::host::widget::element::Samples::settle_long)):
+    /// a list takes the place of the samples a message carried and of the
+    /// file named, and the picture held is drawn until the list's comes.
+    pub(super) fn settled(&mut self, list: Option<Arc<List>>) {
+        let Some(data) = self.source.data_mut() else {
+            return;
+        };
+        data.settled = true;
+        let Some(list) = list else {
+            if data.reads_raw() {
+                data.segments = None;
+                data.buffer = None;
+            }
+            self.reload_asked = data.path.is_some();
+            if !self.reload_asked {
+                data.body = None; // what a message carried is the body
+            }
+            self.slot_dirty = true;
+            self.refresh_analysis();
+            return;
+        };
+        let same = data.segments.as_ref() == Some(&list);
+        let path = data.path.take();
+        if let Some(folder) = list.written_in() {
+            data.written_in = Some(folder);
+        }
+        data.named = path.or(data.named.take());
+        data.channels = list.channels;
+        data.samples = Vec::new().into();
+        data.segments = Some(list);
+        if !same || data.body.is_none() {
+            self.reload_asked = true;
+        }
+    }
+
+    /// **A view that came to need every sample of a list over long ones** (a
+    /// loudness layer, a spectrum) reads their file whole.
+    pub(super) fn read_whole_if_needed(&mut self) {
+        if self.reads_spans() {
+            return;
+        }
+        let Some(data) = self.source.data_mut().filter(|d| d.reads_raw()) else {
+            return;
+        };
+        data.look_again();
+        self.settled(None);
     }
 
     /// The GPU slot this element claims, when its picture cannot go into the
@@ -629,11 +753,19 @@ mod tests {
         w.signal().expect("a signal element").clone()
     }
 
+    /// `json`'s element, whose file the front looked at and found short.
+    fn short(json: &str) -> SignalElement {
+        let mut e = element(json);
+        assert!(matches!(e.want(), Some(Bulk::Long(_))), "it is asked first");
+        e.settled(None);
+        e
+    }
+
     /// The form follows what the element **draws from**, not what the file is:
     /// one raw path is a pyramid to a take and a run of samples to a plot.
     #[test]
     fn one_path_is_two_wants_depending_on_the_drawing() {
-        let take = element(
+        let take = short(
             r#"{"id":1,"type":"signal","view":"trace","path":"take.f32","bulk":true,"channels":2}"#,
         );
         assert_eq!(
@@ -791,7 +923,7 @@ mod tests {
         assert_eq!(inline.want(), None);
 
         let mut take =
-            element(r#"{"id":1,"type":"signal","view":"trace","path":"t.f32","bulk":true}"#);
+            short(r#"{"id":1,"type":"signal","view":"trace","path":"t.f32","bulk":true}"#);
         assert!(take.want().is_some());
         assert!(take.take(Loaded::Peaks(Arc::new(
             crate::waveform::WaveformData::from_interleaved(&[0.0, 1.0, 0.5, -1.0], 1, 2,)
@@ -803,7 +935,7 @@ mod tests {
     /// a waterfall analyzes what the tick retains, so there is no resource.
     #[test]
     fn a_spectral_view_wants_analyses_unless_it_is_live() {
-        let stored = element(
+        let stored = short(
             r#"{"id":1,"type":"signal","view":"spectrogram","path":"take.f32","channels":2,"window_size":512,"hop":128}"#,
         );
         assert!(matches!(stored.want(), Some(Bulk::Stft { .. })));

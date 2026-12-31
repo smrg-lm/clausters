@@ -298,6 +298,7 @@ quoted title lands here, on the link to the entry.
 - [A crossfade has no panel, and a segment's shape is in the menu over it (2026-12-29)](decisions/gui.md#a-crossfade-has-no-panel-and-a-segments-shape-is-in-the-menu-over-it-2026-12-29)
 - [What is unsaved is kept in the working folder and opens again with no question (2026-12-30)](decisions/gui.md#what-is-unsaved-is-kept-in-the-working-folder-and-opens-again-with-no-question-2026-12-30)
 - [What does not fit is refused, and nothing open is let go of for it (2026-12-30)](decisions/gui.md#what-does-not-fit-is-refused-and-nothing-open-is-let-go-of-for-it-2026-12-30)
+- [Long samples are a list of one part, and the host decides it (2026-12-30)](decisions/gui.md#long-samples-are-a-list-of-one-part-and-the-host-decides-it-2026-12-30)
 
 ## [The document and the applications](decisions/apps.md)
 

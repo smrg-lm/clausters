@@ -33,6 +33,8 @@
           rate-less index axis);
         - the rendered legs actually rendered -- the drawn data is not empty and
           the widget carries the render's sample rate;
+        - a long sequence is drawn from a file of the page's storage, gone with
+          its window;
         - `set` retunes a live window (signal -> spectrum) and `close` frees it;
         - the verb finds the ambient host with none named, and a registered one
           wins over it.
@@ -121,6 +123,47 @@
         await opened("curve", plot(curve, { label: "cutoff" }));
         check(shapes.curve.props.label === "cutoff",
           `curve: labelled ${shapes.curve.props.label}`);
+
+        // ---- a long sequence, drawn from a file of the page's storage ----
+        //
+        // Past a quarter of a million values the host writes them to its
+        // working folder, measures them there and reads the span on screen;
+        // the folder goes when its window does.
+        // What a folder on its way out holds is read again.
+        const folders = () => held().catch(() => "a folder going");
+        const held = async () => {
+          let dir = await navigator.storage.getDirectory();
+          try {
+            for (const name of [".cache", "clausters", "work"]) {
+              dir = await dir.getDirectoryHandle(name);
+            }
+          } catch {
+            return "";
+          }
+          const found = [];
+          for await (const [name, work] of dir.entries()) {
+            if (work.kind !== "directory" || !name.startsWith("plot-")) continue;
+            for await (const [, of] of work.entries()) {
+              if (of.kind !== "directory") continue;
+              for await (const [file] of of.entries()) found.push(file);
+            }
+          }
+          return found.sort().join();
+        };
+        const until = async (what) => {
+          for (let i = 0; i < 100; i++) {
+            if (await folders() === what) return true;
+            await new Promise((r) => setTimeout(r, 50));
+          }
+          return false;
+        };
+        const long = Float32Array.from({ length: 300_000 }, (_, i) =>
+          3 * Math.sin(i / 5000));
+        const longWin = await opened("long", plot(long, { n: long.length }));
+        check(await until("samples.f32,samples.peaks,samples.spectra"),
+          `long: the storage holds ${await folders()}`);
+        longWin.close();
+        check(await until(""), `long: ${await folders()} left behind`);
 
         // ---- the window stays adjustable, and closes ----
         defWin.set({ view: "spectrum" });

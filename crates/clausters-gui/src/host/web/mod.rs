@@ -41,9 +41,6 @@ use winit::window::{Window, WindowAttributes, WindowId};
 use crate::gpu::Gpu;
 use crate::host::front::device::SurfaceOf;
 use crate::host::front::leg::ServerLeg as _;
-use crate::peaks::MultiPyramid;
-use crate::spectrogram::Stft;
-use crate::waveform::WaveformData;
 
 use super::activity::{Count, Reason};
 use super::fetch::BufferFetches;
@@ -79,7 +76,6 @@ mod front;
 // Which tab holds a project: a lock of the browser's.
 mod holder;
 mod input;
-#[cfg(feature = "midi")]
 mod locks;
 mod midi;
 mod recent;
@@ -90,6 +86,7 @@ mod serverleg;
 mod store;
 mod themes;
 mod threads;
+mod work;
 
 use crate::host::front::window::{Framed as _, tick_window};
 pub use bridge::{GuiBridge, bundle_boot_packets, start};
@@ -274,6 +271,14 @@ enum WebEvent {
         widget_id: i32,
         /// Or why it was not read, which its window says.
         data: Result<Loaded, String>,
+    },
+    /// The file of long samples a view names was looked at, or is not in the
+    /// storage and too short to be put there (`bulk`).
+    Found {
+        def_id: i32,
+        widget_id: i32,
+        long: crate::host::disk::long::Long,
+        found: Option<crate::host::disk::long::Found>,
     },
     /// The named GuiDefs the storage keeps have been read (`store`).
     StoreRead,
@@ -1403,6 +1408,17 @@ impl WebApp {
             }
             #[cfg(feature = "apps")]
             WebEvent::OnEngine(listener) => self.engine_listener = Some(listener),
+            WebEvent::Found {
+                def_id,
+                widget_id,
+                long,
+                found,
+            } => {
+                // the frame asks for what it then reads
+                self.host.settle_long(def_id, widget_id, &long, found);
+                self.host.damage_whole(def_id);
+                self.request_redraw(def_id);
+            }
             WebEvent::BulkReady {
                 def_id,
                 widget_id,

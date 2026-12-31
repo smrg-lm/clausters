@@ -277,6 +277,8 @@ struct File {
     /// The peaks file the first part over it named.
     peaks: Option<Arc<str>>,
     samples: HashMap<usize, Held<Arc<[f32]>>>,
+    /// Samples that could not be written to it: it is answered from them.
+    memory: Option<Arc<[f32]>>,
 }
 
 /// **The host's answers about lists.**
@@ -330,6 +332,10 @@ pub struct Answerer {
     builds: Vec<super::build::BuildOrder>,
     building: HashMap<Arc<str>, super::build::BuildOrder>,
     failed: HashSet<Arc<str>>,
+    /// Files with no header to be measured, not handed over yet
+    /// ([`Self::take_measures`]), and those being measured, by their path.
+    measures: Vec<super::measure::MeasureOrder>,
+    measuring: HashMap<Arc<str>, super::measure::MeasureOrder>,
 }
 
 /// The transform a `/buffer_spectrum` asks for, of its arguments after the
@@ -420,9 +426,77 @@ impl Answerer {
             if file.peaks.is_none() {
                 file.peaks.clone_from(&taken.peaks);
             }
+            self.lay_out(&list, taken);
         }
         self.lists.insert(key, list);
         self.let_go_of_builds();
+    }
+
+    /// **What there is to know of a file with no header is what its list
+    /// says**, and its summaries are made the first time a list names them.
+    fn lay_out(&mut self, list: &List, taken: &clausters_document::parts::TakeFile) {
+        let (Some(raw), Some(peaks)) = (&list.raw, &taken.peaks) else {
+            return;
+        };
+        let file = self.files.entry(Arc::clone(&taken.path)).or_default();
+        if file.layout.is_some() && file.peaks.as_ref() == Some(peaks) {
+            return;
+        }
+        file.peaks = Some(Arc::clone(peaks));
+        let layout = Layout::read_elsewhere(
+            &taken.path,
+            taken.channels as usize,
+            taken.rate,
+            taken.frames,
+        );
+        file.layout = Some(Ok(layout.clone()));
+        let order = super::measure::MeasureOrder {
+            source: Arc::clone(&taken.path),
+            peaks: Arc::clone(peaks),
+            layout,
+            raw: Arc::clone(raw),
+            wanted: Arc::new(AtomicBool::new(true)),
+            read: Arc::default(),
+        };
+        let was = (self.measuring).insert(Arc::clone(&taken.path), order.clone());
+        if let Some(was) = was {
+            was.wanted.store(false, Ordering::Release);
+        }
+        self.measures.retain(|o| o.wanted().is_ok());
+        self.measures.push(order);
+    }
+
+    /// **The files to be measured**, handed over once each: whoever drives
+    /// the answerer measures them off its turn ([`super::measure`]) and says
+    /// when each is done ([`Self::measured`]).
+    pub fn take_measures(&mut self) -> Vec<super::measure::MeasureOrder> {
+        std::mem::take(&mut self.measures)
+    }
+
+    /// **What `order` names was measured**, or was not (`made` false): what
+    /// waited for it is asked again. A file not measured is answered from its
+    /// samples, and samples that were not written from the memory they are in.
+    pub fn measured(&mut self, order: &super::measure::MeasureOrder, made: bool) {
+        if order.wanted().is_err() {
+            return;
+        }
+        self.measuring.remove(&order.source);
+        if made {
+            return;
+        }
+        if let (Some(held), Some(file)) = (order.raw.held(), self.files.get_mut(&order.source)) {
+            file.stat = Some(Ok(Stat {
+                len: held.len() as u64 * 4,
+                modified: None,
+            }));
+            file.memory = Some(held);
+        }
+    }
+
+    /// Whether a file of `list` is being measured.
+    fn measures(&self, list: &List) -> bool {
+        !self.measuring.is_empty()
+            && (list.files.values()).any(|file| self.measuring.contains_key(&file.path))
     }
 
     /// **Lets go of what was read of a file that is another now**: its
@@ -496,6 +570,41 @@ impl Answerer {
 
     /// **Answers `msg`, or says what to read first.**
     pub fn answer(&mut self, msg: &OscMessage) -> Answer {
+        loop {
+            let needs = match self.answered(msg) {
+                Answer::Need(needs) => needs,
+                done => return done,
+            };
+            // samples that are in memory are read from there
+            let (held, rest): (Vec<_>, Vec<_>) = needs
+                .into_iter()
+                .map(|need| (self.in_memory(&need), need))
+                .partition(|(got, _)| got.is_some());
+            let none = held.is_empty();
+            for (got, need) in held {
+                self.deliver(&need, Ok(Got::Bytes(got.unwrap_or_default())));
+            }
+            if none || !rest.is_empty() {
+                return Answer::Need(rest.into_iter().map(|(_, need)| need).collect());
+            }
+        }
+    }
+
+    /// What `need` reads of samples that could not be written to their file.
+    fn in_memory(&self, need: &Need) -> Option<Vec<u8>> {
+        let Need::Read {
+            path, offset, len, ..
+        } = need
+        else {
+            return None;
+        };
+        let samples = self.files.get(path)?.memory.as_ref()?;
+        let from = *offset as usize / 4;
+        let held = samples.get(from..from + len / 4)?;
+        Some(clausters_core::wire::osc::sample_blob(held))
+    }
+
+    fn answered(&mut self, msg: &OscMessage) -> Answer {
         let Some(OscType::Int(key)) = msg.args.first() else {
             return Answer::None;
         };
@@ -508,9 +617,15 @@ impl Answerer {
                 _ => Answer::None,
             };
         };
+        // its shape is known, and nothing else until it is measured
+        if msg.addr != "/buffer_query" && self.measures(&list) {
+            return Answer::Wait;
+        }
         self.clock += 1;
         let mut needs = Vec::new();
-        self.shapes(&list, &mut needs);
+        if !self.measures(&list) {
+            self.shapes(&list, &mut needs);
+        }
         if !needs.is_empty() {
             return Answer::Need(dedup(needs));
         }
@@ -1272,11 +1387,17 @@ impl Answerer {
     /// **The summaries of files no list reads any more are let go of**, those
     /// under way and those not begun.
     fn let_go_of_builds(&mut self) {
-        if self.building.is_empty() {
+        if self.building.is_empty() && self.measuring.is_empty() {
             return;
         }
         let files = || self.lists.values().flat_map(|l| l.files.values());
         let read = |source: &Arc<str>| files().any(|file| file.path == *source);
+        self.measuring.retain(|_, order| {
+            let wanted = read(&order.source);
+            order.wanted.store(wanted, Ordering::Release);
+            wanted
+        });
+        self.measures.retain(|order| order.wanted().is_ok());
         self.building.retain(|_, order| {
             let wanted = read(&order.source);
             order.wanted.store(wanted, Ordering::Release);
@@ -1311,6 +1432,10 @@ impl Answerer {
             };
             let name = spectra::beside_peaks_of(peaks, kept);
             total += layout.frames;
+            if let Some(order) = self.measuring.get(&taken.path) {
+                done += order.read.load(Ordering::Relaxed);
+                continue;
+            }
             done += (self.building.get(name.as_str())).map_or(layout.frames, |order| order.read());
         }
         Some(OscMessage {

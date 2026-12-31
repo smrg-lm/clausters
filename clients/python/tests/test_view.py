@@ -200,6 +200,22 @@ def test_a_long_source_spills_to_a_file_the_host_maps():
     assert "data" not in w and os.path.exists(w["path"])
 
 
+def test_the_file_of_a_long_plot_goes_with_its_window():
+    import os
+
+    from clausters.plot import plot
+
+    host = _host_with_recorder(57990)
+    long = [float(i % 7) for i in range(5000)]
+    closed, by_hand = (plot(long, n=5000, host=host) for _ in range(2))
+    a, b = host._spilled[int(closed.id)], host._spilled[int(by_hand.id)]
+    assert os.path.exists(a) and os.path.exists(b)
+    closed.close()
+    assert not os.path.exists(a) and os.path.exists(b)
+    host.dispatch("/gui_closed", [int(by_hand.id)])
+    assert not os.path.exists(b)
+
+
 def test_one_source_in_two_views_is_one_payload_and_two_references():
     from clausters.gui import source, waveform
 

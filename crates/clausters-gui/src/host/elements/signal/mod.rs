@@ -159,6 +159,15 @@ pub struct Data {
     pub another_take: bool,
     /// An overview draws this view's whole take, whatever the view draws.
     pub overviewed: bool,
+    /// The file a client named, while a list over it is drawn
+    /// ([`path`](Self::path) names it while it is still to be looked at).
+    pub named: Option<PathBuf>,
+    /// The folder of the samples when the host wrote them, which stay as
+    /// long as this view may read them.
+    pub written_in: Option<Arc<crate::host::disk::long::Folder>>,
+    /// How its samples are read was settled
+    /// ([`Samples::settle_long`](crate::host::widget::element::Samples::settle_long)).
+    pub settled: bool,
 }
 
 /// The take a `segments` prop says it is of, given as JSON or as its text.
@@ -575,6 +584,9 @@ impl SignalElement {
                     take: None,
                     another_take: false,
                     overviewed: false,
+                    named: None,
+                    written_in: None,
+                    settled: false,
                 })
             },
             caps: p.caps,

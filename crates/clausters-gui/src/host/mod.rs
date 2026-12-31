@@ -161,6 +161,9 @@ pub mod trash;
 pub mod type_ahead;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod workspace;
+// What a page's working folders are named by, whichever thread makes them.
+#[cfg(target_arch = "wasm32")]
+pub mod page_folders;
 #[cfg(all(target_arch = "wasm32", feature = "apps"))]
 #[path = "workspace_page.rs"]
 pub mod workspace;
@@ -613,6 +616,11 @@ pub struct Host {
     /// its way about them was asked of the list before, and goes
     /// ([`Host::take_relisted`]).
     relisted: Vec<i32>,
+    /// The lists made over long samples ([`disk::long`]), while a view or an
+    /// answer holds them: two views of one file are one list.
+    long: Vec<std::sync::Weak<disk::List>>,
+    /// A span of a list on its way to the clipboard.
+    copying: Option<concerns::disk::SpanCopy>,
     /// Where a list's questions go: the host's own answerer, behind the
     /// front's carrier. `None` until a front gives one.
     disk: Option<Box<dyn disk::DiskLink>>,
@@ -1048,6 +1056,8 @@ impl Host {
             lists: HashMap::new(),
             next_list_key: disk::FIRST_LIST_KEY,
             relisted: Vec::new(),
+            long: Vec::new(),
+            copying: None,
             disk: None,
             bindings: HashMap::new(),
             read_live: Default::default(),

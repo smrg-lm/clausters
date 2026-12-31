@@ -886,6 +886,10 @@ pub enum Bulk {
     /// builds an empty summary of that length, instead of pulling ten minutes
     /// of zeros through the client leg to draw over them.
     Recording { buffer: i32, base_bucket: usize },
+    /// **Samples there may be too many of to hold**: whoever loads for the
+    /// host says what it found of them (`Host::settle_long`), and the element
+    /// asks again, for a list over their file or for the whole of them.
+    Long(crate::host::disk::long::Long),
 }
 
 impl Bulk {
@@ -897,7 +901,7 @@ impl Bulk {
             Bulk::Peaks { path, .. } | Bulk::Samples { path, .. } | Bulk::Stft { path, .. } => {
                 Some(path)
             }
-            Bulk::Buffer(_) | Bulk::Recording { .. } => None,
+            Bulk::Buffer(_) | Bulk::Recording { .. } | Bulk::Long(_) => None,
         }
     }
 }
@@ -4179,6 +4183,20 @@ pub trait Samples {
     fn segments(&self) -> Option<std::sync::Arc<crate::host::disk::List>> {
         None
     }
+
+    /// **The list a copy of this element's samples reads**, and the rate they
+    /// are at, `server_rate` where it was told none. `None` for one that holds
+    /// its samples.
+    fn list_to_copy(
+        &self,
+        _server_rate: f64,
+    ) -> Option<(std::sync::Arc<crate::host::disk::List>, f64)> {
+        None
+    }
+
+    /// **How this element's long samples are read**: as `list`, or whole
+    /// (`None`), which it asks for next ([`Bulk::Long`]).
+    fn settle_long(&mut self, _list: Option<std::sync::Arc<crate::host::disk::List>>) {}
 
     /// **Gives the list this element draws its take key**, the buffer number
     /// every question about it is asked under. `false` for an element that

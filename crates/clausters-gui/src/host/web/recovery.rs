@@ -6,7 +6,7 @@
 //! promises, so what is kept is written later, the last said over the ones
 //! before it, and what was left is found later. A folder is held by the lock
 //! the applications' file worker holds its own by
-//! ([`TAB_LOCK`](crate::host::workspace::TAB_LOCK)), so a sweep and another
+//! ([`TAB_LOCK`](crate::host::page_folders::TAB_LOCK)), so a sweep and another
 //! tab see it as they see that worker's.
 
 use std::sync::{Arc, Mutex, PoisonError};
@@ -14,10 +14,12 @@ use std::sync::{Arc, Mutex, PoisonError};
 use serde_json::Value;
 
 use super::files::{list_opfs, read_opfs, remove_opfs, write_opfs};
+use super::work::{folder, lock_of};
 use super::{HostId, WebEvent, locks};
 use crate::host::kept::{KEPT, tried};
+use crate::host::page_folders::root;
 use crate::host::recovery::{Left, Recovery};
-use crate::host::workspace::{MARKER, TAB_LOCK, Workspace, root};
+use crate::host::workspace::Workspace;
 
 /// How long after the first look a folder still held is looked at again: a
 /// page reloaded starts while the one before it is letting go of its locks.
@@ -75,7 +77,7 @@ impl PageRecovery {
                         let done = async {
                             let own = match own {
                                 Some(own) => own,
-                                None => folder().await?,
+                                None => folder("client-").await?,
                             };
                             lock(&asked).own = Some(own.clone());
                             write_opfs(&record(&own), kept.to_string().as_bytes()).await
@@ -105,27 +107,6 @@ fn lock<T>(held: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 /// The record of the working folder `folder`.
 fn record(folder: &str) -> String {
     format!("{folder}/{KEPT}")
-}
-
-/// The lock the working folder `folder` is held by.
-fn lock_of(folder: &str) -> String {
-    let name = folder.rsplit('/').next().unwrap_or(folder);
-    format!("{TAB_LOCK}{name}")
-}
-
-/// **A working folder of the client's, held**, with the marker that says a tab
-/// made it.
-async fn folder() -> Result<String, String> {
-    let name = format!(
-        "client-{:012x}",
-        (js_sys::Math::random() * 2f64.powi(48)) as u64
-    );
-    let folder = format!("{}/{name}", root().to_string_lossy());
-    if !locks::taken(&lock_of(&folder)).await {
-        return Err("the browser gave no lock".into());
-    }
-    write_opfs(&format!("{folder}/{MARKER}"), &[]).await?;
-    Ok(folder)
 }
 
 /// **The working folders something was left in**, each taken where no tab

@@ -2,8 +2,6 @@
 //! trait, so the agnostic core names no socket, no file system and no shared
 //! memory. Each front implements them over what its platform has.
 
-use std::path::Path;
-
 use clausters_core::wire::osc::OscMessage;
 
 /// The host's outbound link to the audio server (the third topology leg): send
@@ -32,44 +30,7 @@ pub trait DefStore: Send {
     fn load(&self, name: &str) -> std::io::Result<(i32, Vec<u8>)>;
 }
 
-/// Resolves a waveform/plot widget's **local** bulk resource (its `path` or
-/// prebuilt `cache`) to ready data, off the OSC path (the bulk-data rule).
-/// The native loader ([`native::bulk::MmapLoader`](super::native::bulk::MmapLoader)) maps the file read-only; a browser
-/// fetches the same reference over the network in a later milestone. The seam
-/// returns platform-agnostic data ([`WaveformData`]/samples) so the GPU views
-/// are built the same way on either platform.
-///
-/// [`WaveformData`]: crate::waveform::WaveformData
-pub trait BulkLoader {
-    /// Resolves a waveform's local resource: a prebuilt peak-pyramid `cache`
-    /// (used directly, no raw samples), or a raw-`f32` `path` de-interleaved to
-    /// channel 0 of `channels` whose pyramid is built at `base_bucket`. `None`
-    /// on an unsupported platform or an I/O/format error (already logged).
-    fn waveform(
-        &self,
-        cache: Option<&Path>,
-        path: Option<&Path>,
-        channels: usize,
-        base_bucket: usize,
-    ) -> Option<crate::waveform::WaveformData>;
-
-    /// Resolves a plot's local `path` of raw `f32` to its samples, kept
-    /// interleaved (`channels` only trims a trailing partial frame -- the plot
-    /// draws every channel). `None` on an unsupported platform or an I/O error.
-    fn plot_samples(&self, path: &Path, channels: usize) -> Option<std::sync::Arc<[f32]>>;
-
-    /// Reads a local `path` of raw little-endian `f32` into its de-interleaved
-    /// channels (all of them) -- the spectrogram's row source; each channel is
-    /// analyzed separately. `None` on an unsupported platform or an I/O error.
-    fn raw_channels(&self, path: &Path, channels: usize) -> Option<Vec<Vec<f32>>>;
-
-    /// The raw bytes of a local resource (a prebuilt STFT cache the
-    /// spectrogram parses with `Stft::from_bytes`). `None` on an unsupported
-    /// platform or an I/O error.
-    fn file_bytes(&self, path: &Path) -> Option<Vec<u8>>;
-}
-
-/// Where the host's **typeface** comes from -- the fifth platform seam, and the
+/// Where the host's **typeface** comes from -- a platform seam, and the
 /// one that only exists when the crate was built with a rasterizer (the
 /// `font-atlas` feature).
 ///

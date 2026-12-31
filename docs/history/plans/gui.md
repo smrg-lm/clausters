@@ -8811,6 +8811,39 @@ layouts, so those are written against roles once; `ST18` before `ST19` and
   what the effect is given, read off the applications' engine, whose audio buses
   a window could not read before.
 
+- ✅ **A long plot read from a file, as the audio editor reads a take**
+  *(the user, 2026-12-29)*. A plot of more than 2048 values is written to a
+  temporary file natively (`guidef.spill`) and handed over as one blob in a
+  page (`plot.ts`), and the host then reads it whole and builds its peaks in
+  memory. At several megabytes a plot, with several open, that is what a page
+  has least of. **What exists already**: the `signal` element a plot is drawn
+  by is the audio editor's own view, and it takes a list of segments over
+  files, whose summaries are kept beside the files, whose samples are read
+  only for the span on screen and whose spectrogram comes in tiles
+  (`host::disk`, `web/disk.rs` over OPFS, `host::fetch`, `host::columns`).
+  **Recommended**: past a size, a plot is that element over a list of one
+  segment, its file in a temporary folder (in a page, of OPFS), with no
+  application, document or engine behind it. Layers of annotations are then
+  layers of the shared view, which the audio editor gets as well. To settle:
+  the size it starts at; who removes the file, and when (the plot closed, the
+  session ended, what a tab that crashed left); what a `Source` rewritten in
+  place does to the summary; and plain values, whose range is not full scale.
+  Related: `S24` in `crates/clausters-server/PLAN.md`, which asks whether
+  `plot` names a server buffer.
+  **Done 2026-12-30.** A plot, waveform or spectrogram whose samples take a
+  mebibyte or more is a list of one part over its file, with no surface in
+  either client: the host decides by the size. What a message carried is
+  written to the host's working folder first, natively and in a page. The
+  summaries are measured off the frame, in one pass, and the samples are read
+  where a zoom shows them; a view that needs them all (a loudness layer, a
+  plot that does not navigate) reads the file whole as before. **Settled**: it
+  starts at a quarter of a million values; each file goes with the last view
+  that reads it, and what a program or a tab that went left goes when the next
+  makes its own; a file rewritten in place is known by its length and age and
+  is measured again; plain values keep the range they reach. Native files are
+  read and no longer mapped, by the same code on the three platforms
+  (`docs/decisions/gui.md`, "Long samples are a list of one part, and the host
+  decides it").
 
 ## Found by use: the entries that were fixed
 

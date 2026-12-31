@@ -282,8 +282,7 @@ Named, not enumerated: each is written where it belongs and is read there.
     editor that carries the node's own verbs; a buffer position wider than a
     signal, which `Phasor` into `BufRd` and `BufWr` still needs; a group
     processed in blocks larger than the engine's, ahead of the playhead;
-  - **the GUI's**: a long plot read from a file, as the audio editor reads a
-    take; one style of what is selected across the looks; the
+  - **the GUI's**: one style of what is selected across the looks; the
     platforms' own file dialogs as a second presenter; subpixel antialiasing
     of text where the desktop asks for it; a Tauri wrapper, only a
     possibility; a selected staff edited by its line count; a paste that could
@@ -304,7 +303,9 @@ Named, not enumerated: each is written where it belongs and is read there.
     hand expects and this one has not; dynamics as a model of the instrument
     and of hearing; a glissando that arrives without a new attack; a window's
     settings saved with its file; a script's own section of preferences; a
-    plot of notes or of a symbolic score as a view, not an editor.
+    plot of notes or of a symbolic score as a view, not an editor; and, in
+    its "Found by use", an edit asked just after a file or a recording lands,
+    refused now and then.
 
 ## Ports
 

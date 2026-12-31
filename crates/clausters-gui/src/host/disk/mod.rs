@@ -46,6 +46,8 @@ use serde::Deserialize;
 
 pub mod answer;
 pub mod build;
+pub mod long;
+pub mod measure;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod native;
 #[cfg(test)]
@@ -176,6 +178,9 @@ pub struct List {
     /// What a client's list was parsed from, which is what says two of
     /// those are the same.
     wire: Option<WireList>,
+    /// What it holds beside its parts, for a list over samples with no
+    /// header ([`long`]).
+    raw: Option<Arc<long::Raw>>,
 }
 
 impl PartialEq for List {
@@ -258,6 +263,7 @@ impl List {
             tree: list.tree,
             files: list.files,
             wire: None,
+            raw: None,
         }
     }
 
@@ -330,7 +336,24 @@ impl List {
             tree,
             files: Arc::new(files),
             wire: Some(wire),
+            raw: None,
         })
+    }
+
+    /// Whether it is over samples with no header, read a span at a time
+    /// ([`long`]).
+    pub fn is_raw(&self) -> bool {
+        self.raw.is_some()
+    }
+
+    /// The folder of the samples of a list whose samples the host wrote.
+    pub(crate) fn written_in(&self) -> Option<Arc<long::Folder>> {
+        self.raw.as_ref()?.source.clone()
+    }
+
+    /// The first file it reads.
+    pub(crate) fn first_file(&self) -> Option<&TakeFile> {
+        self.files.values().next()
     }
 
     /// **One part where the list reads it**, as the views draw it: its span
@@ -392,4 +415,10 @@ pub trait DiskLink {
     /// A fetch-machine message about a list, answered in the server's reply
     /// format through the front's way in from the server.
     fn ask(&self, msg: OscMessage);
+    /// **A new empty folder of the host's own**, for what it writes of one
+    /// signal ([`long`]), or why there is none: the samples are then read
+    /// whole.
+    fn folder(&self) -> Result<Arc<long::Folder>, String> {
+        Err("this front writes no files".into())
+    }
 }

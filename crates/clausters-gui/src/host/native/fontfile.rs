@@ -35,13 +35,7 @@ impl FontFile {
 
 impl FontSource for FontFile {
     fn face(&self) -> Option<Vec<u8>> {
-        // The mapped read where the platform has one (the same `mmap` the bulk
-        // path uses), an ordinary read where it does not.
-        #[cfg(unix)]
-        let read = super::mapfile::MappedFile::open(&self.path).map(|m| m.bytes().to_vec());
-        #[cfg(not(unix))]
-        let read = std::fs::read(&self.path);
-        match read {
+        match std::fs::read(&self.path) {
             Ok(bytes) => Some(bytes),
             Err(e) => {
                 diag::warn!("cannot read the font {}: {e}", self.path.display());

@@ -14,14 +14,12 @@ use winit::window::{Window, WindowAttributes};
 
 use crate::canvas::CanvasView;
 use crate::gpu::Gpu;
-use crate::host::elements::signal;
+use crate::host::disk::long::Long;
 use crate::host::frame::{self, SlotAt, SpectrogramSlot, WaveformSlot};
-use crate::host::native::bulk::MmapLoader;
 use crate::host::widget::Widget;
 use crate::host::widget::element::SlotKey;
 use crate::host::widget::element::{Bulk, Loaded, SlotKind};
-use crate::host::{BulkLoader, ClientId, GUI_CLOSED};
-use crate::spectrogram::Stft;
+use crate::host::{ClientId, GUI_CLOSED};
 use crate::view::Renderers;
 
 use super::app::{App, WindowState};
@@ -304,19 +302,27 @@ impl App {
         let mut spectrograms = HashMap::new();
         let mut buffer_refs = Vec::new();
         let mut canvases = HashMap::new();
-        if let Some(tree) = self.host.window_def_mut(id) {
-            load_bulk(
-                tree,
-                None,
-                false,
-                gpu,
-                renderers,
-                &mut BulkOut {
-                    waveforms: &mut waveforms,
-                    spectrograms: &mut spectrograms,
-                    buffers: &mut buffer_refs,
-                },
-            );
+        // once for everything, and again for what the first settled how to read
+        for again in [false, true] {
+            let mut long = Vec::new();
+            if let Some(tree) = self.host.window_def_mut(id) {
+                load_bulk(
+                    tree,
+                    None,
+                    again,
+                    gpu,
+                    renderers,
+                    &mut BulkOut {
+                        waveforms: &mut waveforms,
+                        spectrograms: &mut spectrograms,
+                        buffers: &mut buffer_refs,
+                        long: &mut long,
+                    },
+                );
+            }
+            if !self.host.settle_from_disk(id, long) {
+                break;
+            }
         }
         if let Some(tree) = self.host.window_def(id) {
             collect_canvases(tree, gpu, &mut canvases);
@@ -369,20 +375,28 @@ impl App {
             return;
         };
         let (gpu, renderers) = (&ws.render.gpu, &ws.render.renderers);
-        // a walk that loads nothing changes nothing drawn
-        if let Some(tree) = self.host.tree_unmarked(def_id) {
-            load_bulk(
-                tree,
-                None,
-                true,
-                gpu,
-                renderers,
-                &mut BulkOut {
-                    waveforms: &mut waveforms,
-                    spectrograms: &mut spectrograms,
-                    buffers: &mut buffer_refs,
-                },
-            );
+        // twice where the first settled how to read long samples
+        for _ in 0..2 {
+            let mut long = Vec::new();
+            // a walk that loads nothing changes nothing drawn
+            if let Some(tree) = self.host.tree_unmarked(def_id) {
+                load_bulk(
+                    tree,
+                    None,
+                    true,
+                    gpu,
+                    renderers,
+                    &mut BulkOut {
+                        waveforms: &mut waveforms,
+                        spectrograms: &mut spectrograms,
+                        buffers: &mut buffer_refs,
+                        long: &mut long,
+                    },
+                );
+            }
+            if !self.host.settle_from_disk(def_id, long) {
+                break;
+            }
         }
         if waveforms.is_empty() && spectrograms.is_empty() && buffer_refs.is_empty() {
             return;
@@ -591,6 +605,9 @@ struct BulkOut<'a> {
     spectrograms: &'a mut HashMap<SlotAt, SpectrogramSlot>,
     /// `(widget_id, bufnum, shape_only)` -- the deferred half.
     buffers: &'a mut Vec<(i32, i32, bool)>,
+    /// The samples there may be too many of to hold, by widget: settled once
+    /// the walk is done (`Host::settle_from_disk`).
+    long: &'a mut Vec<(i32, Long)>,
 }
 
 fn load_bulk(
@@ -634,8 +651,9 @@ fn load_bulk(
             // A take being recorded into: the leg asks for its shape and
             // builds an empty summary, and the overview fills it.
             Bulk::Recording { buffer, .. } => out.buffers.push((id, buffer, true)),
+            Bulk::Long(long) => out.long.push((id, long)),
             want => {
-                if let Some(loaded) = resolve_bulk(&want) {
+                if let Some(loaded) = resolve_bulk(want) {
                     if needs_slot {
                         // The picture goes to the slot, and whatever of it is
                         // *samples* stays with the element that named it.
@@ -672,54 +690,16 @@ fn collect_canvases(tree: &Widget, gpu: &Gpu, out: &mut HashMap<i32, CanvasView>
     }
 }
 
-/// Maps one declared resource with the native loader. A `Buffer` resolves to
-/// nothing here -- it is the client leg's, and the reply lands the same way.
-fn resolve_bulk(want: &Bulk) -> Option<Loaded> {
-    match want {
-        Bulk::PeakCache(cache) => MmapLoader
-            .waveform(Some(cache), None, 1, signal::DEFAULT_BASE_BUCKET)
-            .map(|d| Loaded::Peaks(Arc::new(d))),
-        Bulk::Peaks {
-            path,
-            channels,
-            base_bucket,
-        } => MmapLoader
-            .waveform(None, Some(path), *channels, *base_bucket)
-            .map(|d| Loaded::Peaks(Arc::new(d))),
-        Bulk::Samples { path, channels } => MmapLoader
-            .plot_samples(path, *channels)
-            .map(Loaded::Samples),
-        Bulk::StftCache(cache) => match MmapLoader
-            .file_bytes(cache)
-            .and_then(|bytes| Stft::from_bytes(&bytes))
-        {
-            Some(stft) => Some(Loaded::Stfts(vec![stft])),
-            None => {
-                warn!("spectrogram: cannot parse STFT cache {}", cache.display());
-                None
-            }
-        },
-        Bulk::Stft {
-            path,
-            channels,
-            window_size,
-            hop,
-            wintype,
-            sample_rate,
-        } => MmapLoader.raw_channels(path, *channels).map(|split| {
-            let stfts = frame::stft_channels(split, (*window_size, *hop, *wintype), *sample_rate);
-            let frames: usize = stfts.iter().map(|s| s.n_frames()).sum();
-            info!(
-                "spectrogram: analyzed {} ({} frame(s), no OSC)",
-                path.display(),
-                frames
-            );
-            Loaded::Stfts(stfts)
-        }),
-        // A server buffer is the leg's: it names no local resource, and the
-        // walk above never brings one here.
-        Bulk::Buffer(_) | Bulk::Recording { .. } => None,
-    }
+/// Reads one declared resource. A `Buffer` resolves to nothing here -- it is
+/// the client leg's, and the reply lands the same way.
+fn resolve_bulk(want: Bulk) -> Option<Loaded> {
+    let path = want.resource()?.to_path_buf();
+    let from = path.display().to_string();
+    clausters_core::platform::files::read(&path)
+        .map_err(|e| format!("{from}: {e}"))
+        .and_then(|bytes| frame::decoded(&from, &bytes, want))
+        .map_err(|e| warn!("{e}"))
+        .ok()
 }
 
 #[cfg(test)]

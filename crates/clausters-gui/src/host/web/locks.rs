@@ -62,7 +62,6 @@ pub(super) fn take(name: &str, answered: impl FnOnce(bool) + 'static) -> bool {
 }
 
 /// [`take`], waited for: whether this page holds `name` now.
-#[cfg(feature = "apps")]
 pub(super) async fn taken(name: &str) -> bool {
     let asked = Promise::new(&mut |resolve, _reject| {
         let told = resolve.clone();

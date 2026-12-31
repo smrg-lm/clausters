@@ -12,7 +12,7 @@ mod actions;
 mod activity;
 mod bind;
 mod diag;
-mod disk;
+pub(super) mod disk;
 mod dock;
 mod files;
 mod follow;

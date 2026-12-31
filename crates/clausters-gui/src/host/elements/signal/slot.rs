@@ -59,6 +59,10 @@ impl SignalElement {
         let Some(data) = self.source.data() else {
             return Vec::new();
         };
+        // samples too many to hold are drawn from their file, once it is there
+        if data.path.is_none() && self.reads_spans() && data.long().is_some() {
+            return Vec::new();
+        }
         let mut fills = Vec::new();
         if self.draws_traces() {
             // A **resolved pyramid is the element's data too**: a loader routed

@@ -29,6 +29,7 @@ class FakeHost:
         self.sets = []
         self.closed = []
         self.blobs = []
+        self._spilled = {}
         self._ids = itertools.count(1000)
 
     def alloc_id(self):

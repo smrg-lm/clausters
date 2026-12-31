@@ -28,6 +28,8 @@ use super::files::{call, field};
 use super::{HostEvent, HostId, WebEvent, web_proxy};
 use crate::host::disk::answer::{Answer, Answerer, Got, Need, Stat};
 use crate::host::disk::build::{BuildOrder, assemble, not_made, stretches};
+use crate::host::disk::long::Folder;
+use crate::host::disk::measure::{MeasureOrder, Measuring};
 use crate::host::disk::{DiskLink, List};
 
 /// Rounds of reading one ask may take, as natively.
@@ -79,9 +81,35 @@ impl WebDisk {
     }
 }
 
+impl WebDisk {
+    /// Asks again what waited for a summary or a measure.
+    fn ask_again(&self) {
+        let waiting = std::mem::take(&mut *self.waiting.borrow_mut());
+        for msg in waiting {
+            self.ask(msg);
+        }
+    }
+}
+
 impl DiskLink for WebDisk {
     fn define(&self, key: i32, list: Arc<List>) {
         self.answerer.borrow_mut().define(key, list);
+        let measures = self.answerer.borrow_mut().take_measures();
+        for order in measures {
+            let disk = self.clone_shared();
+            wasm_bindgen_futures::spawn_local(async move {
+                let made = measure(&order).await;
+                if let (Err(why), Ok(())) = (&made, order.wanted()) {
+                    crate::host::diag::warn!("{} not measured: {why}", order.source);
+                }
+                disk.answerer.borrow_mut().measured(&order, made.is_ok());
+                disk.ask_again();
+            });
+        }
+    }
+
+    fn folder(&self) -> Result<Arc<Folder>, String> {
+        Ok(super::work::plot_folder())
     }
 
     fn forget(&self, key: i32) {
@@ -159,6 +187,46 @@ async fn drive(host: HostId, answerer: Rc<RefCell<Answerer>>, msg: OscMessage) -
     false
 }
 
+/// Writes the samples `order` still holds and measures them, or reads the
+/// file and does, a block at a time with the page's turn between, and writes
+/// the summaries.
+async fn measure(order: &MeasureOrder) -> Result<(), String> {
+    super::work::ready().await?;
+    let mut measuring = Measuring::new(order);
+    match order.raw.held() {
+        Some(samples) => {
+            let parts = js_sys::Array::new();
+            for block in samples.chunks(1 << 18) {
+                let bytes = clausters_core::wire::osc::sample_blob(block);
+                parts.push(&js_sys::Uint8Array::from(&bytes[..]));
+            }
+            let blob = web_sys::Blob::new_with_u8_array_sequence(&parts)
+                .map_err(|e| super::files::js_err("a blob", e))?;
+            super::files::write_blob(&order.source, blob.into()).await?;
+            while measuring.feed_held(&samples) {
+                let _ = super::next_turn().await;
+                order.wanted()?;
+            }
+        }
+        None => {
+            while let Some(need) = measuring.next_read() {
+                let _ = super::next_turn().await;
+                order.wanted()?;
+                match read_all(std::slice::from_ref(&need)).await.pop() {
+                    Some(Ok(Got::Bytes(bytes))) => measuring.feed(&bytes),
+                    Some(Err(why)) => return Err(why),
+                    _ => return Err("a read that brought no bytes".into()),
+                }
+            }
+        }
+    }
+    for (path, bytes) in measuring.finish()? {
+        super::files::write_opfs(&path, &bytes).await?;
+    }
+    order.raw.written();
+    Ok(())
+}
+
 /// **Makes the summaries the answerer handed over**, one after another and
 /// a block at a time and in one stretch, giving the page its turn between
 /// blocks, where the native front makes a stretch on each of its threads
@@ -209,11 +277,7 @@ async fn make_all(disk: &WebDisk) {
             Err(e) => not_made(&order, e),
         }
         disk.answerer.borrow_mut().built(&order, made.is_ok());
-        // what waited for it is asked again
-        let waiting = std::mem::take(&mut *disk.waiting.borrow_mut());
-        for msg in waiting {
-            disk.ask(msg);
-        }
+        disk.ask_again();
     }
 }
 
@@ -238,6 +302,20 @@ async fn file(path: &str) -> Result<JsValue, String> {
         // A file that went is looked up again next time.
         HANDLES.with(|h| h.borrow_mut().remove(path));
     })
+}
+
+/// The size and age of the file at `path`, as it is now.
+pub(super) async fn stat(path: &str) -> Result<Stat, String> {
+    Ok(stat_of(&file(path).await?))
+}
+
+/// The size and age of a browser's `File`, its milliseconds since the epoch
+/// as the native clock's seconds.
+fn stat_of(file: &JsValue) -> Stat {
+    Stat {
+        len: field(file, "size").as_f64().unwrap_or(0.0) as u64,
+        modified: field(file, "lastModified").as_f64().map(|ms| ms / 1000.0),
+    }
 }
 
 /// What one need's read brought, or why it brought nothing.
@@ -297,12 +375,7 @@ async fn read_all(needs: &[Need]) -> Vec<Read> {
     for (at, need) in needs.iter().enumerate() {
         if let Need::Stat { path } = need {
             let stat = match &files[&**path] {
-                Ok(file) => Ok(Got::Stat(Stat {
-                    len: field(file, "size").as_f64().unwrap_or(0.0) as u64,
-                    // Milliseconds since the epoch, as the native clock's
-                    // seconds.
-                    modified: field(file, "lastModified").as_f64().map(|ms| ms / 1000.0),
-                })),
+                Ok(file) => Ok(Got::Stat(stat_of(file))),
                 Err(e) => Err(e.clone()),
             };
             got.borrow_mut()[at] = Some(stat);

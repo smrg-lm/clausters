@@ -298,20 +298,23 @@ impl SignalElement {
                 // Inline only: a source that names a file, a cache or a server
                 // buffer is re-read by resolving that resource again, and
                 // pushing samples at one would leave the picture half from each.
-                (Some(items), Source::Data(data))
-                    if data.path.is_none() && data.cache.is_none() && data.buffer.is_none() =>
-                {
+                (Some(items), Source::Data(data)) => {
                     match items
                         .iter()
                         .map(|x| x.as_f64().map(|f| f as f32))
                         .collect::<Option<Vec<f32>>>()
                     {
-                        Some(samples) => {
+                        Some(samples) if data.takes_inline() => {
                             data.samples = samples.into();
-                            data.body = None; // the inline samples *are* the body
+                            match data.long() {
+                                None => data.body = None, // the inline samples *are* the body
+                                // too many to hold: how they are read is
+                                // settled first, the picture as it was
+                                Some(_) => self.reload_asked = true,
+                            }
                             true
                         }
-                        None => false,
+                        _ => false,
                     }
                 }
                 _ => false,
@@ -357,6 +360,9 @@ impl SignalElement {
             "label" => set_label(&mut self.display.label, v),
             _ => self.editor.apply(key, v),
         };
+        if handled && matches!(key, "view" | "layers" | "measure" | "fills") {
+            self.read_whole_if_needed();
+        }
         // The cached analysis reads the presentation, the size and the rate.
         if handled
             && matches!(
@@ -500,7 +506,8 @@ mod data_tests {
         use crate::host::widget::element::Element;
         let mut e = el(r#"{"id":1,"type":"signal","view":"trace","path":"take.f32","bulk":true}"#);
         assert!(e.needs().bulk.is_some(), "it asks on the way up");
-        // Pretend a loader answered.
+        // Pretend the front found it short and a loader answered.
+        e.settled(None);
         let crate::host::elements::signal::Source::Data(d) = &mut e.source else {
             panic!("a data source")
         };
