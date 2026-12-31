@@ -866,6 +866,8 @@ impl Renderer {
         // server does; the replies meant for clients have no one to reach.
         while let Some(msg) = self.handle.pop_reply() {
             match msg.kind {
+                // no port hears a file
+                ReplyKind::MidiOut => {}
                 #[cfg(all(
                     any(feature = "plugin-clap", feature = "plugin-vst3"),
                     target_os = "linux"

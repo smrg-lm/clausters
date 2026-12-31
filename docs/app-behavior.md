@@ -1811,13 +1811,28 @@ code that keeps it lives.
   document opened again records on nothing until a hand says so. A window
   closed is armed no more, a roll's among them.
 - **The ports are there for as long as the program runs**, whatever a window
-  holds: the device's outputs and inputs and the MIDI port `clausters-gui`, all
-  opened as the host starts. One that came and went with a track armed lost
-  the connections made to it by hand. A page differs in what a browser asks a
-  person for, its microphone and its MIDI inputs: the first track or roll armed
-  or monitored asks. There a track its file says is always heard waits for it,
+  holds: the device's outputs and inputs and the fixed MIDI ports, all opened
+  as the host starts. One that came and went with a track armed lost the
+  connections made to it by hand. A page differs in what a browser asks a
+  person for, its microphone and its MIDI devices: the first track or roll
+  armed or monitored asks, and for MIDI a list of its ports opened, or a note
+  sent to one. There a track its file says is always heard waits for it,
   its switch lit as one that is not heard yet, and a press over it asks. A
   recording that cannot be made says why and nothing rolls.
+- **A MIDI port is of the program that takes what comes in by it.** The
+  server's are fixed when it boots; the applications' are their client
+  `clausters-gui`, one set for all of them: fixed ports, inputs and outputs,
+  that the preferences make, name and close and that stay until they are
+  closed there, and one each way for a device, for as long as it is
+  connected. No window makes one of its own, and a menu that chooses a port
+  leads to the preferences for more.
+- **What plays out of a MIDI output makes no sound of the application's.** A
+  track, a box of notes, a roll or a score with an output chosen sends its
+  notes there in place of its instrument, heard and recorded by a track armed
+  alike, by the mute, the solo and the loop it has; a stop lets go of every
+  note. A box follows its track until it has an output of its own, on a track
+  of sound too. An output that is not there stays chosen and is said, and a
+  render or a bounce leaves its notes out.
 - **A track of notes and a roll take every MIDI input or the one chosen**, by
   its name: a track's is an edit, kept in its file, and a roll's is its
   window's. Every device is listened to with nothing to wire, one plugged in

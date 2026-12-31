@@ -55,6 +55,36 @@ fn rest(app: &Application, served_here: bool) -> Duration {
     engine.tick().min(REST)
 }
 
+/// **What was asked goes on settling a while**: the note a key played goes out
+/// of a MIDI port a block after it was asked for, and so does the end of the
+/// notes a stop left sounding, with nothing rolling that keeps the thread
+/// awake for them.
+#[derive(Default)]
+struct Settling {
+    left: u32,
+    each: Duration,
+}
+
+impl Settling {
+    /// `ask` was handled.
+    fn after(&mut self, ask: &ToApp) {
+        (self.left, self.each) = match ask {
+            // played by a hand: heard as soon as it can be
+            ToApp::Midi { .. } => (30, Duration::from_millis(1)),
+            _ => (10, IDLE),
+        };
+    }
+
+    /// How long to rest, where nothing asks for less than `rest`.
+    fn rest(&mut self, rest: Duration) -> Duration {
+        if self.left == 0 {
+            return rest;
+        }
+        self.left -= 1;
+        self.each.min(rest)
+    }
+}
+
 /// What makes the application's engine, on its thread, with what it is to run
 /// with: the machine's output device, or one a caller brings (a test driving it
 /// block by block).
@@ -647,22 +677,60 @@ struct Behind {
 /// only when the pointer happens to move.
 pub type Wake = Arc<dyn Fn() + Send + Sync>;
 
-/// **Where the host's [`Wake`] is set**, shared with an application made
-/// before it: a host opened over a file opens its editor before its front
-/// runs, and the front's wake reaches that editor's thread through here.
-pub type WakeSlot = Arc<std::sync::OnceLock<Wake>>;
+/// **What sends a MIDI message out**: to the port of a name, at a Unix second,
+/// the front's ([`Host::set_midi_sender`](super::Host::set_midi_sender)).
+/// Called on the application's thread, so a loop busy drawing delays no note.
+pub type MidiSender = Arc<dyn Fn(&str, f64, &[u8]) + Send + Sync>;
+
+/// **Where the front's [`Wake`] and [`MidiSender`] are set**, shared with an
+/// application made before them: a host opened over a file opens its editor
+/// before its front runs, and they reach that editor's thread through here.
+#[derive(Clone, Default)]
+pub struct FrontSlot {
+    wake: Arc<std::sync::OnceLock<Wake>>,
+    midi: Arc<std::sync::OnceLock<MidiSender>>,
+}
+
+impl FrontSlot {
+    /// Sets the wake, once; whether it was not set yet.
+    pub(super) fn set_wake(&self, wake: Wake) -> bool {
+        self.wake.set(wake).is_ok()
+    }
+
+    /// Sets what sends MIDI, once.
+    pub(super) fn set_midi(&self, send: MidiSender) {
+        let _ = self.midi.set(send);
+    }
+
+    /// Wakes the front, once it said how.
+    pub(super) fn wake(&self) {
+        if let Some(wake) = self.wake.get() {
+            wake();
+        }
+    }
+}
 
 /// **Where the application's answers go**: the host's channel, and its loop
 /// woken to read them.
 #[derive(Clone)]
 pub(super) struct Said {
     tx: Sender<FromApp>,
-    wake: WakeSlot,
+    front: FrontSlot,
 }
 
 impl Said {
-    pub(super) fn new(tx: Sender<FromApp>, wake: WakeSlot) -> Said {
-        Said { tx, wake }
+    pub(super) fn new(tx: Sender<FromApp>, front: FrontSlot) -> Said {
+        Said { tx, front }
+    }
+
+    /// What `engine`'s MIDI outputs sent, sent on.
+    fn midi(&self, engine: &Arc<Mutex<AppEngine>>) {
+        if let Some(send) = self.front.midi.get() {
+            let sent = engine.lock().unwrap_or_else(|e| e.into_inner()).midi_sent();
+            for one in sent {
+                send(&one.port, one.at, &one.bytes);
+            }
+        }
     }
 
     /// Says which devices the machine has.
@@ -676,10 +744,8 @@ impl Said {
         if !lists.is_empty() {
             let _ = self.tx.send(FromApp::Lists(lists));
         }
-        if self.tx.send(said).is_ok()
-            && let Some(wake) = self.wake.get()
-        {
-            wake();
+        if self.tx.send(said).is_ok() {
+            self.front.wake();
         }
     }
 }
@@ -840,6 +906,7 @@ fn run(
         unsaved: Vec::new(),
         takes_midi: false,
     };
+    let mut settling = Settling::default();
     loop {
         let mut asked = false;
         loop {
@@ -858,6 +925,7 @@ fn run(
                 break;
             }
             for ask in moot_dropped(waiting) {
+                settling.after(&ask);
                 state.handle(ask);
                 // before anything else is asked of a roll whose box is gone
                 state.close_left();
@@ -878,8 +946,10 @@ fn run(
         state.takes_midi();
         state.save_for_quit();
         state.transports();
+        state.out.midi(state.app.engine());
         if !asked {
-            std::thread::park_timeout(rest(&state.app, served_here));
+            let rest = rest(&state.app, served_here);
+            std::thread::park_timeout(settling.rest(rest));
         }
     }
 }

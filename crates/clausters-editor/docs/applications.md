@@ -520,6 +520,7 @@ something as it opens a window gets it.
 | Multitrack | *Playback*: the space bar, following the playing cursor, scrolling to the position cursor, stopping at the end of the contents, exclusive solo. *Editing*: the grid, snapping to it, a relative grid, how long a new multitrack's automatic fades are. *Display*: how boxes of samples are drawn, the time ruler's unit, the overview, the grid's lines |
 | Notes editor | *Playback*: the space bar, following the playing cursor, scrolling to the position cursor, stopping at the end of the contents. *Editing*: the grid, snapping to it. *Display*: the time ruler's unit, the overview, the grid's lines and every setting of the display panel |
 | Score editor | *Playback*: the space bar, scrolling to the position cursor, stopping at the end of the contents. *Display*: pages or one continuous system |
+| Multitrack, notes and score editors | *MIDI*: the [ports of the applications](#midi-ports), on the desktop |
 | Every application | *Audio*: the [engine they all play on](#the-audio-engine) |
 
 **The space bar** plays or stops (the default), or plays or pauses. In every
@@ -565,6 +566,26 @@ longer has gives way to the machine's own, so they are heard all the same.
 In a page the devices are the browser's: it names them once the page was
 given the microphone, some browsers play on the system's output only, and
 everything is computed on one thread.
+
+### MIDI ports
+
+The applications share one MIDI client, `clausters-gui`, apart from the ports
+of a server a script boots. It has two kinds of port:
+
+- **Fixed ports**, inputs and outputs, for other programs to be wired to. The
+  *MIDI* section makes, names and closes them, and is the same in the three
+  applications that use MIDI: a number says how many there are, and each has
+  its name and a **Close port** button. They are open from the start, one
+  input, `MIDI In 1`, and one output, `MIDI Out 1`, until they are closed
+  there, whatever windows are open. A new name keeps the port, and the wires
+  made to it; closing it cuts them.
+- **A port for each device connected**, an input, an output or both by what it
+  has, under the device's name and for as long as it is plugged in. Nothing
+  has to be wired.
+
+A track, a box, a roll or a score chooses among them in its **MIDI input** and
+**MIDI output** menus, where **MIDI ports...** opens this section. In a page
+there are only the browser's devices, and no section.
 
 A panel of settings (the spectrogram's, the roll's display) ends with **Use
 as default**, which makes what it shows the preferences new windows start

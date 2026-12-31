@@ -124,9 +124,12 @@ class ServerOptions:
     #: flag -- leave ``None`` and keep it out of the server's config to run
     #: without it.
     ws: "bool | int | str | None" = None
-    #: The MIDI input port, there by default: a string names it (``--midi
-    #: name``) and ``False`` opens none (``--no-midi``).
-    midi: "bool | str | None" = None
+    #: The MIDI input ports, one by default, open for as long as the server
+    #: runs: a string names it (``--midi name``), a list names several, a
+    #: number says how many (up to 16) and ``False`` opens none
+    #: (``--no-midi``). `Server.midi_bind` counts their channels on: the first
+    #: port's are 0-15, the second's 16-31.
+    midi: "bool | int | str | list[str] | None" = None
     #: Def persistence: ``False`` disables it for this run (``--no-persist``).
     #: There is no force-on flag -- ``True`` is expressible only by keeping
     #: ``persist = false`` out of the server's config.
@@ -221,6 +224,11 @@ class ServerOptions:
             flags += ["--midi"]
         elif self.midi is False:
             flags += ["--no-midi"]
+        elif isinstance(self.midi, (list, tuple)):
+            for name in self.midi:
+                flags += ["--midi", str(name)]
+            if not self.midi:
+                flags += ["--no-midi"]
         elif self.midi is not None:
             flags += ["--midi", str(self.midi)]
         if self.persist is False:

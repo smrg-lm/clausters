@@ -20,6 +20,16 @@ pub mod mirror;
 pub mod records;
 pub mod threads;
 
+/// **Unix seconds now**, where what is played and what is heard are kept
+/// against the clock. `web_time` reads the page's on wasm32, where
+/// `std::time::SystemTime` panics.
+#[must_use]
+pub fn unix_now() -> f64 {
+    web_time::SystemTime::now()
+        .duration_since(web_time::UNIX_EPOCH)
+        .map_or(0.0, |since| since.as_secs_f64())
+}
+
 /// **What work let go of before its end answers**, whatever it was doing: it
 /// failed at nothing, so a window says it as what was asked.
 pub const CALLED_OFF: &str = "called off";

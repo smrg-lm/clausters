@@ -17,13 +17,16 @@ use clausters_document::timebase::Second;
 use serde_json::{Map, Value, json};
 
 use super::{Correction, MultitrackEditor, Outcome, TransportVerb};
-use crate::transport::{ARM, COUNT_IN, MIDI_INPUT, PRE_ROLL, PUNCH, RECORD};
+use crate::transport::{ARM, COUNT_IN, MIDI_INPUT, MIDI_OUTPUT, PRE_ROLL, PUNCH, RECORD};
 use crate::turn::verb_args;
 
 /// The verb that keeps a track from being recorded on.
 pub const RECORD_SAFE: &str = "record_safe";
 /// The verb that says whether a track's input is heard.
 pub const MONITOR: &str = "monitor";
+
+/// The verb that chooses the MIDI output of the boxes held.
+pub const REGION_MIDI_OUTPUT: &str = "region_midi_output";
 
 /// The verbs, by name.
 pub const RECORDING_VERBS: &[&str] = &[
@@ -32,6 +35,7 @@ pub const RECORDING_VERBS: &[&str] = &[
     RECORD_SAFE,
     MONITOR,
     MIDI_INPUT,
+    MIDI_OUTPUT,
     PUNCH,
     COUNT_IN,
     PRE_ROLL,
@@ -165,13 +169,22 @@ impl MultitrackEditor {
         }
     }
 
-    /// The MIDI input the tracks held share, `""` for every one there is;
-    /// none where they differ.
-    pub(super) fn held_midi_input(&self) -> Option<String> {
+    /// The MIDI port `verb` chooses of the tracks or the boxes held, where
+    /// they share one: `""` for every input there is, or for no output; none
+    /// where they differ.
+    pub(super) fn held_midi_port(&self, verb: &str) -> Option<String> {
         let tracks = self.held_tracks();
         let multitrack = self.multitrack();
+        let named = |port: &Option<String>| port.clone().unwrap_or_default();
+        if verb == REGION_MIDI_OUTPUT {
+            let held = self.held.iter().filter_map(|id| multitrack.locate(*id));
+            return shared(held.map(|(_, _, r)| named(&r.midi_output)));
+        }
         let held = tracks.iter().filter_map(|id| multitrack.track(*id));
-        shared(held.map(|t| t.midi_input.clone().unwrap_or_default()))
+        shared(held.map(|t| match verb {
+            MIDI_OUTPUT => named(&t.midi_output),
+            _ => named(&t.midi_input),
+        }))
     }
 
     /// **The tracks the next recording writes on**, in their order.
@@ -369,14 +382,19 @@ impl MultitrackEditor {
         if !self.has_document() {
             return (Some("no file is open".into()), Vec::new());
         }
-        if tag == MIDI_INPUT {
+        if matches!(tag, MIDI_INPUT | MIDI_OUTPUT) {
             let track = verb_args::<Args>(values).and_then(|args| args.track);
-            let input = crate::transport::midi_input_of(values);
+            let (key, label) = match tag {
+                MIDI_INPUT => ("input", "set a track's MIDI input"),
+                _ => ("output", "set a track's MIDI output"),
+            };
+            let port = crate::transport::midi_port_of(values, key);
             return match self.asked_tracks(track) {
                 Ok(tracks) => {
                     out.inputs = true;
-                    self.each_track(&tracks, "set a track's MIDI input", out, |t| {
-                        t.midi_input.clone_from(&input);
+                    self.each_track(&tracks, label, out, |t| match tag {
+                        MIDI_INPUT => t.midi_input.clone_from(&port),
+                        _ => t.midi_output.clone_from(&port),
                     })
                 }
                 Err(why) => (Some(why), Vec::new()),

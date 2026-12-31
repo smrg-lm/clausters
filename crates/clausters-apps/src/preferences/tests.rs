@@ -264,7 +264,9 @@ fn every_preference_reaches_a_window_open_now() {
     for (app, sections) in crate::editing::preferences::table() {
         for row in sections.iter().flat_map(Section::rows) {
             // the host's own, read as a key is pressed or a cursor is put
-            if *app == ENGINE || [SPACE_BAR, CURSOR_IN_VIEW].contains(&row.key.as_str()) {
+            if [ENGINE, MIDI].contains(app)
+                || [SPACE_BAR, CURSOR_IN_VIEW].contains(&row.key.as_str())
+            {
                 continue;
             }
             let changed = Map::from_iter([(row.key.clone(), row.factory.clone())]);
@@ -320,7 +322,7 @@ fn a_device_is_chosen_by_name_and_kept_while_it_is_unplugged() {
 fn the_engine_s_section_is_shown_in_every_application() {
     let p = Preferences::default();
     for (app, _) in crate::editing::preferences::table() {
-        if *app == ENGINE {
+        if [ENGINE, MIDI].contains(app) {
             continue;
         }
         let sections = p.shown_in(app);
@@ -340,5 +342,72 @@ fn the_engine_s_section_is_shown_in_every_application() {
         assert!(shown.note(ENGINE, "no such rate").is_empty(), "said once");
         let back = shown.note(ENGINE, "");
         assert_eq!(back[0].1["text"], ours[0].about, "what there is to know");
+    }
+}
+
+/// **The MIDI ports are as many names as are asked for**: made and taken out by
+/// their count, each closed by its own button and named as it is typed over,
+/// in every application that plays notes and in no other.
+#[test]
+fn the_midi_ports_are_made_named_and_closed() {
+    let p = Preferences::default();
+    let shows = |app: &str| p.shown_in(app).iter().any(|s| s.of == MIDI);
+    assert!(shows(MULTITRACK) && shows(NOTES) && shows(SCORE) && !shows(AUDIO));
+    let sections = p.shown_in(NOTES);
+    let mut shown = Shown::new(&sections, 10, Some("midi"), &|_, row| row.factory.clone());
+    let dialog = shown.dialog();
+    let count = id(&control(&dialog, "Input ports"));
+    let ports = |change: Option<Change>| match change.expect("its own").said {
+        Some(Said::Chosen { key, value }) => Some((key, value)),
+        _ => None,
+    };
+    let inputs = |names: &[&str]| Some(("inputs".to_string(), json!(names)));
+    let change = shown.event(count, "", &[json!(3)]).unwrap();
+    assert_eq!(change.of, MIDI);
+    let on = |props: &Map<String, Value>| props.get("shown") == Some(&json!(1));
+    assert_eq!(change.set.iter().filter(|(_, props)| on(props)).count(), 3);
+    assert_eq!(
+        ports(Some(change)),
+        inputs(&["MIDI In 1", "MIDI In 2", "MIDI In 3"])
+    );
+    // the second line: its field and its button are the two after it
+    let second = count + 4;
+    let line = find(&dialog, second).unwrap();
+    assert_eq!(line["shown"], 0, "one port until chosen");
+    let (name, close) = (id(&line["children"][0]), id(&line["children"][1]));
+    // typed, and one name once the field is left
+    assert_eq!(ports(shown.event(name, "Pads", &[])), None);
+    let left = shown.event(name, "focus", &[json!(0)]);
+    assert_eq!(ports(left), inputs(&["MIDI In 1", "Pads", "MIDI In 3"]));
+    // a name another has is put back as it was
+    shown.event(name, "MIDI In 1", &[]);
+    let back = shown.leave().unwrap();
+    assert_eq!(back.said, None);
+    assert!(
+        back.set
+            .iter()
+            .any(|(id, props)| *id == name && props["value"] == "Pads")
+    );
+    let closed = shown.event(close, "click", &[]);
+    assert_eq!(ports(closed), inputs(&["MIDI In 1", "MIDI In 3"]));
+    // the number a new one has is the first that is free
+    assert_eq!(
+        ports(shown.event(count, "", &[json!(3)])),
+        inputs(&["MIDI In 1", "MIDI In 3", "MIDI In 2"])
+    );
+    let row = p.row(MIDI, midi::OUTPUTS).unwrap();
+    assert_eq!(
+        row.accept(&json!(2)),
+        Ok(json!(["MIDI Out 1", "MIDI Out 2"]))
+    );
+    assert_eq!(row.accept(&json!([])), Ok(json!([])));
+    for bad in [
+        json!(["a", "a"]),
+        json!([" "]),
+        json!([3]),
+        json!(17),
+        json!("a"),
+    ] {
+        assert!(row.accept(&bad).is_err(), "{bad}");
     }
 }

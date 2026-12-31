@@ -116,19 +116,16 @@ number, so one coming or going moves none of the others.
   (`crates/clausters-gui/PLAN.md`, "Found by use"): it was not reproduced, and
   waits for it to be seen again with what the entry asks to look at.
 
-- ⬜ **The MIDI inputs and the ports always open, where they were not run**
-  *(written 2026-12-29)*. The change was tested by the Rust suites of the
-  crates it touches and in headless windows on Linux. What is left to run:
-  - the whole web suite (`clients/web`, `./test.sh`; the package builds) and
-    the Python one, with the generators of vectors but the editing one, which
-    was written again;
-  - `scripts/gate.sh test embed`;
-  - a page with a keyboard: the inputs named in the menu, one chosen, one
-    unplugged and plugged again;
+- ⬜ **The MIDI ports and the audio ones always open, where they were not run**
+  *(written 2026-12-29)*. The suites pass, and on Linux the fixed ports, the
+  devices' and what is played out of them were read from another program. What
+  is left to run:
+  - a page with a keyboard and a synthesizer: the inputs and the outputs named
+    in the menus, one chosen, one unplugged and plugged again;
   - a real sound card: its input open from the start, on a headset too, and a
     keyboard unplugged and plugged again on the desktop;
-  - macOS, where the port is a connection to each device
-    (`crates/clausters-midi/src/live_inputs.rs`), compiled on Linux alone.
+  - macOS, where a device's port is a connection to it
+    (`crates/clausters-midi/src/ports.rs`), compiled on Linux alone.
 
 ## Milestones left hanging
 
@@ -144,16 +141,6 @@ Each is owned by its plan:
   a remote server) to draw a server buffer standing still without reading
   every sample back. **The decision:** whether it is worth a command, and
   whether `plot` is one of its users, and which example shows it.
-
-- ⬜ **One box in a patchbay for the audio inputs and outputs**
-  *(`crates/clausters-server/PLAN.md`, "Future directions")*. **The decision:**
-  whether the project carries an audio backend of its own on Linux, beside
-  cpal's, to be one node instead of two.
-
-- ⬜ **MIDI ports for each application** *(`crates/clausters-apps/PLAN.md`,
-  "Future directions")*. The applications share one port and the server has its
-  own. **The decision:** whether a person makes and names ports, each
-  application has one, or each window; and how a port says whose it is.
 
 - ⬜ **The `N` track's other open one — a foreign score's layout**, `N7`
   *(`crates/clausters-gui/PLAN.md`, "N track — notation: the score model, and what

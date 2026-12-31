@@ -64,15 +64,15 @@ impl OscServer {
         Ok(bound)
     }
 
-    /// Opens a virtual MIDI input port named `port_name`. The `midir`
-    /// input thread wakes the loop with a zero-length UDP datagram (same
+    /// Opens a virtual MIDI input port by each of `names`, for as long as it
+    /// runs: the first plays channels 0-15 of what a binding names, the
+    /// second 16-31 and so on. The `midir` input threads wake the loop with a zero-length UDP datagram (same
     /// mechanism as TCP), so MIDI messages are served without waiting for the
     /// GC tick. See [`crate::midi::live`].
     #[cfg(feature = "midi")]
-    pub fn listen_midi(&mut self, port_name: &str) -> io::Result<()> {
+    pub fn listen_midi(&mut self, names: &[String]) -> io::Result<()> {
         let wake_target = self.wake_target()?;
-        let hub =
-            crate::midi::live::MidiHub::open(port_name, wake_target).map_err(io::Error::other)?;
+        let hub = crate::midi::live::MidiHub::open(names, wake_target).map_err(io::Error::other)?;
         self.midi = Some(hub);
         Ok(())
     }
@@ -261,9 +261,9 @@ impl OscServer {
     /// quits the server.
     #[cfg(feature = "midi")]
     pub(in crate::osc::server) fn drain_midi(&mut self) {
-        while let Some((msg, came)) = self.midi.as_ref().and_then(|hub| hub.try_next()) {
+        while let Some((msg, came, port)) = self.midi.as_ref().and_then(|hub| hub.try_next()) {
             let sample = self.sample_of(came, self.unix_secs());
-            self.midi_in(&msg, sample, None);
+            self.midi_in(&msg, sample, port, None);
         }
         self.collect_garbage();
     }

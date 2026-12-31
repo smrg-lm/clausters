@@ -25,7 +25,7 @@ documented in [the Python client book](https://clausters-python.readthedocs.io/)
 clausters [--port <n>] [--workers <n>] [--shm <path>]
           [--project <dir> | --no-project] [--data-dir <dir>] [--no-persist] [--prune-defs]
           [--udp [addr:]port] [--tcp [[addr:]port] | --no-tcp] [--ws [[addr:]port]]
-          [--midi [name] | --no-midi] [--sample-rate <hz>]
+          [--midi [name|n] | --no-midi] [--sample-rate <hz>]
 ```
 
 ### Ports and transports
@@ -101,7 +101,7 @@ A size out of its range runs with the nearest one there is, and a line at boot s
 | `--data-dir` | dir | the XDG data dir | The one folder defs are persisted in and reloaded from, in a project or out of it. Without it a [project](configuration.md#runtime-paths-what-the-programs-write)'s defs go over the user's. Several servers may share one. |
 | `--no-persist` | — | — | Disables def persistence for this run. |
 | `--prune-defs` | — | — | Drops the persisted defs that no longer load, instead of warning about them. Only the families this build has are pruned, so a build without a def family never eats its library. In a project only the project's are dropped; `--no-project` reaches the user's. |
-| `--midi` | name (optional) | `clausters` | The name of the MIDI input port, open by default for as long as the server runs. A server off the default OSC port carries the port in the default name (`clausters:57130`), so two on one machine stay distinguishable. Where the port cannot open the server goes on without it, unless the flag asked for it. |
+| `--midi` | name or number (optional), repeatable | `clausters` | The name of the MIDI input port, open by default for as long as the server runs; once for each port, or how many there are, up to 16. The ports are fixed at boot, as the audio channels are, and no command makes one. `/midi_bind` counts their channels on: the first port's are 0-15, the second's 16-31. A server off the default OSC port carries the port in the default name (`clausters:57130`), so two on one machine stay distinguishable. Where the port cannot open the server goes on without it, unless the flag asked for it. |
 | `--no-midi` | — | — | Offers no MIDI input port. |
 | `-v`, `-vv`, `-vvv` | — | warn | Log verbosity: info, debug, trace. `-q` for errors only; `RUST_LOG` overrides both (`RUST_LOG=clausters::osc=trace`). A client retunes it live with `/server_verbosity` and `/server_dumpOsc`. Logs go to stderr. |
 

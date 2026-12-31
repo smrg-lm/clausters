@@ -497,6 +497,11 @@ pub const SETTINGS_DEFAULT: Verb = verb("settings_default", &[], "Use as default
 /// frame.
 pub const STOP_AT_END: Verb = toggle("stop_at_end", &["Shift+L"], "Stop at end, on or off");
 
+/// The MIDI output the notes go out of, by its port's name.
+pub const MIDI_OUTPUT: Verb = verb("midi_output", &[], "MIDI output");
+/// The program's fixed MIDI ports, in the preferences: made, named, closed.
+pub const MIDI_PORTS: Verb = verb("midi_ports", &[], "MIDI ports...");
+
 /// **The metronome's switch**: a click on every beat of the meter while the
 /// transport rolls. Every application whose contents are counted in beats has
 /// it, and no render does.
@@ -624,6 +629,7 @@ pub const MULTITRACK: &[Verb] = &[
     verb("channels_left", &[], "Left only"),
     verb("channels_right", &[], "Right only"),
     verb("polarity", &[], "Invert the polarity"),
+    verb("region_midi_output", &[], "MIDI output"),
     verb("normalize", &[], "Normalize"),
     verb("paste_attributes", &[], "Paste attributes"),
     verb("propagate", &[], "Propagate to the same source"),
@@ -745,6 +751,10 @@ pub const MULTITRACK: &[Verb] = &[
     verb("record_inputs", &[], "Record inputs..."),
     // which of the MIDI inputs is heard and recorded, chosen from their list
     verb("midi_input", &[], "MIDI input"),
+    // which of the MIDI outputs the notes go out of, in place of the
+    // instrument
+    MIDI_OUTPUT,
+    MIDI_PORTS,
     verb("automation_off", &[], "Off"),
     verb("automation_read", &[], "Read"),
     verb("automation_touch", &[], "Touch"),
@@ -804,6 +814,10 @@ pub const NOTES: &[Verb] = &[
     toggle("arm", &["Alt+A"], "Arm for recording"),
     // which of the MIDI inputs is heard and recorded, chosen from their list
     verb("midi_input", &[], "MIDI input"),
+    // which of the MIDI outputs the notes go out of, in place of the
+    // instrument
+    MIDI_OUTPUT,
+    MIDI_PORTS,
     SETTINGS_DEFAULT,
     SHOW_PANEL,
     HIDE_PANEL,
@@ -966,6 +980,8 @@ pub const NOTE_ENTRY_SCOPE: &str = "note_entry";
 /// **The score window's own keys**: over the selection, and into note entry.
 /// The chords are the settled ones of notation programs.
 pub const SCORE: &[Verb] = &[
+    MIDI_OUTPUT,
+    MIDI_PORTS,
     SHOW_PANEL,
     HIDE_PANEL,
     TOGGLE_PANEL,

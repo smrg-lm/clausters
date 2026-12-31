@@ -21,7 +21,7 @@ control_buses = 1024
 persist = true
 # Extra transports: tcp and the MIDI port are on unless set to false, ws is off
 # unless set. A bare `true` uses the default port/name; a number (or, for midi,
-# a string) picks a specific one.
+# a string, or a list with the name of each port) picks a specific one.
 # tcp = true
 # ws = 57120
 # midi = "clausters"

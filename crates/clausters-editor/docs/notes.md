@@ -287,10 +287,11 @@ position cursor and writes into the sequence what is played on a MIDI
 keyboard, each note where it was heard, beside the notes that were there. The
 notes are drawn as they are played, and may be edited once it ends. On
 the desktop every keyboard and controller connected is heard, those plugged in
-later included, and what another program plays into the port `clausters-gui`,
-there for as long as the application runs; in a page they are the browser's
-inputs, which it asks for as a roll is armed. Transport → **MIDI input** lists
-them and chooses one for this roll, or all of them again.
+later included, and what another program plays into the application's own input
+ports ([MIDI ports](applications.md#midi-ports)); in a page they are the
+browser's inputs, which it asks for as a roll is armed or the list is opened.
+Transport → **MIDI input** lists them and chooses one for this roll, or all of
+them again.
 
 `Ctrl+R` again ends the recording and lets the transport play on; `Space`, and
 anything else that moves the transport, ends it too. Pressed while the
@@ -312,6 +313,13 @@ off ends, so once saved and opened again the two may have each other's.
 through what the sequence's last note plays. A recording arms the roll by
 itself, and it stays armed until `Alt+A` again; **Arm** is checked in the menu
 meanwhile.
+
+Transport → **MIDI output** plays the roll out of a MIDI output, one of the
+application's own or a device, in place of its notes' instruments: the notes,
+the curves of its controllers, and what is played while it is armed. **The
+Instrument** goes back. The choice is the window's and is in no file; in the
+roll of a box of the multitrack, the box's own output is in the multitrack's
+Region menu.
 
 Notes are recorded in events mode, as they are played: turn the notation mode
 off to record.

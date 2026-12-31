@@ -12,7 +12,7 @@
 
 use serde_json::{Map, Value, json};
 
-use super::{Row, Section};
+use super::{Kind, Row, Section, listed_names};
 use crate::forms;
 
 /// How wide the list of the sections is.
@@ -38,6 +38,11 @@ enum Part {
     Control(usize, usize),
     /// Button `2` of a preference.
     Button(usize, usize, usize),
+    /// Name `2` of a preference that is several: its line, its field and the
+    /// button that takes it out.
+    Line(usize, usize, usize),
+    Name(usize, usize, usize),
+    Out(usize, usize, usize),
 }
 
 /// **What a hand asked in the window.**
@@ -74,6 +79,8 @@ pub struct Shown {
     notes: Vec<String>,
     parts: Vec<Part>,
     page: usize,
+    /// The name being typed, until its field is left: the text of [`Part::Name`].
+    typed: Option<(usize, usize, usize, String)>,
     base: i32,
     /// How many nodes it holds past its parts, which no report names and
     /// the host still addresses: numbered after them.
@@ -100,6 +107,11 @@ impl Shown {
             for (r, row) in section.rows().enumerate() {
                 parts.push(Part::Control(s, r));
                 parts.extend((0..row.buttons.len()).map(|b| Part::Button(s, r, b)));
+                if let Kind::Names { most, .. } = &row.kind {
+                    parts.extend((0..*most).flat_map(|i| {
+                        [Part::Line(s, r, i), Part::Name(s, r, i), Part::Out(s, r, i)]
+                    }));
+                }
             }
         }
         let mut shown = Self {
@@ -113,6 +125,7 @@ impl Shown {
             notes: vec![String::new(); sections.len()],
             sections: sections.to_vec(),
             parts,
+            typed: None,
             base,
             spare: 0,
         };
@@ -231,17 +244,20 @@ impl Shown {
     fn field(&self, s: usize, r: usize, row: &Row) -> Value {
         let id = self.at(Part::Control(s, r));
         // a path is read whole, under its name
-        let path = row.kind == super::Kind::Path;
+        let path = row.kind == Kind::Path;
         let mut control = row.widget(id, &self.values[s][r], !path);
         let mut parts = Vec::new();
         if path {
             parts.push(forms::caption(&row.label));
-        } else if row.kind != super::Kind::Switch {
+        } else if row.kind != Kind::Switch {
             control["label_w"] = json!(forms::CAPTION_W);
             control["max_w"] = json!(CONTROL_W);
             control["anchor"] = json!("left");
         }
         parts.push(control);
+        if let Kind::Names { most, .. } = &row.kind {
+            parts.extend((0..*most).map(|i| self.line(s, r, i)));
+        }
         if !row.help.is_empty() {
             parts.push(forms::help(&row.help));
         }
@@ -260,6 +276,69 @@ impl Shown {
         forms::field(&parts)
     }
 
+    /// Name `i` of a preference that is several, out of the page where there
+    /// are fewer.
+    fn line(&self, s: usize, r: usize, i: usize) -> Value {
+        let names = listed_names(&self.values[s][r]);
+        json!({"type": "layout", "flow": "row", "hug": true, "margin": 0,
+        "gap": crate::closing::FOOTER_GAP, "max_w": CONTROL_W, "anchor": "left",
+        "id": self.at(Part::Line(s, r, i)), "shown": u8::from(i < names.len()),
+        "children": [
+            {"type": "text", "id": self.at(Part::Name(s, r, i)), "weight": 1,
+                "value": names.get(i).cloned().unwrap_or_default()},
+            {"type": "button", "id": self.at(Part::Out(s, r, i)), "label": "Close port",
+                "variant": "outline"},
+        ]})
+    }
+
+    /// **What preference `r` of section `s` is shown by**: its control, and the
+    /// lines of one that is several names.
+    fn showing(&self, s: usize, r: usize) -> Vec<(i32, Map<String, Value>)> {
+        let (Some(row), value) = (self.row(s, r), &self.values[s][r]) else {
+            return Vec::new();
+        };
+        let mut set = vec![(self.at(Part::Control(s, r)), row.showing(value))];
+        if let Kind::Names { most, .. } = &row.kind {
+            let names = listed_names(value);
+            for i in 0..*most {
+                let prop = |key: &str, value: Value| Map::from_iter([(key.to_string(), value)]);
+                let shown = json!(u8::from(i < names.len()));
+                set.push((self.at(Part::Line(s, r, i)), prop("shown", shown)));
+                if let Some(name) = names.get(i) {
+                    set.push((self.at(Part::Name(s, r, i)), prop("value", json!(name))));
+                }
+            }
+        }
+        set
+    }
+
+    /// **The names of preference `r` of section `s` are `names`**, whose lines
+    /// are corrected: one it does not take is put back as it was.
+    fn renamed(&mut self, s: usize, r: usize, names: Value, change: &mut Change) {
+        let taken = self
+            .row(s, r)
+            .and_then(|row| Some((row.key.clone(), row.accept(&names).ok()?)));
+        if let Some((key, value)) = taken
+            && value != self.values[s][r]
+        {
+            self.values[s][r] = value.clone();
+            change.of = self.sections[s].of;
+            change.said = Some(Said::Chosen { key, value });
+        }
+        change.set.extend(self.showing(s, r));
+    }
+
+    /// **The name being typed is the one it has now**: its field was left, or
+    /// the window goes with it there. Nothing where none is.
+    pub fn leave(&mut self) -> Option<Change> {
+        let (s, r, i, text) = self.typed.take()?;
+        let mut names = listed_names(&self.values[s][r]);
+        *names.get_mut(i)? = text.trim().to_string();
+        let mut change = Change::default();
+        self.renamed(s, r, json!(names), &mut change);
+        Some(change)
+    }
+
     /// **A report of widget `widget`**, its `tag` and the `values` after it
     /// as every form reads them: a value alone is the tag. `None` for a
     /// widget of somebody else's.
@@ -273,7 +352,9 @@ impl Shown {
             return Some(change);
         };
         if crate::turn::of_focus(tag, values) {
-            return Some(change);
+            let left = values.first().and_then(Value::as_f64) == Some(0.0);
+            let left = left.then(|| self.leave()).flatten();
+            return Some(left.unwrap_or(change));
         }
         // a control reports its value alone, which reads as the tag
         let value = values.first().cloned().unwrap_or_else(|| json!(tag));
@@ -301,6 +382,32 @@ impl Shown {
                     .map(|row| row.key.clone())
                     .collect();
                 change.said = Some(Said::Restored(keys));
+            }
+            Part::Name(s, r, i) => {
+                let text = value
+                    .as_str()
+                    .map_or_else(|| tag.to_string(), str::to_string);
+                self.typed = Some((s, r, i, text));
+            }
+            Part::Out(s, r, i) if clicked => {
+                let mut names = listed_names(&self.values[s][r]);
+                if i < names.len() {
+                    names.remove(i);
+                    self.renamed(s, r, json!(names), &mut change);
+                }
+            }
+            Part::Control(s, r)
+                if self
+                    .row(s, r)
+                    .is_some_and(|row| matches!(row.kind, Kind::Names { .. })) =>
+            {
+                let count = value.as_f64().or_else(|| value.as_str()?.parse().ok());
+                let names = (self.row(s, r)).zip(count).map(|(row, count)| {
+                    row.counted(&self.values[s][r], count.round().max(0.0) as usize)
+                });
+                if let Some(names) = names {
+                    self.renamed(s, r, names, &mut change);
+                }
             }
             Part::Control(s, r) => {
                 if let Some(row) = self.row(s, r)
@@ -338,8 +445,8 @@ impl Shown {
                 if super::same(&now, &self.values[s][r]) {
                     continue;
                 }
-                set.push((self.at(Part::Control(s, r)), row.showing(&now)));
                 self.values[s][r] = now;
+                set.extend(self.showing(s, r));
             }
         }
         set
@@ -388,7 +495,7 @@ impl Shown {
                 let Some(row) = rows.into_iter().nth(r).filter(|row| row.key == key) else {
                     continue;
                 };
-                row.kind = super::Kind::Named(names.to_vec());
+                row.kind = Kind::Named(names.to_vec());
                 let props = row.showing(&self.values[s][r]);
                 set.push((self.at(Part::Control(s, r)), props));
             }

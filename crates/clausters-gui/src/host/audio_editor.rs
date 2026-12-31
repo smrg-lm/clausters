@@ -22,7 +22,7 @@ use clausters_editing::parameter::Waiting;
 use serde_json::{Value, json};
 
 use super::audio_app::{
-    AppKind, FromApp, InProject, MakeEngine, Reply, Said, ToApp, Wake, WakeSlot,
+    AppKind, FromApp, FrontSlot, InProject, MakeEngine, Reply, Said, ToApp, Wake,
 };
 use super::*;
 
@@ -273,9 +273,9 @@ impl AudioHost {
 
     /// The application, its engine made by `make` when its first window
     /// opens.
-    fn new(make: MakeEngine, wake: WakeSlot) -> AudioHost {
+    fn new(make: MakeEngine, front: FrontSlot) -> AudioHost {
         let (out, from_app) = channel();
-        let out = Said::new(out, wake);
+        let out = Said::new(out, front);
         AudioHost {
             make: Some(make),
             project: InProject::default(),
@@ -607,12 +607,8 @@ impl Host {
     /// **What wakes this host's loop when an application it holds has said
     /// something, or a device has**: for a thread of the front's to call.
     pub fn app_waker(&self) -> impl Fn() + Send + Sync + 'static {
-        let slot = self.app_wake.clone();
-        move || {
-            if let Some(wake) = slot.get() {
-                wake();
-            }
-        }
+        let slot = self.app_front.clone();
+        move || slot.wake()
     }
 
     /// **What wakes this host's loop when an application it holds has said
@@ -620,12 +616,15 @@ impl Host {
     pub fn set_app_wake(&mut self, wake: Wake) {
         // set once, and seen by an application opened before it; what that one
         // said to nobody is read on a turn as soon as there is one
-        if self.app_wake.set(wake).is_ok()
-            && self.audio.is_some()
-            && let Some(wake) = self.app_wake.get()
-        {
-            wake();
+        if self.app_front.set_wake(wake) && self.audio.is_some() {
+            self.app_front.wake();
         }
+    }
+
+    /// **What sends an application's MIDI out**: the front's, which holds the
+    /// ports. Set once.
+    pub fn set_midi_sender(&mut self, send: super::audio_app::MidiSender) {
+        self.app_front.set_midi(send);
     }
 
     /// **Holds `engine` as the audio editor's**, for a caller that brings its
@@ -633,7 +632,7 @@ impl Host {
     /// on the machine's output otherwise.
     pub fn hold_audio_engine(&mut self, engine: Arc<Mutex<AppEngine>>) {
         let make = Box::new(move |_: &EngineConfig| Ok(Arc::clone(&engine)));
-        let mut audio = AudioHost::new(make, self.app_wake.clone());
+        let mut audio = AudioHost::new(make, self.app_front.clone());
         audio.set_project(self.in_project());
         audio.preferences = self.preferences.chosen();
         self.audio = Some(audio);
@@ -642,7 +641,7 @@ impl Host {
     /// The audio editor's application, made on the first open: its engine
     /// on the machine's output, or in a page on the page's.
     pub(super) fn audio_host(&mut self) -> &mut AudioHost {
-        let wake = self.app_wake.clone();
+        let front = self.app_front.clone();
         let project = self.in_project();
         let preferences = self.preferences.chosen();
         let workers = self.engine_workers;
@@ -655,7 +654,7 @@ impl Host {
                     let engine = super::web::apps_engine::open(config);
                     engine.map(|engine| Arc::new(Mutex::new(engine)))
                 }),
-                wake,
+                front,
             );
             audio.set_project(project);
             audio.preferences = preferences;

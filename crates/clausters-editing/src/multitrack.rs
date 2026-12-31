@@ -1491,6 +1491,11 @@ pub const TRACK: &str = "track";
 /// of that control, as an effect's control does under a curve. A curve of the
 /// box's own sequence, or of the note, over the same control is nearer to it
 /// and wins. The one node a hosted plugin is has the curve mapped on it.
+///
+/// **A box that has a MIDI output, its own or its track's**, sends out of it
+/// what the track's instrument would play and its MIDI messages
+/// ([`crate::outputs`]). No strip is after a port, so a silenced one places
+/// none of them.
 pub fn placed_notes(
     multitrack: &Multitrack,
     sources: &dyn Buffers,
@@ -1511,7 +1516,9 @@ pub fn placed_notes(
         let Some(placement) = box_.source.and_then(|s| sources.placed(s)) else {
             continue;
         };
+        let output = track.and_then(|t| t.output_for(box_.region));
         let over = match (track, instrument) {
+            _ if output.is_some() => Vec::new(),
             (Some(track), Some((_, held))) if held.plugin.is_none() => {
                 instrument_curves(track, &held.def)
             }
@@ -1544,7 +1551,12 @@ pub fn placed_notes(
                 })
                 .collect();
             let mut keys = event.keys;
-            if let Some((track, held)) = instrument
+            if let Some(port) = output {
+                crate::outputs::send_to(&mut keys, port);
+                if silent && crate::outputs::goes_out(&keys) {
+                    continue;
+                }
+            } else if let Some((track, held)) = instrument
                 && Type::of(&keys) == Type::Note
                 && render::plays_default(&keys)
             {
@@ -2827,6 +2839,29 @@ mod tests {
         let note = &played.events[0].keys;
         assert_eq!(note["cutoff"], json!(800.0));
         assert_ne!(note.get("amp"), Some(&json!(0.9)));
+
+        // **With a MIDI output they go out of it**, whatever the instrument:
+        // the box's own, or its track's; and a silenced one places none
+        let port = |multitrack: &Multitrack| {
+            let placed = placed_notes(multitrack, &held).events;
+            let on = |e: &crate::notes_playback::Placed| {
+                e.keys["instrument"]["midi_output"]
+                    .as_str()
+                    .map(str::to_string)
+            };
+            placed.iter().map(on).collect::<Vec<_>>()
+        };
+        let mut sent = multitrack.clone();
+        sent.tracks[0].muted = false;
+        sent.tracks[0].midi_output = Some("Rack".into());
+        let out = |name: &str| vec![Some(name.to_string()); 3];
+        assert_eq!(port(&sent), out("Rack"), "the message too");
+        sent.tracks[0].take_lanes[0].regions[0].midi_output = Some("Drums".into());
+        assert_eq!(port(&sent), out("Drums"));
+        sent.tracks[0].midi_output = None;
+        assert_eq!(port(&sent), out("Drums"));
+        sent.tracks[0].muted = true;
+        assert!(port(&sent).is_empty());
 
         // **A curve over one of its controls goes with the box**, over the
         // span the box is, and reaches the notes the instrument plays

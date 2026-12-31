@@ -1,9 +1,9 @@
-//! **Which MIDI input a message came in at**: what the inputs a computer has
-//! are called, so that one is named in a file and found again, and whose
-//! message is heard by whoever chose one input or every one of them.
+//! **What a MIDI port is called**, a device's above all, so that one is named
+//! in a file and found again, and whose message is heard by whoever chose one
+//! input or every one of them.
 //!
-//! Nothing here opens an input: that is a platform's (`live::Inputs`, or a
-//! page's Web MIDI), and both name their inputs through this.
+//! Nothing here opens a port: that is a platform's (`live::Ports`, or a
+//! page's Web MIDI), and both name their devices through this.
 
 /// **Whether who listens to `only`, or to every input for none, hears a
 /// message that came in at `from`**; one of no input in particular is heard by
@@ -13,8 +13,9 @@ pub fn hears(only: Option<&str>, from: Option<&str>) -> bool {
     only.is_none_or(|only| from == Some(only))
 }
 
-/// **What the inputs a system lists as `listed` are called**, each in its
-/// place, or none for one that is no input to offer.
+/// **What the devices a system lists as `listed` are called**, each in its
+/// place, or none for one that is no device to offer; `taken` are the names
+/// that are somebody else's already.
 ///
 /// ALSA writes the client, the port and their numbers of the day (`Keys:Keys
 /// MIDI 1 20:0`), and the numbers change from one day to the next: what is
@@ -23,10 +24,10 @@ pub fn hears(only: Option<&str>, from: Option<&str>) -> bool {
 /// are told apart by a number, from the second one on. ALSA's own loop from an
 /// output back to an input is no device.
 #[must_use]
-pub fn names(listed: &[String]) -> Vec<Option<String>> {
+pub fn names(listed: &[String], taken: &[String]) -> Vec<Option<String>> {
     let read: Vec<(&str, Option<&str>, Option<&str>)> =
         listed.iter().map(|raw| as_alsa_writes(raw)).collect();
-    let mut taken: Vec<String> = Vec::new();
+    let mut taken: Vec<String> = taken.to_vec();
     (read.iter())
         .map(|&(client, port, number)| {
             if client.is_empty() || client.starts_with("Midi Through") {
@@ -49,7 +50,7 @@ pub fn names(listed: &[String]) -> Vec<Option<String>> {
         .collect()
 }
 
-/// A listed input's client, its port where that says more than the client, and
+/// A listed device's client, its port where that says more than the client, and
 /// the client's number, both of ALSA's alone.
 fn as_alsa_writes(raw: &str) -> (&str, Option<&str>, Option<&str>) {
     let raw = raw.trim();
@@ -72,7 +73,10 @@ mod tests {
     use super::*;
 
     fn named(listed: &[&str]) -> Vec<Option<String>> {
-        names(&listed.iter().map(|s| (*s).to_string()).collect::<Vec<_>>())
+        names(
+            &listed.iter().map(|s| (*s).to_string()).collect::<Vec<_>>(),
+            &[],
+        )
     }
 
     #[test]
@@ -90,6 +94,11 @@ mod tests {
         assert_eq!(
             named(&["Pads:Pads MIDI 1 28:0", "Pads:Pads MIDI 2 28:1"]),
             [some("Pads: MIDI 1"), some("Pads: MIDI 2")]
+        );
+        // a port of the program's own keeps its name
+        assert_eq!(
+            names(&[keys.to_string()], &["Arturia MicroLab".to_string()]),
+            [some("Arturia MicroLab 2")]
         );
         // and a system that writes no numbers is taken as it says
         assert_eq!(named(&["Keys: left ", ""]), [some("Keys: left"), None]);

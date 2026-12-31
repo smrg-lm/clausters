@@ -140,8 +140,8 @@ class NotesEditor(Marking, SequenceHandler, Counting):
             keys kept.
         midi_in: ``True`` for a roll that **paints what is played**: the host
             writes each note that comes in at its MIDI inputs (every device
-            connected, and its port ``clausters-gui`` for other programs) into the roll -- at
-            the play cursor while the transport rolls, held as long as the
+            connected, and its own input ports for other programs) into the
+            roll -- at the play cursor while the transport rolls, held as long as the
             key, or on the step cursor while it is stopped. Each one is an
             edit of the sequence, like a note a hand drew: recorded, and
             undone with the rest.
@@ -260,9 +260,10 @@ class NotesEditor(Marking, SequenceHandler, Counting):
         back to ``beat``; ``looping`` loops the range, or with none every note;
         with neither the pass ends where `end` says.
 
-        ``destination`` is for a MIDI port (a `clausters.base.MidiServer`): the
-        application has no MIDI output, so the sequence is played on this
-        client's clock to that destination instead, as the MIDI messages a file
+        ``destination`` is a MIDI port of this client's (a
+        `clausters.base.MidiServer`), apart from the application's
+        (`set_midi_output`): the sequence is played on this client's clock to
+        that destination instead of on the window's transport, as the MIDI messages a file
         of it holds (`clausters.seq.EventSequence.midi_messages`) -- its
         automation and its notes' included -- and an edit is heard from the
         next play."""
@@ -392,6 +393,20 @@ class NotesEditor(Marking, SequenceHandler, Counting):
         """**The MIDI input the roll takes** (`set_midi_input`), ``None`` for
         every one."""
         return self._call("recording").get("midi_input")
+
+    def set_midi_output(self, name: "str | None" = None) -> None:
+        """**The MIDI output the roll's notes go out of**, by its name
+        (`clausters.gui.GuiHost.midi_outputs`), in place of their instruments,
+        or the instruments again when ``name`` is not given (Transport > MIDI
+        output). What the armed roll hears goes out of it too. The window's
+        state, so no edit."""
+        self._do("set", call={"verb": "sync", "midi_output": name or ""})
+
+    @property
+    def midi_output(self) -> "str | None":
+        """**The MIDI output the roll plays out of** (`set_midi_output`),
+        ``None`` for the notes' instruments."""
+        return self._call("recording").get("midi_output")
 
     def unjoin(self) -> bool:
         """Take the joins among what is selected away -- the window's

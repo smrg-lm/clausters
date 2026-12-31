@@ -63,6 +63,7 @@ use clausters::osc::translate::{CmdTranslator, Control};
 use clausters::server::engine::{Chain, Cmd, EndMark, EngineSpec, engine_pair_of};
 #[cfg(feature = "synth")]
 use clausters::synthdef::SynthDefSpec;
+use clausters_core::platform::unix_now;
 use clausters_core::timing::tempomap::TempoMap;
 use clausters_core::timing::transport_pass::{Locate, TransportReading};
 use clausters_core::wire::ids::{IdError, IdShare, IdSpaces, ServerShape, Space};
@@ -216,6 +217,15 @@ fn served_segment(path: &std::path::Path) -> Result<Arc<clausters::server::ipc::
     ))
 }
 
+/// **One message for a MIDI output** ([`AppEngine::midi_sent`]): the port it
+/// goes out of and the Unix second it is due, 0 for at once.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MidiSent {
+    pub port: Arc<str>,
+    pub at: f64,
+    pub bytes: Vec<u8>,
+}
+
 /// **The engine an application holds**: the server that serves it, whose
 /// translator builds the application's commands and whose loop takes back
 /// what the engine hands over, and the device it runs on when it has one.
@@ -328,8 +338,10 @@ impl AppEngine {
         let sample_rate = handle.sample_rate;
         let channels = handle.channels;
         let now = unix_now();
+        let mut server = OscServer::embedded(handle, now);
+        server.translator_mut().offer_midi_outputs();
         AppEngine {
-            server: OscServer::embedded(handle, now),
+            server,
             sample_rate,
             channels,
             device: None,
@@ -1375,7 +1387,7 @@ impl AppEngine {
     /// client's bindings say, and written on [`Self::midi_bus`].
     pub fn midi_in(&mut self, bytes: &[u8], came: f64, from: Option<&str>) {
         let sample = self.server.sample_of(came, unix_now());
-        self.server.midi_in(bytes, sample, from);
+        self.server.midi_in(bytes, sample, 0, from);
     }
 
     /// **The event bus what comes in at the MIDI input `only` names is
@@ -1435,6 +1447,30 @@ impl AppEngine {
     /// [`Self::recorded_midi`] writes them, from the recording's start.
     pub fn midi_since(&self, id: i64, n: usize) -> Option<clausters::midi::recording::Came> {
         self.server.midi_since(id, n, self.midi_late())
+    }
+
+    /// **What its MIDI outputs sent since this was last asked**: each message
+    /// for the port it names, at the Unix second what plays beside it is
+    /// heard.
+    pub fn midi_sent(&mut self) -> Vec<MidiSent> {
+        let sent = match &mut self.server.translator_mut().midi_outs {
+            Some(outs) => outs.take(),
+            None => Vec::new(),
+        };
+        if sent.is_empty() {
+            return Vec::new();
+        }
+        let handle = self.server.handle();
+        let heard = handle.latency().heard().get();
+        let epoch = heard.or_else(|| handle.device_epoch().get());
+        let rate = f64::from(self.sample_rate);
+        (sent.into_iter())
+            .map(|sent| MidiSent {
+                port: sent.port,
+                at: epoch.map_or(0.0, |epoch| epoch + sent.sample as f64 / rate),
+                bytes: sent.bytes,
+            })
+            .collect()
     }
 
     /// How late the device makes what is heard, which what is played along with
@@ -1718,15 +1754,6 @@ pub fn serve_ring(
             std::thread::sleep(rest);
         }
     })
-}
-
-/// Unix seconds now: where the engine's sample 0 stands on a wall-clocked
-/// client's axis, and what it is kept on. `web_time` reads the page's clock
-/// on wasm32, where `std::time::SystemTime` panics.
-fn unix_now() -> f64 {
-    web_time::SystemTime::now()
-        .duration_since(web_time::UNIX_EPOCH)
-        .map_or(0.0, |d| d.as_secs_f64())
 }
 
 /// **A playback's medium over an engine the application holds**: each op
@@ -2172,6 +2199,10 @@ impl Medium for EngineMedium {
 
     fn node_count(&self) -> usize {
         self.handles.node_count()
+    }
+
+    fn midi_outputs(&self) -> bool {
+        true
     }
 
     fn lost(&self) -> bool {

@@ -1141,12 +1141,26 @@ its chain ([Effects](#effects)). It takes every keyboard and controller
 connected, those plugged in later included: Track → **MIDI input** lists them
 and chooses one for the tracks held, or all of them again. The choice is kept
 in the file, and an input that is not connected stays chosen and is said. On
-the desktop what another program plays into the port `clausters-gui`, there for
-as long as the application runs, comes in as an input more, under that
-program's name; in a page the inputs are the browser's, which it asks for as
-the first of these tracks is armed or monitored. The **I** of its header sounds what is played
+the desktop the list has the application's own input ports too, which another
+program plays into ([MIDI ports](applications.md#midi-ports)); in a page the
+inputs are the browser's, which it asks for as the first of these tracks is
+armed or monitored, or the list is opened. The **I** of its header sounds what is played
 through the track's instrument and effects. Everything above holds for it: the
 loop, the punch and the count.
+
+**Notes can play out of a MIDI output** in place of an instrument, for a
+synthesizer or another program to sound them. Track → **MIDI output** (in the
+menu of the secondary button over the track too, with **MIDI input**) lists
+the outputs: **The Instrument**, which is how a track begins, the
+application's output ports and every device connected. Region → **MIDI
+output** says it for the boxes of notes held alone, on a track of notes or of
+sound: **As Its Track** until one is chosen. A track armed or monitored sends
+what is played on it to its output as it comes. Mute, solo and the loop hold
+for these notes, and a stop lets go of the ones that sound; the level, the
+pan, the effects and the meter are of the sound, which is not here. A render
+or a bounce has nothing of them. The choice is kept in the file, and an output
+that is not connected stays chosen and is said. **MIDI ports...**, under both
+lists, makes and closes the application's own ports.
 
 ## Bringing files in
 

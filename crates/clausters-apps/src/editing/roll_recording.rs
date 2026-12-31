@@ -10,6 +10,7 @@
 
 use clausters_core::timing::tempomap::TempoMap;
 use clausters_core::wire::ids::IdSpaces;
+use clausters_editing::outputs;
 use clausters_editing::recorder::Player;
 use serde_json::json;
 
@@ -306,6 +307,16 @@ impl Editing {
             let _ = roll.playback.hear(None, ids);
             return;
         };
+        let output = match self.member(member) {
+            Some(Member::Notes(editor)) => editor.midi_output().map(str::to_string),
+            _ => None,
+        };
+        if let Some(port) = output {
+            let notes = (self.engine.as_mut()).and_then(|e| e.midi_bus(ids, only.as_deref()));
+            let player = notes.map(|notes| outputs::player(&port, notes));
+            let _ = roll.playback.hear(player, ids);
+            return;
+        }
         let def = self
             .roll_with(member, |sequence| {
                 let mut notes = sequence.events.iter().rev();

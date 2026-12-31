@@ -612,6 +612,13 @@ class MultitrackEditor(Marking, HostedEditor, Counting):
         channel: the window's ``polarity``."""
         return self._region_verb("polarity", regions, channel=channel)
 
+    def region_midi_output(self, name: "str | None" = None, *, regions=None) -> bool:
+        """**The MIDI output boxes of notes play out of**, by its name
+        (`clausters.gui.GuiHost.midi_outputs`), whichever track they are on,
+        or their track's again when ``name`` is not given (Region > MIDI
+        output): the window's ``region_midi_output``."""
+        return self._region_verb("region_midi_output", regions, output=name or "")
+
     def normalize(self, target: float = 0.0, *, regions=None) -> bool:
         """**Set each region's level so its peak reaches ``target`` dB**,
         read off its take's peaks: the window's ``normalize``."""
@@ -1580,6 +1587,14 @@ class MultitrackEditor(Marking, HostedEditor, Counting):
         name (`clausters.gui.GuiHost.midi_inputs`), or every one when ``name``
         is not given (Track > MIDI input). One edit."""
         return self._timeline_verb("midi_input", track=int(track._id), input=name or "")
+
+    def midi_output(self, track, name: "str | None" = None) -> bool:
+        """**The MIDI output** ``track``**'s notes go out of**, by its name
+        (`clausters.gui.GuiHost.midi_outputs`), in place of its instrument, or
+        the instrument again when ``name`` is not given (Track > MIDI output).
+        What comes in at the track's input goes out of it too while the track
+        is monitored. One edit."""
+        return self._timeline_verb("midi_output", track=int(track._id), output=name or "")
 
     def record_safe(self, track, safe: "bool | None" = None) -> bool:
         """**Keep** ``track`` **from being recorded on**, or not; the other

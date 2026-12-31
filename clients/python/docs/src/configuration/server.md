@@ -45,11 +45,12 @@ newer build stays readable by an older one.
 | `ws` | boolean, port or bind | off; `true` means the base `port` + 10, on loopback | `--ws [[addr:]port]` | OSC over WebSocket, reachable from a browser |
 | `max_frame` | integer (bytes) | `16777216` (16 MiB) | `--max-frame` | Largest OSC frame on the stream transports (TCP and WebSocket) |
 | `max_clients` | integer | `64` | `--max-clients` | Concurrent stream clients, TCP and WebSocket combined |
-| `midi` | boolean or string | `true`, named `"clausters"` | `--midi [name]` / `--no-midi` | The MIDI input port, by name |
+| `midi` | boolean, string, integer or list of strings | `true`, named `"clausters"` | `--midi [name\|n]` / `--no-midi` | The MIDI input ports, by name or how many, up to 16: the ones the server has until it ends. `Server.midi_bind` counts their channels on, 16 to a port |
 
 Three keys are **toggles that may carry a value** — `tcp`, `ws` and `midi`:
 `true` enables the transport at its default port (or name), `false` disables it,
-and a number (a string, for `midi`) enables it at that specific port (name). TCP
+and a number (a string, for `midi`) enables it at that specific port (name). For
+`midi` a number is how many ports there are and a list is their names. TCP
 and the MIDI port are on by default, so their meaningful setting is `false`.
 
 `tcp` and `ws` also take a **bind** as a string — `"0.0.0.0:57110"`,

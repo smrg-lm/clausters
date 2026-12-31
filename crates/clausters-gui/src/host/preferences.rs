@@ -133,7 +133,8 @@ impl Host {
         if *self.preferences.chosen == chosen {
             return;
         }
-        self.preferences.chosen = Arc::new(chosen);
+        let was = std::mem::replace(&mut self.preferences.chosen, Arc::new(chosen));
+        self.midi_preferred(&was, &self.preferences.chosen.clone());
         #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
         {
             let chosen = self.preferences.chosen.clone();
@@ -298,7 +299,10 @@ impl Host {
         self.preferring(def_id)?;
         let mut effects = Vec::new();
         match name {
-            preferences::VERB => self.open_preferences(def_id, &mut effects),
+            preferences::VERB => self.open_preferences(def_id, None, &mut effects),
+            clausters_apps::transport::MIDI_PORTS => {
+                self.open_preferences(def_id, Some(preferences::MIDI), &mut effects);
+            }
             #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
             preferences::SETTINGS_DEFAULT => {
                 let asked = self
@@ -314,9 +318,14 @@ impl Host {
     }
 
     /// **The preferences of window `window`'s application shown over it**
-    /// (the `preferences` verb), each in force as it is chosen. Nothing
-    /// happens under another dialog.
-    pub(super) fn open_preferences(&mut self, window: i32, effects: &mut Vec<HostEffect>) {
+    /// (the `preferences` verb), each in force as it is chosen, at the section
+    /// named `at` or the first. Nothing happens under another dialog.
+    pub(super) fn open_preferences(
+        &mut self,
+        window: i32,
+        at: Option<&str>,
+        effects: &mut Vec<HostEffect>,
+    ) {
         let Some(app) = self.preferring(window) else {
             return;
         };
@@ -334,7 +343,7 @@ impl Host {
             return diag::warn!("the preferences: the host's widget ids are spent");
         };
         let chosen = self.preferences.chosen.clone();
-        let shown = Shown::new(&sections, base, None, &|section, row| {
+        let shown = Shown::new(&sections, base, at, &|section, row| {
             in_force(&chosen, app, section, row)
         });
         let Some(node) = node_of(&shown) else {
@@ -401,9 +410,19 @@ impl Host {
                 json!({ app: keys })
             }
             Some(Said::Closed) => {
+                // a name still being typed is the one it has
+                let up = self.preferences.up.iter_mut();
+                let left =
+                    (up.filter(|(_, shown)| shown.id() == id)).find_map(|(_, shown)| shown.leave());
                 self.free_own(id, &mut effects);
                 self.pending_effects.extend(effects);
-                return true;
+                let Some(change) = left else {
+                    return true;
+                };
+                let Some(Said::Chosen { key, value }) = change.said else {
+                    return true;
+                };
+                json!({change.of: {key: value}})
             }
             Some(Said::Pressed { .. }) | None => return true,
         };

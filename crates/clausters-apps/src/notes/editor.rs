@@ -262,6 +262,9 @@ pub struct NotesEditor {
     /// **The MIDI input it hears, records and paints**, by its name; none is
     /// every one there is. The window's, as the arm is.
     midi_input: Option<String>,
+    /// **The MIDI output its notes go out of**, by its name, in place of
+    /// their instruments. The window's too.
+    midi_output: Option<String>,
     /// Whether a recording is under way, which writes what is played: the roll
     /// paints none of it meanwhile. How many entries of the history were done
     /// as it began.
@@ -525,6 +528,7 @@ impl NotesEditor {
             midi_in: false,
             armed: false,
             midi_input: None,
+            midi_output: None,
             recording: None,
             growing: Vec::new(),
             grid: crate::DEFAULT_GRID,
@@ -781,6 +785,12 @@ impl NotesEditor {
         self.midi_input.as_deref()
     }
 
+    /// The MIDI output its notes go out of, or none for their instruments.
+    #[must_use]
+    pub fn midi_output(&self) -> Option<&str> {
+        self.midi_output.as_deref()
+    }
+
     /// The roll's `midi_in`: the input it paints what is played from, by its
     /// name, `1` for every one, and `0` where it paints nothing.
     fn painted_from(&self) -> Value {
@@ -953,6 +963,9 @@ impl NotesEditor {
             }
             if verb == crate::transport::MIDI_INPUT {
                 state.value = Some(self.midi_input.clone().unwrap_or_default());
+            }
+            if verb == crate::transport::MIDI_OUTPUT {
+                state.value = Some(self.midi_output.clone().unwrap_or_default());
             }
             if let Some(why) = unsaid.get(verb) {
                 state.refuse(why);
@@ -2587,9 +2600,21 @@ impl Converse for NotesEditor {
             ));
             return true;
         }
-        // which input it listens to: a pick of the list, or a script's
-        if message.tag == crate::transport::MIDI_INPUT {
-            self.midi_input = crate::transport::midi_input_of(args.get(4..).unwrap_or_default());
+        // which input it listens to and which output its notes go out of: a
+        // pick of the list, or a script's
+        let picked = args.get(4..).unwrap_or_default();
+        let chosen = match message.tag.as_str() {
+            crate::transport::MIDI_INPUT => {
+                self.midi_input = crate::transport::midi_port_of(picked, "input");
+                true
+            }
+            crate::transport::MIDI_OUTPUT => {
+                self.midi_output = crate::transport::midi_port_of(picked, "output");
+                true
+            }
+            _ => false,
+        };
+        if chosen {
             out.turn = Kind::Route;
             let shown = self.resync_widget(self.widget.map_or(0, i64::from));
             out.answer = Some(conversation::answer(message.seq, out.version, None, shown));
@@ -2864,6 +2889,10 @@ pub fn call_json(editor: &mut NotesEditor, request: &str) -> String {
                 let named = input.as_str().filter(|name| !name.is_empty());
                 editor.midi_input = named.map(str::to_string);
             }
+            if let Some(output) = request.get("midi_output") {
+                let named = output.as_str().filter(|name| !name.is_empty());
+                editor.midi_output = named.map(str::to_string);
+            }
             if let Some(tool) = request.get("tool").and_then(Value::as_str) {
                 let Some(tool) = roll::tool_named(tool) else {
                     return json!({ "refused": format!(
@@ -2940,6 +2969,7 @@ pub fn call_json(editor: &mut NotesEditor, request: &str) -> String {
             "recording": editor.recording,
             "armed": editor.armed,
             "midi_input": editor.midi_input,
+            "midi_output": editor.midi_output,
         })
         .to_string(),
         crate::panels::READ => crate::panels::read(editor).to_string(),

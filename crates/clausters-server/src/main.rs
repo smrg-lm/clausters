@@ -3,7 +3,7 @@ use clausters_core::formats::config::cli;
 
 const USAGE: &str = "\
 usage:
-  clausters [--port <n>] [--workers <n>] [--seed <n>] [--shm <path>] [--project <dir> | --no-project] [--data-dir <dir>] [--no-persist] [--prune-defs] [--udp [addr:]port] [--tcp [[addr:]port] | --no-tcp] [--ws [[addr:]port]] [--midi [name]] [--sample-rate <hz>]
+  clausters [--port <n>] [--workers <n>] [--seed <n>] [--shm <path>] [--project <dir> | --no-project] [--data-dir <dir>] [--no-persist] [--prune-defs] [--udp [addr:]port] [--tcp [[addr:]port] | --no-tcp] [--ws [[addr:]port]] [--midi [name]]... [--sample-rate <hz>]
                                                real-time server (OSC on UDP + TCP 57110)
       --port <n>           the base OSC port, default 57110: UDP binds it and
                            TCP follows it, so one flag moves the whole server
@@ -74,8 +74,10 @@ usage:
                            it to the network, `--tcp 0.0.0.0` opens TCP on the
                            base port. Choosing a carrier is not consenting to
                            the network, so the widening is written down
-      --midi [name]        what the MIDI input port is called (RT only; default
-                           \"clausters\"; connect with aconnect/qpwgraph)
+      --midi [name|n]      what the MIDI input port is called (RT only; default
+                           \"clausters\"; connect with aconnect/qpwgraph); once
+                           for each port, or how many there are, up to 16, the
+                           channels of each counted after the one before it
       --no-midi            offer no MIDI input port
       --pin <where>        where the DSP runs (Linux; needs a build with the
                            `rtprio` feature): `fast`, the default, keeps the
@@ -192,8 +194,8 @@ struct LiveLine {
     max_clients: Option<usize>,
     #[arg(long, value_name = "n")]
     max_stream_buses: Option<usize>,
-    #[arg(long, value_name = "name", num_args = 0..=1)]
-    midi: Option<Option<String>>,
+    #[arg(long, value_name = "name", num_args = 0..=1, default_missing_value = "")]
+    midi: Vec<String>,
     #[arg(long)]
     no_midi: bool,
     #[arg(long, value_name = "hz")]
@@ -427,11 +429,9 @@ fn realtime_main(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     // `default_midi_name`), which is only known once the binds are settled.
     // One is there whether or not it was asked for: only asked for is its
     // absence an error.
-    let midi_setting = match &line.midi {
-        _ if line.no_midi => Some(MidiSetting::Enabled(false)),
-        Some(Some(name)) => Some(MidiSetting::Name(name.clone())),
-        Some(None) => Some(MidiSetting::Enabled(true)),
-        None => cfg.midi.clone(),
+    let midi_setting = match line.no_midi {
+        true => Some(MidiSetting::Enabled(false)),
+        false => MidiSetting::of_flags(&line.midi)?.or(cfg.midi.clone()),
     };
     let midi_asked = midi_setting.is_some();
     let midi_setting = midi_setting.unwrap_or(MidiSetting::Enabled(true));
@@ -562,7 +562,7 @@ fn realtime_main(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     // WebSocket is opt-in.
     let binds = fronts.binds(base_port, cfg.tcp.clone(), cfg.ws.clone(), "server")?;
     let (udp_bind, tcp_bind, ws_bind) = (binds.udp, binds.tcp, binds.ws);
-    let midi_port = midi_setting.resolve(&default_midi_name(udp_bind.port()));
+    let midi_ports = midi_setting.resolve(&default_midi_name(udp_bind.port()))?;
 
     // `--list-devices` answers and stops: it is a question about the machine,
     // not a way to start a server.
@@ -731,20 +731,21 @@ fn realtime_main(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         let bound = osc.listen_ws(bind).map_err(taken("WebSocket", bind))?;
         tracing::info!("OSC on WebSocket {bound} (ws://, browser-reachable)");
     }
-    if let Some(name) = &midi_port {
+    if !midi_ports.is_empty() {
+        let names = midi_ports.join("\", \"");
         #[cfg(feature = "midi")]
-        match osc.listen_midi(name) {
+        match osc.listen_midi(&midi_ports) {
             #[cfg(feature = "midi-jack")]
-            Ok(()) => tracing::info!("MIDI input on JACK port \"{name}\" (connect with qpwgraph)"),
+            Ok(()) => tracing::info!("MIDI input on JACK: \"{names}\" (connect with qpwgraph)"),
             #[cfg(not(feature = "midi-jack"))]
-            Ok(()) => tracing::info!("MIDI input on ALSA port \"{name}\" (connect with aconnect)"),
+            Ok(()) => tracing::info!("MIDI input on ALSA: \"{names}\" (connect with aconnect)"),
             Err(why) if midi_asked => return Err(why.into()),
             Err(why) => tracing::info!("no MIDI input: {why}"),
         }
         #[cfg(not(feature = "midi"))]
         if midi_asked {
             return Err(format!(
-                "--midi \"{name}\": built without the `midi` feature: rebuild with --features midi"
+                "--midi \"{names}\": built without the `midi` feature: rebuild with --features midi"
             )
             .into());
         }

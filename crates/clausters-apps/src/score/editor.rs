@@ -162,6 +162,9 @@ pub struct ScoreEditor {
     /// asks first ([`crate::closing`]). A client holds the score itself and
     /// loses nothing by a close, so by default no.
     asks: bool,
+    /// **The MIDI output its notes go out of**, by its name, in place of
+    /// their instruments. The window's, not the score's.
+    midi_output: Option<String>,
     /// The toolbar's widgets, by the tool each one is ([`tools::TOOLS`]).
     tools: tools::Ids,
     /// The dialogs: their widgets by name, and the form that is up.
@@ -379,6 +382,7 @@ impl ScoreEditor {
             ids: None,
             bare: false,
             asks: false,
+            midi_output: None,
             tools: tools::Ids::new(),
             dialogs: dialogs::Dialogs::default(),
             palettes: palettes::Ids::new(),
@@ -490,6 +494,9 @@ impl ScoreEditor {
                     }
                     "entry" => state.checked = Some(entry),
                     "loop" => state.checked = Some(self.looping),
+                    crate::transport::MIDI_OUTPUT => {
+                        state.value = Some(self.midi_output.clone().unwrap_or_default());
+                    }
                     "snap" | crate::grid::LINES | "quantize" | "split" | "join" => {
                         state.refuse_absent("a page has no grid: its notes are written values");
                     }
@@ -520,6 +527,12 @@ impl ScoreEditor {
                 (verb.name, state)
             })
             .collect()
+    }
+
+    /// The MIDI output its notes go out of, or none for their instruments.
+    #[must_use]
+    pub fn midi_output(&self) -> Option<&str> {
+        self.midi_output.as_deref()
     }
 
     /// The sequence this editor's page is the reading of, when it is one's.
@@ -2257,6 +2270,15 @@ impl ScoreEditor {
             return;
         }
         let verb = args.get(4).map(text).unwrap_or_default();
+        // **a MIDI output of the list** is the window's own state
+        if verb == crate::transport::MIDI_OUTPUT {
+            self.midi_output =
+                crate::transport::midi_port_of(args.get(5..).unwrap_or_default(), "output");
+            out.turn = Kind::Route;
+            let shown = self.chrome();
+            out.answer = Some(conversation::answer(message.seq, out.version, None, shown));
+            return;
+        }
         let state = args.get(5).map(int);
         if self.panel_verb(message, &verb, out) {
             return;
@@ -3569,6 +3591,7 @@ impl crate::panels::Panels for ScoreEditor {
 /// - `input` -- `{"value", "dotted", "rest", "accidental"}`: what the next
 ///   item written takes.
 /// - `layout` -- `{"layout"}`: how the window looks at the score.
+/// - `midi_output` -- `{"midi_output"}`: the MIDI output its notes go out of.
 /// - `page` -- `{"page", "paper", "landscape", "papers"}`: the page setup,
 ///   the name of its paper when it is a known one, which way up it is, and the
 ///   papers there are.
@@ -3692,6 +3715,10 @@ pub fn call_json(editor: &mut ScoreEditor, request: &str) -> String {
             if let Some(rest) = request.get("rest").and_then(Value::as_bool) {
                 editor.rest = rest;
             }
+            if let Some(output) = request.get("midi_output") {
+                let named = output.as_str().filter(|name| !name.is_empty());
+                editor.midi_output = named.map(str::to_string);
+            }
             // `null` lets the armed accidental go; left out, it stays
             if let Some(accidental) = request.get("accidental") {
                 editor.accidental = accidental
@@ -3745,6 +3772,7 @@ pub fn call_json(editor: &mut ScoreEditor, request: &str) -> String {
         })
         .to_string(),
         "layout" => json!({"layout": editor.view.word()}).to_string(),
+        "midi_output" => json!({"midi_output": editor.midi_output}).to_string(),
         "page" => {
             let setup = editor.setup();
             json!({

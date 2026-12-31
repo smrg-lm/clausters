@@ -123,7 +123,7 @@ def keyboard_port(pid: int) -> str:
     for line in listed.splitlines():
         if line[:1] not in (" ", "\t"):
             client, mine = line.split(":")[0].split()[-1], f"pid={pid}]" in line
-        elif mine and "clausters-gui" in line:
+        elif mine and "MIDI In 1" in line:
             return f"{client}:{line.split()[0]}"
     raise RuntimeError("the host has no MIDI port")
 

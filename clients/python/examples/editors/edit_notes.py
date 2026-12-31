@@ -68,9 +68,9 @@ multitrack's does, until the space bar stops it -- ``editor.end =
 "contents"`` stops it where the last note ends, and a beat is an end marker.
 
 **Ctrl+R records what is played** on a MIDI keyboard into the notes, from the
-position cursor, and again ends it: route the keyboard into the port
-``clausters-gui``, which appears while the roll is armed. **Alt+A** arms it by
-itself, and what is played is heard with nothing recorded. The recording is one
+position cursor, and again ends it: every keyboard connected is heard, or the
+one chosen in Transport > MIDI Input. **Alt+A** arms it by itself, and what is
+played is heard with nothing recorded. The recording is one
 step of the history (``editor.record()``, ``editor.arm()``).
 
 **Click the ruler at the top** to place the position cursor: the play line
@@ -128,7 +128,7 @@ menu).
 
 **The first window paints what is played** (``midi_in=True``). Every
 keyboard connected is heard, and so is what another program plays into the
-host's port, ``clausters-gui``. While the transport is stopped a key lands on the step cursor, a chord on
+host's own input port, ``MIDI In 1``. While the transport is stopped a key lands on the step cursor, a chord on
 one step, and the last key up moves the cursor on; while it plays, a key lands
 at the play line and lasts as long as it is held. Each one is an edit of the
 sequence like a note a hand drew, so it appears in the other windows and
@@ -170,6 +170,7 @@ draws it, from its attack across the box; notes **joined** (J over a
 selection of a line) are one line, the second going on from the first with no
 new attack, and the next note attacked starts another. It is a reading of the
 sequence, ``notes.pitch_line()``: each run's notes and its pitch over time.
+``outside()`` plays the roll out of a MIDI output and back,
 ``rework()`` splits and transposes from the script, ``pencil()`` takes the
 pencil, and ``drawn()`` slurs the phrase and draws it otherwise, in the
 roll's display panel: its slurs as an arc, an arc dashed where the slur is
@@ -347,6 +348,24 @@ def play():
 
 
 # %% [markdown]
+# ## Play it out of a MIDI output
+#
+# The roll plays its notes' instruments until it is given a MIDI output, by
+# name: then what it plays, and what is played on it, goes there, for a
+# synthesizer or another program to sound. The outputs are the host's own,
+# which the preferences make and name (`MIDI Out 1` to begin with), and every
+# device connected. The window's Transport > MIDI Output is the same verb.
+
+# %%
+def outside():
+    """Play out of the first MIDI output, or of the instruments again."""
+    outputs = session.gui().midi_outputs()
+    print(f"the MIDI outputs: {outputs}")
+    editor.set_midi_output(outputs[0] if outputs and not editor.midi_output else None)
+    print(f"played out of {editor.midi_output or 'the instruments'}")
+
+
+# %% [markdown]
 # ## Cut and move from the script
 #
 # The window's verbs are the editor's members. The first note is cut at the
@@ -487,7 +506,8 @@ if __name__ == "__main__" and not hasattr(sys, "ps1"):
     run()
 else:
     print("up -- play() to hear it, page() for the notes on a page, "
-          "notation() for them as notation, rework() to split and transpose, "
+          "notation() for them as notation, outside() for a MIDI output, "
+          "rework() to split and transpose, "
           "pencil() to take the pencil, "
           "legato() to join two notes and line() to read the pitch they sound, "
           "phrase() to mark a phrase as a page does, drawn() to slur it and draw it otherwise, "

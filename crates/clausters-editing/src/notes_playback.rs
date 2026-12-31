@@ -60,6 +60,7 @@ use crate::apply::{Applier, Endpoint, Medium, Step};
 use crate::instance::Op;
 use crate::metronome::{Counts, Metronome};
 use crate::note_curves::{self, NoteCurves};
+use crate::outputs::{self, Outputs};
 use crate::pass::{self, Held, Left, Pass, Passes, View, samples};
 use crate::pedal;
 use crate::playback::End;
@@ -296,6 +297,7 @@ pub fn data(placement: &Placement, rate: f64, slots: &[Option<SlotNote>]) -> Eve
         messages: pedal::messages(placement, rate),
         ..EventLaneData::default()
     };
+    (data.messages).extend(outputs::messages(placement, rate));
     let ends = pedal::ends(placement);
     // Each note's id in the lane, by its event's, for the joins.
     let mut by_id: std::collections::HashMap<String, u32> = Default::default();
@@ -367,6 +369,9 @@ pub fn data(placement: &Placement, rate: f64, slots: &[Option<SlotNote>]) -> Eve
                     release,
                     joins,
                 });
+            }
+            Type::Midi if outputs::output_of(event).is_some() => {
+                (data.messages).extend(outputs::message(event, sample(event.start)));
             }
             Type::Midi => {
                 // A `midi` event is one message, at its own start.
@@ -463,6 +468,10 @@ pub struct NotesPlayback<M: Medium = Applier> {
     length: Option<f64>,
     /// The graphs, readers and tables the sequence's curves play through.
     curves: NoteCurves,
+    /// The MIDI output its notes go out of, or its instruments play them.
+    midi_output: Option<String>,
+    /// That output's node.
+    outputs: Outputs,
     /// Its metronome.
     metronome: Metronome,
     /// What lets a player hear what comes in.
@@ -501,6 +510,8 @@ impl<M: Medium> NotesPlayback<M> {
             end: End::Open,
             length: None,
             curves: NoteCurves::new(CURVES),
+            midi_output: None,
+            outputs: Outputs::default(),
             metronome: Metronome::default(),
             recorder: Recorder::default(),
         }
@@ -592,6 +603,15 @@ impl<M: Medium> NotesPlayback<M> {
         self.length = length;
     }
 
+    /// **The MIDI output its notes go out of**, by its port's name, or none
+    /// for its instruments: read by the next pass or update. Whether it is
+    /// another than it was.
+    pub fn set_midi_output(&mut self, port: Option<&str>) -> bool {
+        let moved = self.midi_output.as_deref() != port;
+        self.midi_output = port.map(str::to_string);
+        moved
+    }
+
     /// The transport it plays on, or `None` before it has taken one.
     pub fn transport(&self) -> Option<i32> {
         self.transport.get()
@@ -671,10 +691,18 @@ impl<M: Medium> NotesPlayback<M> {
         let Some(lane) = self.lane else {
             return Ok(Vec::new());
         };
-        let placement = placed(sequence);
+        let mut placement = placed(sequence);
+        if let Some(port) = &self.midi_output {
+            for event in &mut placement.events {
+                outputs::send_to(&mut event.keys, port);
+            }
+        }
+        let made = self.outputs.ops(&self.applier, &placement, EDITOR);
+        let mut steps = self.applier.apply(made, ids)?;
+        let placement = outputs::routed(&self.applier, placement);
         let plan = note_curves::plan(&placement, rate).scoped(lane);
         let ops = self.curves.ops(&plan, EDITOR, pass);
-        let mut steps = self.applier.apply(ops, ids)?;
+        steps.extend(self.applier.apply(ops, ids)?);
         let slots = self.curves.slots(&plan, &self.applier);
         let given = self.held.give(lane, data(&placement, rate, &slots));
         steps.extend(self.plain(given.into_iter().collect()));
@@ -1055,6 +1083,7 @@ impl<M: Medium> NotesPlayback<M> {
             steps.extend(self.command("/transport_loop", vec![]));
             steps.extend(self.command("/transport_end", vec![]));
             let mut ops = self.curves.teardown();
+            ops.extend(self.outputs.teardown());
             ops.push(Op::Free {
                 handle: EDITOR.into(),
                 forget: vec![GOVERNED.into()],

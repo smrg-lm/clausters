@@ -1169,12 +1169,22 @@ class GuiHost:
 
     def midi_inputs(self, timeout: float = 5.0) -> "list[str]":
         """``/gui_midi_inputs``: **the MIDI inputs there are**, by name: the
-        devices connected and what other programs route into the host's port.
-        A track or a roll takes one by its name
+        devices connected and the fixed ports the preferences name
+        (``set_preferences({"midi": {"inputs": [...]}})``). A track or a roll
+        takes one by its name
         (`clausters.gui.editing.MultitrackEditor.midi_input`).
 
         Raises `clausters.errors.ReplyTimeout` past ``timeout``."""
         return list(self._app_request("/gui_midi_inputs", timeout=timeout) or [])
+
+    def midi_outputs(self, timeout: float = 5.0) -> "list[str]":
+        """``/gui_midi_outputs``: **the MIDI outputs there are**, by name, as
+        `midi_inputs` lists the inputs. A track, a box of notes, a roll or a
+        score plays out of one by its name
+        (`clausters.gui.editing.MultitrackEditor.midi_output`).
+
+        Raises `clausters.errors.ReplyTimeout` past ``timeout``."""
+        return list(self._app_request("/gui_midi_outputs", timeout=timeout) or [])
 
     def app_windows(self, timeout: float = 5.0) -> list:
         """``/gui_app_list``: **the applications' windows this host holds**,

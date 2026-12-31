@@ -1133,14 +1133,14 @@ abstract class Held {
 const REGION_FIELDS = ["id", "position", "length", "content", "name", "layer",
     "fade_in", "fade_out", "muted", "level", "pan", "color", "automation",
     "snap", "lock", "timebase", "reverse", "matrix", "group", "link", "effects",
-    "processed", "keep_pitch", "pitch", "formants",
+    "processed", "keep_pitch", "pitch", "formants", "midi_output",
 ];
 
 /** The fields a track writes under their own names. */
 const TRACK_FIELDS = ["id", "name", "comment", "take_lanes", "active", "automation", "muted",
     "soloed", "level", "pan", "width", "color", "channels", "config", "effects", "feed",
     "output", "sends", "children", "folder", "route_children", "solo_safe", "hidden", "instrument",
-    "frozen", "timebase", "record_inputs", "midi_input", "record_safe", "monitor", "automation_mode"];
+    "frozen", "timebase", "record_inputs", "midi_input", "midi_output", "record_safe", "monitor", "automation_mode"];
 
 /** **What a region's lock holds** ({@link Region.lock}). */
 export interface RegionLock {
@@ -1445,6 +1445,15 @@ export class Region extends Held {
     /** **Whether its formants are kept** when it is transposed. Changed by the editor's `keepFormants`. */
     get formants(): boolean {
         return this.#fields().formants === true;
+    }
+
+    /**
+     * **The MIDI output a box of notes plays out of**, by its name, in place
+     * of its track's ({@link Track.midiOutput}); `undefined` for the track's.
+     * Changed by the editor's `regionMidiOutput`.
+     */
+    get midiOutput(): string | undefined {
+        return this.#fields().midi_output as string | undefined;
     }
 
     /**
@@ -1947,6 +1956,20 @@ export class Track extends Held {
 
     set midiInput(name: string | undefined) {
         this.#set("midi_input", name || undefined, "set a track's MIDI input");
+    }
+
+    /**
+     * **The MIDI output its notes go out of**, by its name
+     * (`GuiHost.midiOutputs`), connected or not, in place of its instrument;
+     * `undefined` for the instrument. A note that names an instrument of its
+     * own keeps it, and a render of the multitrack has none of what goes out.
+     */
+    get midiOutput(): string | undefined {
+        return this.found(true).midi_output as string | undefined;
+    }
+
+    set midiOutput(name: string | undefined) {
+        this.#set("midi_output", name || undefined, "set a track's MIDI output");
     }
 
     /** **Never recorded on**: a window refuses to arm it. */

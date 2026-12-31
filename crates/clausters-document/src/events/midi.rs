@@ -33,7 +33,7 @@ use clausters_core::wire::midi::Message;
 use super::{CurveKind, Event, EventSequence, MidiSpec};
 use crate::multitrack::Automation;
 use crate::multitrack::nodes::value_at;
-use crate::timebase::Beat;
+use crate::timebase::{Beat, Second};
 use crate::{NodeId, Opaque, Point};
 
 /// A channel's bend range, in semitones, when no RPN 0 sets it.
@@ -406,6 +406,57 @@ fn sampled<T: PartialEq>(
     out
 }
 
+/// **One curve as the messages of one channel** ([`spoken`]), in seconds.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Spoken {
+    /// What sets the bend range it needs, where MIDI's own does not reach.
+    pub range: Vec<Vec<u8>>,
+    /// Each message and its second, in order.
+    pub said: Vec<(f64, Vec<u8>)>,
+}
+
+/// **The curve over `target` through `points`, said on `channel`** as a file of
+/// it says it, for a player that sends it as it plays: the pressure of note
+/// `key` alone where one is given. A curve no message is the shape of (a
+/// control's) says nothing.
+#[must_use]
+pub fn spoken(target: &Value, points: &[Point<Second>], channel: u8, key: Option<u8>) -> Spoken {
+    let kind = CurveKind::of(target);
+    // a ramp is read as finely on the seconds as a file is on the beats
+    let points: Vec<Point<Beat>> = (points.iter())
+        .map(|p| Point {
+            at: Beat(p.at.0),
+            value: p.value,
+            data: p.data.clone(),
+        })
+        .collect();
+    let bends = match kind {
+        CurveKind::Bend => bend_reach(&points),
+        _ => CHANNEL_BEND,
+    };
+    let range = match bends > CHANNEL_BEND {
+        true => set_range(channel, bends).to_vec(),
+        false => Vec::new(),
+    };
+    let last = points.last().map_or(0.0, |p| p.at.0);
+    let said = sampled(&points, resting(kind), 0.0, last, 0.0, |v| {
+        message(kind, channel, key, v, bends)
+    });
+    Spoken { range, said }
+}
+
+/// The range a bend through `points` needs, in semitones, MIDI's own at least.
+fn bend_reach(points: &[Point<Beat>]) -> f64 {
+    let goes = points.iter().map(|p| p.value.abs());
+    goes.fold(0.0, f64::max).ceil().clamp(CHANNEL_BEND, 127.0)
+}
+
+/// The messages that set `channel`'s bend range (RPN 0).
+fn set_range(channel: u8, range: f64) -> [Vec<u8>; 4] {
+    [(101, 0), (100, 0), (6, range as u8), (38, 0)]
+        .map(|(cc, value)| vec![0xB0 | channel & 0x0F, cc, value])
+}
+
 /// **A sequence as the messages a file of it holds**, in beats, sorted: its
 /// events, its automation on its channels and its notes' own -- as the
 /// spec says it, MIDI 1.0 when it names none (and then a curve 1.0 cannot say
@@ -546,8 +597,7 @@ pub(super) fn write(
     // each channel's range: what the file sets, or what its bends go to
     let mut bends = ranges.clone();
     for curve in drawn().filter(|c| CurveKind::of(&c.target.0) == CurveKind::Bend) {
-        let goes = (curve.points.iter()).map(|p| p.value.abs());
-        let needed = goes.fold(0.0, f64::max).ceil().min(127.0);
+        let needed = bend_reach(&curve.points);
         for channel in channels_of(curve) {
             let range = bends.entry(channel).or_insert(CHANNEL_BEND);
             *range = range.max(needed);
@@ -559,9 +609,8 @@ pub(super) fn write(
         .collect();
     set.sort_by_key(|(channel, _)| *channel);
     for (channel, range) in set {
-        for (cc, value) in [(101, 0), (100, 0), (6, range as u8), (38, 0)] {
-            out.push((0.0, Order::Configure, vec![0xB0 | channel, cc, value]));
-        }
+        let messages = set_range(channel, range).into_iter();
+        out.extend(messages.map(|bytes| (0.0, Order::Configure, bytes)));
     }
     for curve in drawn() {
         let kind = CurveKind::of(&curve.target.0);

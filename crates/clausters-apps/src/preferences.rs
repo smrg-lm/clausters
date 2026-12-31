@@ -12,7 +12,8 @@
 //! **They are each application's own** ([`Preferences::sections`]): the audio editor's, the
 //! multitrack's, the roll's and the score's, by the word a client opens
 //! each with. The engine they play on has its own too ([`engine`]), shown in
-//! every application's window ([`Preferences::shown_in`]). A program over the
+//! every application's window ([`Preferences::shown_in`]), and so have the
+//! MIDI ports ([`midi`]), shown in those that play notes. A program over the
 //! same host composes the same window over sections of its own, as the code
 //! editor does.
 //!
@@ -33,6 +34,7 @@ use std::collections::BTreeMap;
 use serde_json::{Map, Value, json};
 
 pub mod engine;
+pub mod midi;
 mod rows;
 mod shown;
 
@@ -134,6 +136,10 @@ pub enum Kind {
     /// window is shown ([`Shown::offer`]); any name is taken and kept, since
     /// what is unplugged today is there tomorrow.
     Named(Vec<String>),
+    /// **Several names**, as many as are wanted up to `most`: how many there
+    /// are, each to be typed over and each to be taken out. One made is
+    /// `word` and its number.
+    Names { word: String, most: usize },
     /// A file or a folder, shown and not typed: what its buttons change.
     Path,
 }
@@ -205,6 +211,30 @@ impl Row {
         Self::new(key, label, Kind::Named(Vec::new()), json!(""))
     }
 
+    /// Several names, one until chosen, each `word` and its number until it
+    /// is typed over.
+    #[must_use]
+    pub fn names(key: &str, label: &str, word: &str, most: usize) -> Self {
+        let word = word.to_string();
+        let mut row = Self::new(key, label, Kind::Names { word, most }, Value::Null);
+        row.factory = row.counted(&Value::Null, 1);
+        row
+    }
+
+    /// **`held` as `count` names**: the last ones taken out, or as many as are
+    /// missing made, each with the first number no other has.
+    pub(crate) fn counted(&self, held: &Value, count: usize) -> Value {
+        let mut names = listed_names(held);
+        if let Kind::Names { word, most } = &self.kind {
+            names.truncate(count);
+            while names.len() < count.min(*most) {
+                let mut made = (1..).map(|n| format!("{word} {n}"));
+                names.extend(made.find(|name| !names.contains(name)));
+            }
+        }
+        json!(names)
+    }
+
     /// A file or a folder, which its buttons change.
     #[must_use]
     pub fn path(key: &str, label: &str, buttons: &[(&str, &str)]) -> Self {
@@ -266,6 +296,23 @@ impl Row {
                 .filter(|n| (*min..=*max).contains(n))
                 .map(Value::from)
                 .ok_or_else(|| format!("{key} is a number from {min} to {max}, not {value}")),
+            Kind::Names { most, .. } => {
+                // a count alone is that many of the names a new one has
+                if let Some(count) = value.as_u64().filter(|n| *n <= *most as u64) {
+                    return Ok(self.counted(&Value::Null, count as usize));
+                }
+                let names = listed_names(value);
+                let named = names.iter().all(|name| !name.trim().is_empty());
+                let apart = (1..names.len()).all(|i| !names[..i].contains(&names[i]));
+                let whole = value
+                    .as_array()
+                    .is_some_and(|list| list.len() == names.len());
+                (whole && names.len() <= *most && named && apart)
+                    .then(|| json!(names))
+                    .ok_or_else(|| {
+                        format!("{key} is up to {most} names, no two alike, not {value}")
+                    })
+            }
             Kind::Text | Kind::Path | Kind::Named(_) => value
                 .as_str()
                 .map(Value::from)
@@ -296,6 +343,8 @@ impl Row {
                 // past the names is the one it has and nobody found
                 index => names.get(index - 1).map(|name| json!(name)),
             },
+            // read against the names there are ([`Self::counted`])
+            Kind::Names { .. } => None,
             Kind::Path => None,
         }
     }
@@ -314,6 +363,8 @@ impl Row {
                 "min": min, "max": max, "step": step}),
             Kind::Text => json!({"type": "text"}),
             Kind::Named(_) => json!({"type": "choice"}),
+            Kind::Names { most, .. } => json!({"type": "number", "stepper": true,
+                "min": 0, "max": most, "step": 1}),
             Kind::Path => json!({"type": "label", "variant": "path"}),
         };
         if let Some(map) = widget.as_object_mut() {
@@ -338,6 +389,7 @@ impl Row {
                 ]);
             }
             Kind::Switch => ("value", json!(u8::from(value == &json!(true)))),
+            Kind::Names { .. } => ("value", json!(listed_names(value).len())),
             Kind::Choice(_) => ("index", json!(self.index_of(value).unwrap_or(0))),
             Kind::Number { .. } | Kind::Text => ("value", value.clone()),
             Kind::Path => ("text", json!(value.as_str().unwrap_or_default())),
@@ -361,6 +413,15 @@ fn offered(names: &[String], name: &str) -> (Vec<String>, usize) {
         names.len()
     });
     (options, at + 1)
+}
+
+/// The names `value` lists.
+pub(crate) fn listed_names(value: &Value) -> Vec<String> {
+    let names = value.as_array().into_iter().flatten();
+    names
+        .filter_map(Value::as_str)
+        .map(str::to_string)
+        .collect()
 }
 
 /// Whether two values are one: numbers by what they come to, since `1` and
@@ -482,6 +543,10 @@ pub const SCORE: &str = "score";
 /// as each has ([`engine`]).
 pub const ENGINE: &str = "engine";
 
+/// The MIDI ports they hear and play out of, which are the program's
+/// ([`midi`]).
+pub const MIDI: &str = "midi";
+
 /// **What was chosen**, by application and key, whatever was not being the
 /// application's own.
 #[derive(Clone, PartialEq)]
@@ -520,12 +585,23 @@ impl Preferences {
     }
 
     /// **What the window of application `app` shows**: its own sections, and
-    /// the engine's where the table declares them.
+    /// the engine's and, in one that plays notes, the MIDI ports', where the
+    /// table declares them.
     #[must_use]
     pub fn shown_in(&self, app: &str) -> Vec<Section> {
-        let engine = self.sections(ENGINE).iter();
-        let engine = engine.map(|section| section.clone().of(ENGINE));
-        self.sections(app).iter().cloned().chain(engine).collect()
+        let ports = [MULTITRACK, NOTES, SCORE].contains(&app).then_some(MIDI);
+        let shared = [ENGINE].into_iter().chain(ports);
+        let shared = shared.flat_map(|word| {
+            let sections = self.sections(word).iter();
+            sections.map(move |section| section.clone().of(word))
+        });
+        self.sections(app).iter().cloned().chain(shared).collect()
+    }
+
+    /// Several names ([`Kind::Names`]).
+    #[must_use]
+    pub fn names(&self, app: &str, key: &str) -> Vec<String> {
+        listed_names(&self.get(app, key))
     }
 
     /// The preference `key` of application `app`.

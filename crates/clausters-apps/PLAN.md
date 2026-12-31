@@ -3681,33 +3681,6 @@ holds what is open.
   mapping it is with a direction that changes while it plays. To settle: the
   gesture (a tool, or a modifier on the ruler) and its verb.
 
-- ⬜ **MIDI ports for each application** *(found 2026-12-29, choosing the MIDI
-  input of a track and of a roll)*. The server has a port of its own and the
-  applications share one, `clausters-gui`: another program that plays into it
-  reaches the multitrack and the roll alike, and a track tells one program from
-  another and not two streams of the same one. Two things hold in every case
-  below: **a port says whose it is**, the server's or the applications', in a
-  patchbay and in the menu that chooses an input, since the two take MIDI
-  apart and a keyboard wired to the wrong one is heard by nobody; and a port
-  is made at any moment, so **more are made as they are asked for**, and one
-  made stays until the program quits or it is freed. The ways to do it:
-
-  1. **Ports a person makes and names**, in the preferences: each is one more
-     name in the list a track or a roll chooses its input from, made from that
-     same list and opened again as the host starts. `clausters-gui` is the first. It
-     needs no new rule in a track, a roll or a file, and it is the way
-     **recommended**.
-  2. **A port for each application**, `clausters-multitrack` and
-     `clausters-notes`, always there. Nothing to set up, and two tracks or two
-     rolls still share one.
-  3. **A port for each window or track.** It says the most in a patchbay and
-     comes and goes with what is open, which loses the wires made by hand.
-
-  To settle: whether the list is the program's or the project's; what two hosts
-  on one machine call their ports; whether the devices are wired to the first
-  port alone; and whether the applications get ports to play out of, which they
-  have none of. A page makes no port, so there the list is the browser's.
-
 ## Found by use: the running list of fixes
 
 These are not milestones and they are not future directions. They are what

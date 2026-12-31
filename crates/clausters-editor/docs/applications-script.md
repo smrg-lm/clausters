@@ -142,6 +142,18 @@ the web `Session.live(undefined, { engine: host })`) goes on with it: its
 clock, its defs and its buffers stay, `server.sample_rate` is the new one, and
 the nodes it had are ended, each with its `/node_end`.
 
+`"midi"` is the [fixed ports](applications.md#midi-ports) of the applications,
+`inputs` and `outputs`: the names, or how many. The list given is the one there
+is, so a name left out closes its port:
+
+```python
+host.set_preferences({"midi": {"inputs": ["Keys", "Pads"], "outputs": 1}})
+print(host.midi_inputs(), host.midi_outputs())   # these, and the devices
+```
+
+They are of the desktop's host. A page has the browser's devices alone, and
+what is asked for here is kept and opens nothing.
+
 ## Windows nobody holds
 
 A window opened from the bar or the tree belongs to the host, not to a script.

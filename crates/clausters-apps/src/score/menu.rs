@@ -432,6 +432,10 @@ fn document_entries(state: &State<'_>) -> Value {
                     entry["checked"] = json!(state.looping);
                 }
             }
+            entries.push(sep());
+            entries.extend(crate::transport::midi_outputs(
+                clausters_editing::verbs::SCORE,
+            ));
             entries
         }),
         sub(
@@ -698,7 +702,14 @@ mod tests {
             let verb = entry["verb"].as_str().expect("a verb");
             // the look and the preferences are the host's, which performs
             // them and tells no editor
-            if crate::chrome::LOOK.contains(&verb) || verb == crate::preferences::VERB {
+            if crate::chrome::LOOK.contains(&verb)
+                || [crate::preferences::VERB, crate::transport::MIDI_PORTS].contains(&verb)
+            {
+                continue;
+            }
+            // the MIDI output is the window's own, which `pick` takes
+            // before it reads any other
+            if verb == crate::transport::MIDI_OUTPUT {
                 continue;
             }
             // the clipboard's are asked of the page, which the window's verbs

@@ -857,14 +857,14 @@ pub unsafe extern "C" fn clausters_midi_free(ptr: *mut u8, len: usize) {
 // The client sub-part 2 surface: a virtual MIDI output port other apps/devices
 // subscribe to. An opaque handle (the same pattern as the embed ABI's
 // `clausters_open`) crosses the boundary; raw channel-voice bytes go out.
-// Public: an in-process Rust consumer (the GUI host) uses `live::Inputs`
+// Public: an in-process Rust consumer (the GUI host) uses `live::Ports`
 // directly through its safe methods, beside the C ABI.
 #[cfg(all(feature = "live", unix))]
-mod live_inputs;
+mod ports;
 
 #[cfg(all(feature = "live", unix))]
 pub mod live {
-    pub use super::live_inputs::{Heard, Inputs};
+    pub use super::ports::{Heard, Names, Ports};
 
     use midir::os::unix::VirtualOutput;
     use midir::{MidiOutput, MidiOutputConnection};

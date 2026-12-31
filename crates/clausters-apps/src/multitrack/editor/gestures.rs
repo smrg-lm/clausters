@@ -242,7 +242,14 @@ impl MultitrackEditor {
         if self.window.map(i64::from) == Some(widget)
             || (tag == "quantize" && self.widget.map(i64::from) == Some(widget))
         {
-            let args: Option<RegionArgs> = verb_args(values);
+            let mut args: Option<RegionArgs> = verb_args(values);
+            // a pick of the outputs' list is a name alone
+            if tag == recording::REGION_MIDI_OUTPUT && args.is_none() {
+                args = Some(RegionArgs {
+                    output: crate::transport::midi_port_of(values, "output"),
+                    ..RegionArgs::default()
+                });
+            }
             if args.is_none()
                 && let Some(form) = region_verbs::asks(tag)
             {

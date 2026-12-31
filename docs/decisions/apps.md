@@ -3540,3 +3540,40 @@ takes every input or the one it names.
   the microphone and for MIDI, and a page that asks as it loads is refused.
 - **A server whose port cannot open goes on without it** where nobody asked for
   one: a machine without a sequencer still plays.
+
+## A MIDI port is of the program that takes it, and the fixed ones are preferences (2026-12-31)
+
+**Context.** The applications shared one input port, `clausters-gui`, and the
+server had one. Two programs playing into the applications could be told
+apart, two streams of one could not, and nothing the applications played left
+by MIDI. Ports a person makes, a port for each application and a port for each
+window or track were the three ways written down.
+
+**Decision.** A port belongs to the program that takes what comes in by it: to
+the server where the server receives it, to the applications where they do and
+send it on. The applications have one set for all of them, in one client,
+`clausters-gui`: **fixed ports**, inputs and outputs, that the preferences
+make, name and close, one of each to begin with; and **a port for each device**
+each way, for as long as it is connected. A track, a box, a roll and a score
+choose among them by name. This takes the place of the one port of ["The ports
+are open from the start, and an input is chosen by its
+name"](#the-ports-are-open-from-the-start-and-an-input-is-chosen-by-its-name-2026-12-29),
+and keeps the rest of it.
+
+- **The list is the program's and not the project's.** A port is wired in the
+  machine's patchbay, which a project knows nothing of. What a file keeps is
+  the name chosen, and one that is not there stays chosen.
+- **Not a port for each window or track**: it comes and goes with what is
+  open, and the wires made to it by hand go with it.
+- **A device has its own port instead of being wired to a common one**, so a
+  patchbay shows what is heard from where, and unplugging it closes that and
+  nothing else.
+- **An output takes the place of the instrument, box by box.** A box follows
+  its track until it names its own, on a track of sound too, since what can be
+  played out is asked of what the box holds and not of the track's kind.
+- **The application sends, not the audio thread.** A node of the engine takes
+  the notes where an instrument would, so a mute, a solo, a loop, the pedal
+  and a stop are those of any note, and says them as MIDI with their sample;
+  the application's thread sends each at the instant that sample is heard. A
+  render has no such instant, and leaves them out.
+- **A page has the browser's devices alone.** Web MIDI makes no port.

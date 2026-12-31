@@ -310,7 +310,7 @@ JavaScript:
 | `set_staff`, `group` | over the staves |
 | `transform(name, ...)`, `operate(op)` | a transformation, and any operation of the model |
 | `set_page`, `page`, `layout`, `set_text` | the page |
-| `play`, `pause`, `resume`, `stop`, `playing`, `transport`, `stop_at_end`, `metronome` | the transport |
+| `play`, `pause`, `resume`, `stop`, `playing`, `transport`, `stop_at_end`, `metronome`, `set_midi_output`, `midi_output` | the transport, and the MIDI output it plays out of |
 | `new_file`, `open_file`, `close_file`, `save`, `export`, `unsaved`, `has_document` | the File menu |
 
 The client books explain the symbolic score and its model at length:

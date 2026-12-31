@@ -99,7 +99,11 @@ impl Editing {
             },
         };
         let mut ran = Ran::default();
+        self.send_roll(member, &mut roll);
         let open = self.roll_run(member, &mut roll, action, ids, &mut ran);
+        if open && self.send_roll(member, &mut roll) {
+            self.roll_update(member, &mut roll, ids);
+        }
         self.hear_roll(member, &mut roll, ids);
         // **a display panel whose lanes moved is drawn again**, whatever
         // moved them: a switch is a widget, which no correction adds
@@ -852,6 +856,17 @@ impl Editing {
         ran.effects.push(effect("placed", json!({ "at": at })));
     }
 
+    /// **The roll's notes go out of the MIDI output its window chose**, or
+    /// play their instruments. Whether that is another than it was.
+    fn send_roll(&self, member: MemberId, roll: &mut Roll) -> bool {
+        roll.playback.set_midi_output(match self.member(member) {
+            Some(Member::Notes(editor)) => editor.midi_output(),
+            #[cfg(feature = "notation")]
+            Some(Member::Score(editor)) => editor.midi_output(),
+            _ => None,
+        })
+    }
+
     /// The roll's lane takes its sequence again, as it now is, and its cursor
     /// stays on its beat, which a tempo changed may have put at another time.
     pub(super) fn roll_update(&self, member: MemberId, roll: &mut Roll, ids: &mut IdSpaces) {
@@ -996,7 +1011,11 @@ impl Editing {
             },
         };
         let mut ran = Ran::default();
+        self.send_roll(member, &mut roll);
         if self.score_run(member, &mut roll, action, ids, &mut ran) {
+            if self.send_roll(member, &mut roll) {
+                self.roll_update(member, &mut roll, ids);
+            }
             self.rolls.insert(member, roll);
         } else {
             let _ = roll.playback.close(ids);

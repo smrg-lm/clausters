@@ -328,6 +328,9 @@ The verdict is one of three:
 | `multitrack` | `track_timebase_stretched` | `MultitrackEditor.track_timebase` | `MultitrackEditor.trackTimebase` | **api** — `track_timebase("stretched")` |
 | `multitrack` | `record_inputs` | `MultitrackEditor.record_inputs` | `MultitrackEditor.recordInputs` | **api** — `record_inputs(track, inputs)`, counted from zero; the window's form counts from one; on the structure, `Track.record_inputs` |
 | `multitrack` | `midi_input` | `MultitrackEditor.midi_input` | `MultitrackEditor.midiInput` | **api** — `midi_input(track, name=)`, every input with none given; on the structure, `Track.midi_input`; the inputs there are, `GuiHost.midi_inputs` |
+| `multitrack` | `midi_output` | `MultitrackEditor.midi_output` | `MultitrackEditor.midiOutput` | **api** — `midi_output(track, name=)`, its instrument with none given; on the structure, `Track.midi_output`; the outputs there are, `GuiHost.midi_outputs` |
+| `multitrack` | `midi_ports` | — | — | **n/a** — the program's fixed ports, the host's window of the preferences at its MIDI section; a client names them with `GuiHost.set_preferences({"midi": {"inputs": [...], "outputs": [...]}})` (`setPreferences`), and `verb("midi_ports")` shows the window |
+| `multitrack` | `region_midi_output` | `MultitrackEditor.region_midi_output` | `MultitrackEditor.regionMidiOutput` | **api** — `region_midi_output(name=, regions=)`, their track's with none given; read as `Region.midi_output` |
 | `multitrack` | `automation_off` | `MultitrackEditor.automation_mode` | `MultitrackEditor.automationMode` | **api** — `automation_mode("off", tracks=)`; on the structure, `Track.automation_mode` |
 | `multitrack` | `automation_read` | `MultitrackEditor.automation_mode` | `MultitrackEditor.automationMode` | **api** — `automation_mode("read")` |
 | `multitrack` | `automation_touch` | `MultitrackEditor.automation_mode` | `MultitrackEditor.automationMode` | **api** — `automation_mode("touch")`: a hand on a control a curve moves writes while it holds it |
@@ -370,6 +373,8 @@ The verdict is one of three:
 | `notes` | `record` | `NotesEditor.record`, `NotesEditor.recording` | `NotesEditor.record`, `NotesEditor.recording` | **api** — what is played at the MIDI input, and the same verb ends it; `recording` reads whether one is being written |
 | `notes` | `arm` | `NotesEditor.arm`, `NotesEditor.armed` | `NotesEditor.arm`, `NotesEditor.armed` | **api** — `arm(on=)`, the other state with none given; the window's state, no edit; `armed` reads it |
 | `notes` | `midi_input` | `NotesEditor.set_midi_input`, `NotesEditor.midi_input` | `NotesEditor.setMidiInput`, `NotesEditor.midiInput` | **api** — the input by name, every one with none given; the window's state, no edit; `midi_input` reads it |
+| `notes` | `midi_output` | `NotesEditor.set_midi_output`, `NotesEditor.midi_output` | `NotesEditor.setMidiOutput`, `NotesEditor.midiOutput` | **api** — the output by name, the notes' instruments with none given; the window's state, no edit; `midi_output` reads it |
+| `notes` | `midi_ports` | — | — | **n/a** — as the multitrack's |
 | `notes` | `settings_default` | — | — | **n/a** — the display settings made what a new roll starts with, a choice of the reader's for every window; a client sets the same with `GuiHost.set_preferences` (`setPreferences`), and `verb("settings_default")` makes it |
 | `notes` | `show_panel` | `HostedEditor.show_panel` | `HostedEditor.showPanel` | **api** — `show_panel(name)`: a panel of the window shown by its name, which `panels` lists with whether each is shown; a name the window has none by is refused |
 | `notes` | `hide_panel` | `HostedEditor.hide_panel` | `HostedEditor.hidePanel` | **api** — `hide_panel(name)`, as its close mark |
@@ -459,6 +464,8 @@ The verdict is one of three:
 | `notes` | `dynamic_f` | `NotesEditor.dynamic` | `NotesEditor.dynamic` | **api** — `dynamic("f")` |
 | `notes` | `dynamic_ff` | `NotesEditor.dynamic` | `NotesEditor.dynamic` | **api** — `dynamic("ff")` |
 | `notes` | `dynamic_none` | `NotesEditor.dynamic` | `NotesEditor.dynamic` | **api** — `dynamic(None)`; on the web `dynamic(null)` |
+| `score` | `midi_output` | `ScoreEditor.set_midi_output`, `ScoreEditor.midi_output` | `ScoreEditor.setMidiOutput`, `ScoreEditor.midiOutput` | **api** — as the roll's |
+| `score` | `midi_ports` | — | — | **n/a** — as the multitrack's |
 | `score` | `show_panel` | `HostedEditor.show_panel` | `HostedEditor.showPanel` | **api** — `show_panel(name)`: a palette shown by its name (`notes`, `accidentals`, `articulations`, ...), which `panels` lists with whether each is shown; a name the window has none by is refused |
 | `score` | `hide_panel` | `HostedEditor.hide_panel` | `HostedEditor.hidePanel` | **api** — `hide_panel(name)`, as a palette's close mark |
 | `score` | `toggle_panel` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel(name)`, as its entry of View > Palettes |

@@ -240,7 +240,7 @@ fn host_on_a_card(kept: &Kept, mut late: bool) -> Host {
         AppEngine::on(Box::new(Card(vec![48_000, 96_000])), config, None)
             .map(|engine| Arc::new(Mutex::new(engine)))
     });
-    let mut audio = AudioHost::new(make, host.app_wake.clone());
+    let mut audio = AudioHost::new(make, host.app_front.clone());
     audio.preferences = host.preferences.chosen();
     audio.workers = Some(0);
     host.audio = Some(audio);
@@ -526,4 +526,83 @@ fn a_page_is_scrolled_to_a_cursor_put_out_of_sight() {
         json!({"do": {"verb": "locate", "at": 0.0}}),
     );
     assert!(down(&host) < end * 0.5, "{} of {end}", down(&host));
+}
+
+/// **The program's MIDI ports are made and closed from a roll's window**: its
+/// `MIDI ports...` opens the preferences there, a name still being typed as the
+/// window closes is the port's, and the front takes what it is to keep. The
+/// roll's list of outputs then says them, with the one chosen in force.
+#[test]
+fn the_midi_ports_are_chosen_from_a_roll_s_window() {
+    use crate::host::menu::{Entry, EntryKind};
+    use crate::host::midi_ports::PortNames;
+    let kept = Kept::default();
+    let mut host = host();
+    host.keep_preferences(Box::new(kept.clone()));
+    let names = |inputs: &[&str], outputs: &[&str]| PortNames {
+        inputs: inputs.iter().map(|name| (*name).to_string()).collect(),
+        outputs: outputs.iter().map(|name| (*name).to_string()).collect(),
+    };
+    assert_eq!(host.midi_fixed(), names(&["MIDI In 1"], &["MIDI Out 1"]));
+    assert_eq!(host.take_midi_fixed(), None, "as they are opened");
+    let from = ClientId::Udp(([127, 0, 0, 1], 9000).into());
+    let def_id = opened_app(&mut host, from, 1, "notes", two_notes());
+
+    // a list opened before the front has ports says it has none
+    let listed = |host: &Host| -> Vec<(String, bool)> {
+        let entry = json!([{"label": "MIDI output", "verb": "midi_output",
+            "midi_outputs": "The Instrument"}]);
+        let mut entries = crate::host::menu::parse(&entry);
+        host.action_entries(def_id, &mut entries);
+        let EntryKind::Submenu(list) = &entries[0].kind else {
+            panic!("the list");
+        };
+        let rows = list.iter().filter(|entry| !entry.is_separator());
+        rows.map(|entry: &Entry| (entry.label.clone(), entry.marked()))
+            .collect()
+    };
+    assert!(!host.midi_looked_for());
+    let closed = listed(&host);
+    assert_eq!(closed[0], ("The Instrument".to_string(), true));
+    assert_eq!(closed[1].0, "MIDI is not open");
+    assert!(host.midi_looked_for());
+
+    command(&mut host, def_id, "midi_ports");
+    let dialog = dialog_over(&host, def_id).expect("the preferences are up");
+    let mut fields = Vec::new();
+    fn find(node: &Value, out: &mut Vec<i32>) {
+        if node["type"] == "text" && node["value"].is_string() {
+            out.push(node["id"].as_i64().unwrap() as i32);
+        }
+        for child in node["children"].as_array().into_iter().flatten() {
+            find(child, out);
+        }
+    }
+    find(&dialog, &mut fields);
+    let out = fields[fields.len() / 2];
+    let typed = host.event_message(out, 0, vec![OscType::String("Rack".into())]);
+    assert!(host.deliver(def_id, &typed));
+    assert_eq!(host.take_midi_fixed(), None, "still being typed");
+    let id = dialog["id"].as_i64().unwrap() as i32;
+    let cancel = host.event_message(id, 0, vec![OscType::String("cancel".into())]);
+    assert!(host.deliver(def_id, &cancel));
+    let now = names(&["MIDI In 1"], &["Rack"]);
+    assert_eq!(host.take_midi_fixed(), Some(now.clone()));
+    assert_eq!(host.take_midi_fixed(), None, "once");
+    assert_eq!(kept.json(), json!({"midi": {"outputs": ["Rack"]}}));
+
+    host.midi_ports_are(now);
+    ask(
+        &mut host,
+        def_id,
+        json!({"member": {"verb": "sync", "midi_output": "Rack"}}),
+    );
+    until(&mut host, "the roll never chose its output", |host| {
+        listed(host)
+            == [
+                ("The Instrument".to_string(), false),
+                ("Rack".to_string(), true),
+            ]
+    });
+    host.close_audio(def_id);
 }

@@ -293,7 +293,7 @@ pub(super) struct App {
     pub(super) standalone: bool,
     /// Live MIDI input: the port, open while the host runs.
     #[cfg(feature = "midi")]
-    pub(super) midi_in: Option<clausters_midi::live::Inputs>,
+    pub(super) midi_ports: Option<std::sync::Arc<clausters_midi::live::Ports>>,
     /// What the port's messages go through to become notes.
     #[cfg(feature = "midi")]
     pub(super) midi: crate::host::midi::Reader,
@@ -374,7 +374,7 @@ impl App {
             next_follow: Instant::now(),
             standalone: false,
             #[cfg(feature = "midi")]
-            midi_in: None,
+            midi_ports: None,
             #[cfg(feature = "midi")]
             midi: Default::default(),
             tick_clock: Default::default(),

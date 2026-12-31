@@ -238,6 +238,14 @@ impl Rig {
         peak
     }
 
+    /// What its MIDI outputs sent since this was last asked, by port.
+    fn sent(&self) -> Vec<(String, Vec<u8>)> {
+        let sent = self.held.lock().unwrap().midi_sent();
+        (sent.into_iter())
+            .map(|sent| (sent.port.to_string(), sent.bytes))
+            .collect()
+    }
+
     /// The application's turn.
     fn turn(&mut self) {
         for ran in self.app.landed(&mut self.editing) {
@@ -1191,6 +1199,94 @@ fn a_track_takes_the_midi_input_it_names() {
     rig.blocks(blocks_of(2.0));
     rig.midi_at("Pads", [0x90, 60, 100]);
     assert!(rig.blocks(100) > 0.01, "every input again");
+    rig.clear();
+}
+
+/// **What a track, a box of its notes and what comes in play out of a MIDI
+/// output** is sent there and sounds nowhere else, and a silenced track sends
+/// nothing.
+#[test]
+fn a_track_plays_out_of_a_midi_output() {
+    let mut rig = Rig::over("notes-output", with_notes(), &[]);
+    rig.verb("arm", json!({"track": 1}));
+    rig.act(json!({"verb": "locate", "at": 0.0}));
+    rig.verb("record", json!({}));
+    rig.play(60, 0.25, 0.25);
+    rig.stop();
+    rig.verb("arm", json!({"track": 1}));
+    let pass = |rig: &mut Rig| -> Vec<(String, Vec<u8>)> {
+        rig.act(json!({"verb": "locate", "at": 0.0}));
+        rig.act(json!({"verb": "play", "range": null, "looping": false}));
+        let peak = rig.blocks(blocks_of(0.7));
+        rig.act(json!({"verb": "stop", "mark": 0.0}));
+        rig.blocks(4);
+        let sent = rig.sent();
+        assert_eq!(peak > 0.01, sent.is_empty(), "{peak}, {sent:?}");
+        sent
+    };
+    assert!(pass(&mut rig).is_empty(), "the instrument's");
+    let note = |port: &str| {
+        [vec![0x90, 60, 100], vec![0x80, 60, 0]]
+            .map(|bytes| (port.to_string(), bytes))
+            .to_vec()
+    };
+    rig.verb("midi_output", json!({"track": 1, "output": "Rack"}));
+    assert_eq!(pass(&mut rig), note("Rack"));
+    let region = comp(&rig.multitrack(), 0).regions[0].id.0;
+    let named = json!({"regions": [region], "output": "Drums"});
+    rig.verb("region_midi_output", named);
+    assert_eq!(pass(&mut rig), note("Drums"));
+    rig.act(json!({"verb": "undo"}));
+    assert_eq!(pass(&mut rig), note("Rack"));
+
+    // what comes in goes out as it comes, and a note still down at a stop is
+    // let go
+    rig.verb("arm", json!({"track": 1}));
+    rig.verb("monitor", json!({"track": 1, "monitor": "on"}));
+    rig.blocks(20);
+    rig.midi([0x93, 64, 90]);
+    assert_eq!(rig.blocks(20), 0.0);
+    assert_eq!(rig.sent(), [("Rack".to_string(), vec![0x93, 64, 90])]);
+    rig.midi([0x83, 64, 0]);
+    rig.blocks(20);
+    assert_eq!(rig.sent().len(), 1);
+    rig.act(json!({"verb": "play", "range": null, "looping": false}));
+    rig.blocks(blocks_of(0.35));
+    rig.act(json!({"verb": "stop", "mark": 0.0}));
+    rig.blocks(4);
+    let sent: Vec<_> = rig.sent().into_iter().map(|(_, bytes)| bytes).collect();
+    assert_eq!(sent, [[0x90, 60, 100], [0x80, 60, 64]]);
+    rig.verb("midi_output", json!({"track": 1, "output": ""}));
+    assert!(rig.multitrack().tracks[0].midi_output.is_none());
+    rig.clear();
+}
+
+/// **A roll plays out of the MIDI output its window chose**, from the moment it
+/// is chosen, and so does what comes in at it.
+#[test]
+fn a_roll_plays_out_of_a_midi_output() {
+    let mut notes = a_sequence();
+    let more = json!({"midinote": 50, "dur": 1.0, "amp": 0.5, "channel": 1});
+    notes.events.push(Event::new(1.0, more));
+    let mut rig = Rig::roll("roll-output", &notes);
+    rig.act(json!({"verb": "play", "beat": 0.0, "range": null, "looping": false}));
+    rig.blocks(blocks_of(0.25));
+    assert!(rig.sent().is_empty());
+    rig.verb("midi_output", json!({"output": "Rack"}));
+    rig.blocks(blocks_of(0.4));
+    let sent = rig.sent();
+    assert!(
+        sent.contains(&("Rack".into(), vec![0x91, 50, 64])),
+        "{sent:?}"
+    );
+    rig.act(json!({"verb": "stop", "mark": 0.0}));
+    rig.blocks(4);
+    assert_eq!(rig.sent(), [("Rack".to_string(), vec![0x81, 50, 64])]);
+    rig.verb("arm", json!({}));
+    rig.blocks(20);
+    rig.midi([0x90, 70, 90]);
+    rig.blocks(20);
+    assert_eq!(rig.sent(), [("Rack".to_string(), vec![0x90, 70, 90])]);
     rig.clear();
 }
 

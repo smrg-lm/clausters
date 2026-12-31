@@ -118,8 +118,9 @@ function int32(word: number): number {
  */
 export class ServerMidi {
     /**
-     * Routes MIDI `channel` (`/midi_bind`), 0-255: the 16 MIDI 1.0 channels
-     * and the extended MIDI 2.0 group x channel space.
+     * Routes MIDI `channel` (`/midi_bind`), 0-255: 16 for each of the
+     * server's MIDI ports (a native one's `--midi`), the first's 0-15 and the
+     * second's 16-31, or for each group of a MIDI 2.0 packet.
      *
      * Given an event bus (a number), the channel writes there and makes
      * nothing: whatever reads that bus plays it -- a `Voices` node or a

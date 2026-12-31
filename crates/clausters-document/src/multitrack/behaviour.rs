@@ -45,7 +45,8 @@ pub enum Facet {
     State,
     /// What it is related to: its region group and its linked copies.
     Relations,
-    /// Its effects: the chain its clip inserts.
+    /// Its effects: the chain its clip inserts, and the MIDI output that
+    /// takes its place.
     Effects,
 }
 
@@ -345,6 +346,17 @@ pub const REGION: &[Row] = &[
         reversed: KEEPS,
     },
     Row {
+        field: "midi_output",
+        facet: Facet::Effects,
+        moved: KEEPS,
+        copied: COPIED,
+        trimmed: KEEPS,
+        split: BOTH,
+        joined: FIRST,
+        stretched: KEEPS,
+        reversed: KEEPS,
+    },
+    Row {
         field: "content",
         facet: Facet::Content,
         moved: KEEPS,
@@ -432,6 +444,7 @@ pub(crate) mod tests {
             at: 0.5,
             processes: vec![crate::multitrack::Effect::new(1, "eq")],
         });
+        region.midi_output = Some("Out".into());
         region
             .extra
             .insert("written_later".into(), serde_json::json!(true));

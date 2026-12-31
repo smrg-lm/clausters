@@ -675,16 +675,20 @@ fn ahead(standing: &Standing) -> Vec<(u64, u64)> {
 
 /// **What a lane's `/node_event` says of a channel is the lane's**: a
 /// controller, a bend, a pressure or a program reaches the notes the lane
-/// plays on that node, and is let go with them. An event that names a note
-/// keeps the source it was written with, whose notes those are.
+/// plays on that node, and is let go with them, and so does a note that is
+/// named by its key alone. An event that names a note by its id keeps the
+/// source it was written with, whose notes those are.
 fn of_the_lane(cmds: &mut [Cmd], source: u128) {
     for cmd in cmds {
-        if let Cmd::NodeEvent { event, .. } = cmd
-            && matches!(
-                event.kind,
-                Kind::Controller | Kind::Bend | Kind::Pressure | Kind::Program
-            )
-        {
+        let Cmd::NodeEvent { event, .. } = cmd else {
+            continue;
+        };
+        let whole = match event.kind {
+            Kind::Controller | Kind::Bend | Kind::Pressure | Kind::Program => true,
+            Kind::NoteOn | Kind::NoteOff => event.note_id < 0,
+            _ => false,
+        };
+        if whole {
             event.source = source;
         }
     }

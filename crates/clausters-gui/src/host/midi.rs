@@ -19,7 +19,7 @@
 //!
 //! **An input is known by its name** (`clausters_midi::inputs`), which a front
 //! says of each message and of what is connected
-//! ([`Host::midi_inputs_are`]): a roll or a track listens to every one or to
+//! ([`Host::midi_ports_are`]): a roll or a track listens to every one or to
 //! the one it names, there or not.
 //!
 //! [`Needs::midi`]: crate::host::widget::element::Needs::midi
@@ -35,8 +35,8 @@ use super::seams::BusSource;
 use super::timeline::group_key;
 use super::widget::element::MidiNote;
 
-/// **The port the host offers** other programs, and the name of what a page
-/// hands over itself.
+/// **What the host is called** among the MIDI programs of a machine, and the
+/// name of what a page hands over itself.
 pub const PORT: &str = "clausters-gui";
 
 /// What a front's input goes through: the bytes of the messages in, the notes

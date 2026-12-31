@@ -1,7 +1,8 @@
-//! The page's MIDI **device**: the browser's own inputs (Web MIDI).
+//! The page's MIDI **devices**: the browser's own inputs and outputs (Web
+//! MIDI).
 //!
-//! The desktop front holds a port other programs route into and every device is
-//! wired to; a page has no port to offer, and what it has is every input the
+//! The desktop front holds ports other programs route into, beside every
+//! device's; a page has no port to offer, and what it has is every one the
 //! browser can see. So while some canvas holds an element that reads live
 //! MIDI the page listens to all of them, and what arrives goes through the
 //! shared walk (`crate::host::midi`) -- the reader and the delivery the desktop
@@ -10,19 +11,26 @@
 //!
 //! **The one part with no desktop twin is the permission.** The browser asks
 //! the person before it hands a page its MIDI devices, so the access is asked
-//! for only once a def holds an element that listens -- a page that never
-//! mounts one is never prompted -- and a refusal is said once and leaves the
-//! roll exactly as editable by hand as it was.
+//! for only once a def holds an element that listens, or a list of the ports
+//! is opened, or an application plays out of one -- a page that never does is
+//! never prompted -- and a refusal is said once and leaves the roll exactly as
+//! editable by hand as it was.
+//!
+//! What an application plays goes out here too: its thread is a worker, which
+//! a page's MIDI cannot be reached from, so it leaves its messages for the
+//! main thread ([`Sent`]) with the instant each is due, which the browser
+//! keeps.
 //!
 //! Bytes that come from somewhere other than a device have a door of their own
 //! ([`GuiBridge::midi`]): the page's stand-in for routing into the desktop's
 //! virtual port.
 
 use wasm_bindgen_futures::JsFuture;
-use web_sys::{MidiAccess, MidiInput, MidiMessageEvent};
+use web_sys::{MidiAccess, MidiInput, MidiMessageEvent, MidiOutput};
 
 use super::*;
 use crate::host::midi::PORT;
+use crate::host::midi_ports::PortNames;
 
 /// Where this instance stands with the browser's MIDI inputs.
 #[derive(Default)]
@@ -33,18 +41,25 @@ pub(super) enum MidiDevice {
     /// The access was asked for and the browser -- or the person -- has not
     /// answered.
     Asking,
-    /// Every input is listened to. Held for what dropping it does, which is
-    /// to stop listening -- nothing reads it in between.
-    Open(#[allow(dead_code)] Inputs),
+    /// Every input is listened to, which dropping it stops, and the outputs
+    /// are sent to -- by an application, which a build without them has none of.
+    #[cfg_attr(not(feature = "apps"), allow(dead_code))]
+    Open(Devices),
     /// The access was refused, or this browser has none to give. Kept apart
     /// from `Closed` so a tree change does not ask again while the same
     /// elements wait.
     Refused,
 }
 
-/// The inputs being listened to, and the two handlers that do it. Dropping
-/// this stops listening: the handlers are taken off before the closures go.
-pub(super) struct Inputs {
+/// **What an application's thread sent**, until the page's takes it: the
+/// port, the Unix second it is due and the message.
+#[cfg(feature = "apps")]
+pub(super) type Sent = std::sync::Arc<std::sync::Mutex<Vec<(String, f64, Vec<u8>)>>>;
+
+/// The inputs being listened to, the two handlers that do it, and what reaches
+/// the outputs. Dropping this stops listening: the handlers are taken off
+/// before the closures go.
+pub(super) struct Devices {
     access: MidiAccess,
     on_message: Closure<dyn FnMut(MidiMessageEvent)>,
     _on_state: Closure<dyn FnMut(JsValue)>,
@@ -68,11 +83,27 @@ fn inputs(access: &MidiAccess) -> impl Iterator<Item = MidiInput> {
         .map(JsCast::unchecked_into::<MidiInput>)
 }
 
+/// The outputs `access` has connected now, by the names they are chosen by.
+fn outputs(access: &MidiAccess) -> Vec<(String, MidiOutput)> {
+    let there: Vec<MidiOutput> = (access.outputs().values().into_iter())
+        .filter_map(Result::ok)
+        .map(JsCast::unchecked_into::<MidiOutput>)
+        .filter(|output| output.state() == web_sys::MidiPortDeviceState::Connected)
+        .collect();
+    let listed: Vec<String> = (there.iter())
+        .map(|output| output.name().unwrap_or_default())
+        .collect();
+    let names = clausters_midi::inputs::names(&listed, &[]);
+    (names.into_iter().zip(there))
+        .filter_map(|(name, output)| Some((name?, output)))
+        .collect()
+}
+
 /// What each input of `access` is called, by the browser's id for it.
 type Called = Rc<RefCell<Vec<(String, String)>>>;
 
 /// **Every input of `access` listened to by `handler`**, its name noted in
-/// `called` and the names told to instance `host`. An input unplugged is still
+/// `called` and the names told to instance `host`, the outputs' with them. An input unplugged is still
 /// among the browser's for a while, and is not one there is.
 fn listen_all(access: &MidiAccess, handler: &js_sys::Function, called: &Called, host: HostId) {
     let there: Vec<MidiInput> = inputs(access)
@@ -81,7 +112,7 @@ fn listen_all(access: &MidiAccess, handler: &js_sys::Function, called: &Called, 
     let listed: Vec<String> = (there.iter())
         .map(|input| input.name().unwrap_or_default())
         .collect();
-    let names = clausters_midi::inputs::names(&listed);
+    let names = clausters_midi::inputs::names(&listed, &[]);
     let mut now = Vec::new();
     for (input, name) in there.iter().zip(names) {
         // setting the same handler again changes nothing
@@ -90,13 +121,30 @@ fn listen_all(access: &MidiAccess, handler: &js_sys::Function, called: &Called, 
         now.push((input.id(), name));
     }
     if let Some(proxy) = web_proxy() {
-        let names = now.iter().map(|(_, name)| name.clone()).collect();
-        let _ = proxy.send_event(HostEvent::To(host, WebEvent::MidiInputs(names)));
+        let names = PortNames {
+            inputs: now.iter().map(|(_, name)| name.clone()).collect(),
+            outputs: outputs(access).into_iter().map(|(name, _)| name).collect(),
+        };
+        let _ = proxy.send_event(HostEvent::To(host, WebEvent::MidiPorts(names)));
     }
     *called.borrow_mut() = now;
 }
 
-impl Inputs {
+impl Devices {
+    /// `bytes` out of the output called `to` at the Unix second `at`, or at
+    /// once where that is past; one that is not there sends nothing.
+    #[cfg(feature = "apps")]
+    fn send(&self, to: &str, at: f64, bytes: &[u8]) {
+        let Some((_, output)) = outputs(&self.access).into_iter().find(|(n, _)| n == to) else {
+            return;
+        };
+        let clock = web_sys::window().and_then(|window| window.performance());
+        let ahead = (at * 1000.0 - js_sys::Date::now()).max(0.0);
+        let due = clock.map_or(0.0, |clock| clock.now() + ahead);
+        let bytes = js_sys::Uint8Array::from(bytes);
+        let _ = output.send_with_timestamp(&bytes, due);
+    }
+
     /// Listens to every input of `access` for instance `host`, the ones
     /// plugged in later included.
     fn listen(access: MidiAccess, host: HostId) -> Self {
@@ -134,7 +182,7 @@ impl Inputs {
     }
 }
 
-impl Drop for Inputs {
+impl Drop for Devices {
     fn drop(&mut self) {
         self.access.set_onstatechange(None);
         let ours: &JsValue = self.on_message.as_ref();
@@ -152,7 +200,7 @@ impl Drop for Inputs {
     }
 }
 
-/// Asks the browser for its MIDI inputs and hands the answer back through the
+/// Asks the browser for its MIDI devices and hands the answer back through the
 /// proxy.
 async fn ask(host: HostId) {
     let result = async {
@@ -174,15 +222,26 @@ async fn ask(host: HostId) {
 }
 
 impl WebApp {
-    /// Whether any canvas holds an element that reads live MIDI, or an
-    /// application hears or records it.
+    /// Whether any canvas holds an element that reads live MIDI, an
+    /// application hears or records it, or somebody looked for the ports.
     fn midi_wanted(&self) -> bool {
+        if self.host.midi_looked_for() {
+            return true;
+        }
         #[cfg(feature = "apps")]
         if self.host.applications_take_midi() {
             return true;
         }
         let readers = self.host.midi_readers(self.canvases.keys().copied());
         !readers.is_empty()
+    }
+
+    /// The devices are asked for once something looks for them, whatever the
+    /// trees hold.
+    pub(super) fn midi_sought(&mut self) {
+        if self.host.midi_looked_for() && matches!(self.midi_device, MidiDevice::Closed) {
+            self.sync_midi();
+        }
     }
 
     /// Brings the device in step with the trees: asked for when the first
@@ -200,6 +259,23 @@ impl WebApp {
         }
     }
 
+    /// **What the applications sent goes out**, or is dropped where no output
+    /// is open yet, which is then asked for.
+    #[cfg(feature = "apps")]
+    pub(super) fn send_midi(&mut self) {
+        let sent = std::mem::take(&mut *self.midi_sent.lock().unwrap_or_else(|e| e.into_inner()));
+        if sent.is_empty() {
+            return;
+        }
+        if let MidiDevice::Open(devices) = &self.midi_device {
+            for (to, at, bytes) in &sent {
+                devices.send(to, *at, bytes);
+            }
+        } else {
+            self.host.look_for_midi();
+        }
+    }
+
     /// The browser answered. The elements that asked may be gone by now -- the
     /// person can take as long as they like over a permission -- and then the
     /// access is let go unused.
@@ -208,12 +284,12 @@ impl WebApp {
         self.midi_device = match result {
             Ok(access) if wanted => {
                 log("listening to the browser's MIDI inputs");
-                MidiDevice::Open(Inputs::listen(access, self.id))
+                MidiDevice::Open(Devices::listen(access, self.id))
             }
             Ok(_) => MidiDevice::Closed,
             Err(why) => {
                 if !self.midi_warned {
-                    log(&format!("could not open the browser's MIDI inputs: {why}"));
+                    log(&format!("could not open the browser's MIDI devices: {why}"));
                     self.midi_warned = true;
                 }
                 if wanted {

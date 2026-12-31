@@ -601,6 +601,27 @@ impl CmdTranslator {
         }
     }
 
+    /// **A raw MIDI message of the server's port number `port`**, on the
+    /// channels a binding knows that port's by: 16 for each port before it, as
+    /// a group's are in MIDI 2.0's packets. The MPE zones are the first one's.
+    pub fn translate_midi_port(
+        &mut self,
+        port: u8,
+        bytes: &[u8],
+        cmds: &mut Vec<Cmd>,
+    ) -> Result<(), String> {
+        if port == 0 {
+            return self.translate_midi_bytes(bytes, cmds);
+        }
+        match Message::parse(bytes) {
+            Some(message) => {
+                let message = crate::midi::ChannelVoiceMessage::from(message);
+                self.translate_midi(message.of_group(port), cmds)
+            }
+            None => Ok(()),
+        }
+    }
+
     /// **A raw MIDI message**, as the live input delivers it: through the
     /// zones' decoder, whose per-note messages are a zone's notes and whose
     /// untouched ones are a plain channel's ([`Self::translate_midi`]).

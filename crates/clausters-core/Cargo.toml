@@ -34,6 +34,9 @@ serde = { workspace = true }
 # lines of the audio server and the GUI host, which a page never has.
 clap = { workspace = true, optional = true }
 
+# The clock, which `std::time` does not read on wasm32.
+web-time = { workspace = true }
+
 [features]
 # The command line's shared flags and the parser both binaries read theirs
 # with (`config::cli`).

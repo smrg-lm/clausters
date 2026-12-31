@@ -321,9 +321,10 @@ export class NotesEditor extends SequenceHandler {
      * `beat`; `looping` loops the range, or with none every note; with neither
      * the pass ends where {@link NotesEditor.setEnd} says.
      *
-     * `destination` is for a MIDI port: the application has no MIDI output, so
-     * the sequence is played on this client's clock to that destination instead,
-     * as the MIDI messages a file of it holds, and an edit is heard from the next
+     * `destination` is a MIDI port of this client's, apart from the
+     * application's ({@link NotesEditor.setMidiOutput}): the sequence is played
+     * on this client's clock to that destination instead of on the window's
+     * transport, as the MIDI messages a file of it holds, and an edit is heard from the next
      * play.
      */
     async play(beat?: number, destination?: PlayDestination, pass: Pass = {}): Promise<this> {
@@ -467,6 +468,22 @@ export class NotesEditor extends SequenceHandler {
     /** **The MIDI input the roll takes** ({@link NotesEditor.setMidiInput}), `undefined` for every one. */
     async midiInput(): Promise<string | undefined> {
         return ((await this.coreCall("recording")).midi_input as string | null) ?? undefined;
+    }
+
+    /**
+     * **The MIDI output the roll's notes go out of**, by its name
+     * (`GuiHost.midiOutputs`), in place of their instruments, or the
+     * instruments again when `name` is not given (Transport > MIDI output).
+     * What the armed roll hears goes out of it too. The window's state, so no
+     * edit.
+     */
+    async setMidiOutput(name?: string): Promise<void> {
+        await this.act("set", { call: { verb: "sync", midi_output: name ?? "" } });
+    }
+
+    /** **The MIDI output the roll plays out of** ({@link NotesEditor.setMidiOutput}), `undefined` for the notes' instruments. */
+    async midiOutput(): Promise<string | undefined> {
+        return ((await this.coreCall("recording")).midi_output as string | null) ?? undefined;
     }
 
     /**
@@ -1041,9 +1058,9 @@ export interface NotesEditorOptions extends HostedEditorOptions {
      * step cursor while it is stopped. Each one is an edit of the sequence,
      * like a note a hand drew: recorded, and undone with the rest.
      *
-     * A native host listens to every device connected and to what other
-     * programs route into its port, `clausters-gui`. The host in a page listens to every MIDI input the browser has,
-     * which the browser asks the person's permission for the first time a
+     * A native host listens to every device connected and to its own input
+     * ports, which other programs play into. The host in a page listens to
+     * every MIDI input the browser has, which the browser asks the person's permission for the first time a
      * roll that listens is opened.
      */
     midiIn?: boolean;

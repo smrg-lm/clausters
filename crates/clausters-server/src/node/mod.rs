@@ -13,6 +13,7 @@ use std::sync::atomic::{AtomicI32, AtomicU8, AtomicUsize, Ordering};
 
 mod costs;
 mod index;
+pub mod midi_out;
 pub mod voices;
 
 use crate::dsp::{DoneAction, NodeRequest, ProcessCtx, ReplyMsg, StageMask, TransportCtx};
@@ -577,6 +578,11 @@ impl NodeTree {
             }) = self.slot_mut(idx)
             {
                 node.release_notes(lane, offset);
+                // one the walk does not reach, frozen with its group, says it
+                // now or never
+                if node.has_replies() {
+                    self.enqueue_reply(idx);
+                }
             }
         }
     }
@@ -591,6 +597,25 @@ impl NodeTree {
             }) = self.slot_mut(idx)
             {
                 node.release_transport_notes(transport, offset);
+                // one the walk does not reach, frozen with its group, says it
+                // now or never
+                if node.has_replies() {
+                    self.enqueue_reply(idx);
+                }
+            }
+        }
+    }
+    /// Gives `event` to node `id` as though read from its bus.
+    pub fn note_event(&mut self, id: i32, event: &crate::dsp::events::BusEvent) {
+        let Some(idx) = self.find(id) else { return };
+        if let Some(NodeSlot {
+            kind: NodeKind::Synth { node, .. },
+            ..
+        }) = self.slot_mut(idx)
+        {
+            node.note_event(event);
+            if node.has_replies() {
+                self.enqueue_reply(idx);
             }
         }
     }

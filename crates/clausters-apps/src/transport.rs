@@ -105,6 +105,10 @@ pub const COUNT_IN: &str = "count_in";
 /// The verb of the MIDI input heard and recorded, by its name, or `""` for
 /// every one: a track's in a multitrack, a roll's own.
 pub const MIDI_INPUT: &str = "midi_input";
+/// The verb that chooses the MIDI output the notes go out of, by its name.
+pub const MIDI_OUTPUT: &str = "midi_output";
+/// The verb that shows the program's MIDI ports, in the preferences.
+pub const MIDI_PORTS: &str = "midi_ports";
 /// The verb of the bars played before a recording.
 pub const PRE_ROLL: &str = "pre_roll";
 /// The verb of the span a recording is kept to.
@@ -188,6 +192,7 @@ pub fn entries(scope: &[Verb]) -> Vec<Value> {
     entries.extend(recording(scope).map(|(verb, _)| word(verb)));
     if verbs::find(scope, ARM).is_some_and(|v| v.kind == verbs::ActionKind::Toggle) {
         entries.push(midi_inputs(scope));
+        entries.extend(midi_outputs(scope));
     }
     entries.extend([
         json!("-"),
@@ -209,11 +214,31 @@ pub fn midi_inputs(scope: &[Verb]) -> Value {
     entry
 }
 
-/// **The input a [`MIDI_INPUT`] of `values` chooses**: the name a menu's pick
-/// or a script's `{"input"}` gives, and none for every one.
-pub(crate) fn midi_input_of(values: &[Value]) -> Option<String> {
+/// **The entries of the MIDI outputs**: their list, which the host fills as
+/// it does the inputs' ([`midi_inputs`]), and the program's own ports, made
+/// and closed in the preferences. A page has the browser's and none of its
+/// own.
+pub fn midi_outputs(scope: &[Verb]) -> impl Iterator<Item = Value> {
+    let ports = (!cfg!(target_arch = "wasm32")).then(|| crate::chrome::word(scope, MIDI_PORTS));
+    [midi_output(scope, MIDI_OUTPUT, "The Instrument")]
+        .into_iter()
+        .chain(ports)
+}
+
+/// The list of the MIDI outputs for `verb`, `none` the entry that names none.
+#[must_use]
+pub fn midi_output(scope: &[Verb], verb: &str, none: &str) -> Value {
+    let mut entry = crate::chrome::word(scope, verb);
+    entry["midi_outputs"] = json!(none);
+    entry
+}
+
+/// **The port a MIDI verb of `values` chooses**: the name a menu's pick or a
+/// script's `{"input"}` or `{"output"}` gives, by `key`, and none for every
+/// input, or for no output.
+pub(crate) fn midi_port_of(values: &[Value], key: &str) -> Option<String> {
     let named = match crate::turn::verb_args::<Value>(values) {
-        Some(args) => args["input"].as_str().map(str::to_string),
+        Some(args) => args[key].as_str().map(str::to_string),
         None => values.first().map(crate::turn::text),
     };
     named.filter(|name| !name.is_empty())

@@ -244,6 +244,11 @@ or, with the loop on (`L`), over and over. One note selected is where the play
 starts. With nothing selected it plays from the cursor to the end. Stop at end
 is on, since a score ends with its last bar.
 
+Transport → **MIDI output** plays it out of a MIDI output, one of the
+application's own or a device, in place of its instruments, for as long as the
+window is open. **MIDI ports...** makes and closes the application's own
+([MIDI ports](applications.md#midi-ports)).
+
 
 ## From a script
 

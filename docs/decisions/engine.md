@@ -843,3 +843,29 @@ machine, none of 30001.
   held off its core until the callback ended, and the callback waits for it.
 - **Not a pinned CPU**: one CPU keeps the thread where its neighbour is busy,
   and says nothing to the kernel about that neighbour.
+
+## The server's MIDI ports are fixed at boot, and no command makes one (2026-12-31)
+
+**Context.** The server opened one MIDI input port. More than one had to come
+from somewhere: a command, or an option of its launch.
+
+**Decision.** An option: `--midi`, once for each port or with how many, and
+`midi` in the configuration, which both clients' boot options carry. A server's
+ports are what its audio channels are, settled before anything is sent to it,
+so a patch made in a patchbay holds for as long as it runs. What needs a port
+at any moment is a client or an application, which can make its own and send
+the server OSC. A binding counts the ports' channels on, 16 to each, so
+`/midi_bind` keeps its shape.
+
+## cpal keeps the audio devices, and an input and an output are two boxes (2026-12-31)
+
+**Context.** On a PipeWire desktop a server or an application with inputs is
+two nodes in a patchbay, one that plays and one that captures, because cpal
+opens a stream for each and has none that does both. One node would be a client
+of PipeWire's filter API or of JACK's.
+
+**Decision.** The two stay. The project writes no audio backend of its own: a
+device's name, its rate, its period, its loss and its return are cpal's work on
+every platform, and a second backend for one desktop would be a copy of that to
+keep in step. The ports are the ones the server or the applications have, and
+they are there from the start.

@@ -148,10 +148,14 @@ impl Host {
                 continue;
             };
             entry.enabled &= state.enabled;
-            if entry.kind == EntryKind::MidiInputs {
+            if let EntryKind::MidiPorts(way) = &entry.kind {
                 let verb = entry.verb.as_deref().unwrap_or_default();
+                let ports = match way {
+                    menu::MidiWay::Inputs => self.midi.inputs(),
+                    menu::MidiWay::Outputs(_) => self.midi.outputs(),
+                };
                 let chosen = state.value.as_deref();
-                entry.kind = EntryKind::Submenu(menu::midi_inputs(verb, &self.midi_inputs, chosen));
+                entry.kind = EntryKind::Submenu(menu::midi_ports(verb, way, ports, chosen));
                 continue;
             }
             if let Some(on) = state.checked {

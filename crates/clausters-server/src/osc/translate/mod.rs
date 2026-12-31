@@ -89,10 +89,10 @@ pub enum NodeDef {
     /// A `Voices` node of a SynthDef or a FaustDef.
     #[cfg(any(feature = "synth", feature = "faust"))]
     Voices(Arc<voices::VoicesDef>),
+    /// What sends what it reads out of a MIDI port, by the port's name.
+    MidiOut(Arc<str>),
 }
 
-// With neither def family compiled in, `NodeDef` is an empty enum: no node is
-// ever built and each match reduces to the diverging `match *self {}` arm.
 impl NodeDef {
     #[cfg_attr(
         not(any(
@@ -118,21 +118,14 @@ impl NodeDef {
             NodeDef::Plugin(def, ..) => def.control_index(name),
             #[cfg(any(feature = "synth", feature = "faust"))]
             NodeDef::Voices(v) => v.control_index(name),
-            #[cfg(not(any(
-                feature = "synth",
-                feature = "faust",
-                all(
-                    any(feature = "plugin-clap", feature = "plugin-vst3"),
-                    target_os = "linux"
-                )
-            )))]
-            _ => match *self {},
+            NodeDef::MidiOut(_) => (name == "notes").then_some(0),
         }
     }
 
     /// Whether a node of this def reads notes: a plugin, a `Voices` node.
     pub fn reads_notes(&self) -> bool {
         match self {
+            NodeDef::MidiOut(_) => true,
             #[cfg(any(feature = "synth", feature = "faust"))]
             NodeDef::Voices(_) => true,
             #[cfg(all(
@@ -189,15 +182,7 @@ impl NodeDef {
                 true => Some("notes"),
                 false => v.inner.control_name(index),
             },
-            #[cfg(not(any(
-                feature = "synth",
-                feature = "faust",
-                all(
-                    any(feature = "plugin-clap", feature = "plugin-vst3"),
-                    target_os = "linux"
-                )
-            )))]
-            _ => match *self {},
+            NodeDef::MidiOut(_) => (index == 0).then_some("notes"),
         }
     }
 
@@ -216,15 +201,7 @@ impl NodeDef {
             NodeDef::Plugin(..) => None,
             #[cfg(any(feature = "synth", feature = "faust"))]
             NodeDef::Voices(v) => v.inner.ugen_count(),
-            #[cfg(not(any(
-                feature = "synth",
-                feature = "faust",
-                all(
-                    any(feature = "plugin-clap", feature = "plugin-vst3"),
-                    target_os = "linux"
-                )
-            )))]
-            _ => match *self {},
+            NodeDef::MidiOut(_) => None,
         }
     }
 
@@ -251,15 +228,7 @@ impl NodeDef {
                 defaults.push(-1.0);
                 defaults
             }
-            #[cfg(not(any(
-                feature = "synth",
-                feature = "faust",
-                all(
-                    any(feature = "plugin-clap", feature = "plugin-vst3"),
-                    target_os = "linux"
-                )
-            )))]
-            _ => match *self {},
+            NodeDef::MidiOut(_) => vec![-1.0],
         }
     }
 
@@ -289,15 +258,7 @@ impl NodeDef {
             // Every voice reads and writes the buses one would.
             #[cfg(any(feature = "synth", feature = "faust"))]
             NodeDef::Voices(v) => v.inner.usage(&controls[..v.controls.min(controls.len())]),
-            #[cfg(not(any(
-                feature = "synth",
-                feature = "faust",
-                all(
-                    any(feature = "plugin-clap", feature = "plugin-vst3"),
-                    target_os = "linux"
-                )
-            )))]
-            _ => match *self {},
+            NodeDef::MidiOut(_) => (BusUsage::default(), Vec::new()),
         }
     }
 }
@@ -477,6 +438,8 @@ pub struct CmdTranslator {
     /// Per-channel MIDI bindings and the live voice table. Channel-voice
     /// messages actuate nodes through [`Self::translate_midi`].
     pub midi: MidiBindings,
+    /// What the MIDI outputs' nodes send, where they are offered.
+    pub midi_outs: Option<crate::midi::outs::Outs>,
     /// Loaded GraphDefs by name, the live instances by their group id,
     /// and the private-bus allocators they draw from.
     pub graph_defs: HashMap<String, Arc<GraphDefSpec>>,
@@ -659,6 +622,7 @@ impl CmdTranslator {
             mirror: TreeMirror::new(),
             buffers: empty_pool_with(limits.max_buffers),
             midi: MidiBindings::new(partition.midi_base, partition.midi_capacity),
+            midi_outs: None,
             graph_defs: HashMap::new(),
             graph_instances: HashMap::new(),
             graph_voices: HashMap::new(),
@@ -714,6 +678,10 @@ impl CmdTranslator {
         next.mirror.after(&self.mirror);
         next.buffers = std::mem::take(&mut self.buffers);
         next.midi.after(&mut self.midi);
+        next.midi_outs = self.midi_outs.take();
+        if let Some(outs) = &mut next.midi_outs {
+            outs.all_ended();
+        }
         next.graph_defs = std::mem::take(&mut self.graph_defs);
         #[cfg(feature = "synth")]
         {
@@ -779,6 +747,9 @@ impl CmdTranslator {
             }
             (synth, def)
         };
+        if let (NodeDef::MidiOut(port), Some(outs)) = (&def, &mut self.midi_outs) {
+            outs.made(id, port);
+        }
         let (usage, bus_controls) = def.usage(&controls);
         let usage = usage.clamp_audio(self.audio_bus_count);
         let birth = Birth::of_synth(synth.as_ref());
@@ -972,7 +943,22 @@ impl CmdTranslator {
                 NodeDef::Plugin(Arc::clone(def), generation, admin),
             ));
         }
+        if let Some(port) = clausters_core::wire::midi::out_port(name) {
+            if self.midi_outs.is_none() {
+                return Err(format!(
+                    "{name}: a server has no MIDI outputs, which are an application's"
+                ));
+            }
+            let node = crate::node::midi_out::MidiOutNode::default();
+            return Ok((Box::new(node), NodeDef::MidiOut(Arc::from(port))));
+        }
         Err(format!("SynthDef not found: {name}"))
+    }
+
+    /// **The defs of the MIDI outputs are offered from here on**
+    /// ([`crate::midi::outs`]), to an application that takes what they send.
+    pub fn offer_midi_outputs(&mut self) {
+        self.midi_outs.get_or_insert_default();
     }
 
     /// Defs whose spare was taken since the last call.
@@ -1835,6 +1821,9 @@ impl CmdTranslator {
     /// same `/node_end` notifications). Every node death reports here, so no
     /// server-allocated id is ever lost.
     pub fn release_node_id(&mut self, id: i32) {
+        if let Some(outs) = &mut self.midi_outs {
+            outs.ended(id);
+        }
         let id = id as i64;
         if self.auto_ids.contains(id) {
             let _ = self.auto_ids.release(id, 1);

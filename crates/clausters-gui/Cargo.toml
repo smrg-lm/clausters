@@ -302,6 +302,8 @@ web-sys = { version = "0.3", features = [
     "MidiAccess",
     "MidiInputMap",
     "MidiInput",
+    "MidiOutput",
+    "MidiOutputMap",
     "MidiMessageEvent",
     "MidiPortDeviceState",
     # The browser's light or dark preference (`prefers-color-scheme`), which

@@ -35,6 +35,7 @@ use clausters_document::multitrack::{Meter, Multitrack, Span, Track, counted, ro
 use clausters_document::timebase::Second;
 use clausters_editing::apply::Medium;
 use clausters_editing::metronome::Counts;
+use clausters_editing::outputs;
 use clausters_editing::pass::Pass;
 use clausters_editing::playback::MultitrackPlayback;
 use clausters_editing::recorder::{Input, Player, TakeOut};
@@ -1260,7 +1261,10 @@ impl Editing {
                 let player = match notes.then(|| engine.midi_bus(ids, track.midi_input.as_deref()))
                 {
                     Some(None) => continue,
-                    Some(Some(bus)) => Some(player(track, &tracks.playback, bus)),
+                    Some(Some(bus)) => Some(match &track.midi_output {
+                        Some(port) => outputs::player(port, bus),
+                        None => player(track, &tracks.playback, bus),
+                    }),
                     None => None,
                 };
                 inputs.push(Input {

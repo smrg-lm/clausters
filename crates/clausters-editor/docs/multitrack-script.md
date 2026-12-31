@@ -459,6 +459,14 @@ A track of notes takes every MIDI input, or the one `editor.midi_input(track,
 "MicroLab")` (`midiInput`) names; `host.midi_inputs()` (`midiInputs()`) lists
 them, and `Track.midi_input` reads the choice, which is kept in the file.
 
+`editor.midi_output(track, "MIDI Out 1")` (`midiOutput`) plays a track's notes
+out of a MIDI output in place of its instrument, and
+`editor.region_midi_output("MIDI Out 1", regions=[box])`
+(`regionMidiOutput("MIDI Out 1", { regions: [box] })`) a box's own, on any
+track; with no name, the instrument again and the track's again.
+`host.midi_outputs()` (`midiOutputs()`) lists them, and `Track.midi_output` and
+`Region.midi_output` read the choices.
+
 The boxes land a moment after the recording ends, once its files are closed:
 `Track.take_lanes` has them then. A `save()` ends a recording under way and
 answers once the boxes are in the file; `new_file`, `open_file`, `close_file`
@@ -782,7 +790,7 @@ await editor.clearProcesses(box);
 The Track menu's verbs name what they act on: tracks, a span in seconds, a
 curve (`Automation`), curve regions, a take lane, a section or a snapshot.
 Each is one edit; on the structure they read back as `Track.timebase`,
-`record_inputs`, `midi_input` and `automation_mode`, `Automation.enabled`, `trim` and
+`record_inputs`, `midi_input`, `midi_output` and `automation_mode`, `Automation.enabled`, `trim` and
 `regions`,
 `Multitrack.sections`, `chain` and `snapshots`.
 
@@ -895,7 +903,7 @@ Beside the members every application shares
 | `select_unused_sources()`, `remove_unused_sources()` | `selectUnusedSources`, `removeUnusedSources` | the menu of the list |
 | `panels`, `show_panel(name)`, `hide_panel(name)`, `toggle_panel(name)` | `panels()`, `showPanel(name)`, ... | the panels, by name: `tracks`, `tempo`, `sources`, `inspector`, `effects`, `arrange`, `markers`, `mixer`, `routing` |
 | `set_tempo`, `remove_tempo`, `set_meter`, `remove_meter` | `setTempo`, ... | View → Tempo and Meter |
-| `track_timebase`, `automation_mode`, `record_inputs`, `midi_input`, `record_safe`, `monitor` | `trackTimebase`, ... | the Track menu: a track's axis, curves and inputs |
+| `track_timebase`, `automation_mode`, `record_inputs`, `midi_input`, `midi_output`, `region_midi_output`, `record_safe`, `monitor` | `trackTimebase`, ... | the Track menu: a track's axis, curves, inputs and output; and the Region menu's MIDI output |
 | `record()`, `recording`, `arm(track, on)`, `armed`, `punch(start, end)`, `count_in(bars)`, `pre_roll(bars)` | `record()`, `recording()`, ... | recording |
 | `enable_curve`, `arm_curve`, `curves_armed`, `remove_curve`, `add_trim`, `coalesce_trims`, `make_curve_region`, `copy_curve_regions`, `link_curve_regions`, `unlink_curve_regions`, `dissolve_curve_regions` | `addTrim`, ... | the Track menu: curves |
 | `promote`, `play_lane`, `next_alternate`, `move_seam`, `explode_lanes`, `collapse_tracks`, `crop_to_comp`, `show_lanes`, `lanes_shown` | `promote`, ..., `showLanes`, `lanesShown()` | comping |

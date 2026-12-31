@@ -380,15 +380,7 @@ impl CmdTranslator {
             NodeDef::Plugin(def, ..) => self.plugin_controls(def),
             #[cfg(any(feature = "synth", feature = "faust"))]
             NodeDef::Voices(voices) => self.def_controls(&voices.inner),
-            #[cfg(not(any(
-                feature = "synth",
-                feature = "faust",
-                all(
-                    any(feature = "plugin-clap", feature = "plugin-vst3"),
-                    target_os = "linux"
-                )
-            )))]
-            _ => match *def {},
+            NodeDef::MidiOut(_) => Vec::new(),
         }
     }
 

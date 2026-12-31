@@ -1133,6 +1133,13 @@ class Region(_Held):
         return bool(self._fields().get("formants", False))
 
     @property
+    def midi_output(self) -> "str | None":
+        """**The MIDI output a box of notes plays out of**, by its name, in
+        place of its track's (`Track.midi_output`); ``None`` for the track's.
+        Changed by the editor's ``region_midi_output``."""
+        return self._fields().get("midi_output")
+
+    @property
     def matrix(self):
         """**How its source's channels reach its outputs**, or ``None`` for
         as recorded: a list of source channels per output (``-1`` silent), or
@@ -1219,7 +1226,7 @@ _REGION_FIELDS = ("id", "position", "length", "content", "name", "layer",
                   "fade_in", "fade_out", "muted", "level", "pan", "color",
                   "automation", "snap", "lock", "timebase", "reverse", "matrix",
                   "group", "link", "effects", "processed", "keep_pitch", "pitch",
-                  "formants")
+                  "formants", "midi_output")
 
 
 class Regions:
@@ -1627,6 +1634,19 @@ class Track(_Held):
         self._set("midi_input", str(name) if name else None, "set a track's MIDI input")
 
     @property
+    def midi_output(self) -> "str | None":
+        """**The MIDI output its notes go out of**, by its name
+        (`clausters.gui.GuiHost.midi_outputs`), connected or not, in place of
+        its instrument; ``None`` for the instrument. A note that names an
+        instrument of its own keeps it, and a render of the multitrack has
+        none of what goes out."""
+        return self._field("midi_output")
+
+    @midi_output.setter
+    def midi_output(self, name: "str | None") -> None:
+        self._set("midi_output", str(name) if name else None, "set a track's MIDI output")
+
+    @property
     def record_safe(self) -> bool:
         """**Never recorded on**: a window refuses to arm it."""
         return bool(self._field("record_safe"))
@@ -1809,7 +1829,7 @@ _TRACK_FIELDS = ("id", "name", "comment", "take_lanes", "active", "automation", 
                  "soloed", "level", "pan", "width", "color", "channels", "config",
                  "effects", "feed", "output", "sends", "children", "folder", "route_children",
                  "solo_safe", "hidden", "instrument", "frozen", "timebase", "record_inputs",
-                 "midi_input", "record_safe", "monitor", "automation_mode")
+                 "midi_input", "midi_output", "record_safe", "monitor", "automation_mode")
 
 
 class Tracks:

@@ -2127,6 +2127,7 @@ pub use format::Format;
 pub mod ids;
 pub use ids::{Holder, Renumbered};
 mod midi;
+pub use midi::{Spoken, spoken};
 pub mod part;
 pub use part::{Part, Polyphony, Writing, Zone};
 #[cfg(feature = "notation")]

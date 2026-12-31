@@ -740,6 +740,12 @@ impl OscServer {
                     ))]
                     self.translator.retire_plugin_note(msg.node_id, msg.id);
                 }
+                ReplyKind::MidiOut => {
+                    let offset = msg.values().first().map_or(0, |v| *v as u64);
+                    if let Some(outs) = &mut self.translator.midi_outs {
+                        outs.took(msg.node_id, msg.id, msg.sample_at(1) + offset);
+                    }
+                }
                 ReplyKind::Trig => {
                     let value = msg.values().first().copied().unwrap_or(0.0);
                     self.notify_trigger(msg.node_id, msg.id, value);
@@ -783,6 +789,9 @@ impl OscServer {
                     );
                 }
             }
+        }
+        if let Some(outs) = &mut self.translator.midi_outs {
+            outs.settle(self.handle.current_samples());
         }
     }
 

@@ -377,6 +377,21 @@ export class ScoreEditor extends SequenceHandler {
         await this.setting({ layout: String(layout) });
     }
 
+    /**
+     * **The MIDI output the score's notes go out of**, by its name
+     * (`GuiHost.midiOutputs`), in place of their instruments, or the
+     * instruments again when `name` is not given (Transport > MIDI output). It
+     * is the window's, not the score's, and enters no history.
+     */
+    async setMidiOutput(name?: string): Promise<void> {
+        await this.setting({ midi_output: name ?? "" });
+    }
+
+    /** **The MIDI output the score plays out of** ({@link ScoreEditor.setMidiOutput}), `undefined` for the notes' instruments. */
+    async midiOutput(): Promise<string | undefined> {
+        return ((await this.coreCall("midi_output")).midi_output as string | null) ?? undefined;
+    }
+
     /** The page the score is laid out on. Change it with {@link ScoreEditor.setPage}. */
     async page(): Promise<PageInfo> {
         return (await this.coreCall("page")) as unknown as PageInfo;

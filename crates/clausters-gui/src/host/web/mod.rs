@@ -356,10 +356,10 @@ enum WebEvent {
         bytes: Vec<u8>,
         came: f64,
     },
-    /// The browser's MIDI inputs, by name, as they are now.
+    /// The browser's MIDI inputs and outputs, by name, as they are now.
     #[cfg(feature = "midi")]
-    MidiInputs(Vec<String>),
-    /// The browser answered the request for its MIDI inputs: the access, or
+    MidiPorts(crate::host::midi_ports::PortNames),
+    /// The browser answered the request for its MIDI devices: the access, or
     /// why there is none.
     #[cfg(feature = "midi")]
     MidiAccess(Result<web_sys::MidiAccess, String>),
@@ -511,6 +511,9 @@ struct WebApp {
     /// again, and saying so every time is noise).
     #[cfg(feature = "midi")]
     midi_warned: bool,
+    /// What the applications' thread sent out of the MIDI outputs.
+    #[cfg(all(feature = "apps", feature = "midi"))]
+    midi_sent: midi::Sent,
     /// What is carried in from outside the page's canvases
     /// ([`crate::host::front::outside`]), whether a drag of files is over
     /// one of them, and whether the place under it takes them, which every
@@ -575,6 +578,18 @@ impl WebApp {
         // An application's thread wakes the loop when it has said something.
         #[cfg(feature = "apps")]
         host.set_app_wake(threads::wake(id.0));
+        #[cfg(all(feature = "apps", feature = "midi"))]
+        let midi_sent = midi::Sent::default();
+        #[cfg(all(feature = "apps", feature = "midi"))]
+        {
+            let (sent, wake) = (std::sync::Arc::clone(&midi_sent), threads::wake(id.0));
+            host.set_midi_sender(std::sync::Arc::new(move |to, at, bytes| {
+                let mut sent = sent.lock().unwrap_or_else(|e| e.into_inner());
+                sent.push((to.to_string(), at, bytes.to_vec()));
+                drop(sent);
+                wake();
+            }));
+        }
         Self {
             id,
             host,
@@ -640,6 +655,8 @@ impl WebApp {
             midi_device: Default::default(),
             #[cfg(feature = "midi")]
             midi_warned: false,
+            #[cfg(all(feature = "apps", feature = "midi"))]
+            midi_sent,
         }
     }
 
@@ -1380,9 +1397,13 @@ impl WebApp {
                 self.apply(event_loop, ClientId::Web(0), effects);
                 #[cfg(feature = "apps")]
                 self.tell_engine_clients();
-                // an application may take the MIDI inputs now, or no longer
+                // an application may take the MIDI inputs now, or no longer,
+                // and may have played something out of one of the outputs
                 #[cfg(all(feature = "apps", feature = "midi"))]
-                self.sync_midi();
+                {
+                    self.send_midi();
+                    self.sync_midi();
+                }
             }
             #[cfg(feature = "apps")]
             WebEvent::EngineSend(peer, packet) => {
@@ -1487,9 +1508,7 @@ impl WebApp {
             #[cfg(feature = "midi")]
             WebEvent::Midi { from, bytes, came } => self.on_midi(&from, &bytes, came),
             #[cfg(feature = "midi")]
-            WebEvent::MidiInputs(names) => {
-                self.host.midi_inputs_are(names);
-            }
+            WebEvent::MidiPorts(names) => self.host.midi_ports_are(names),
             #[cfg(feature = "midi")]
             WebEvent::MidiAccess(result) => self.on_midi_access(result),
             WebEvent::Typed { def_id, text } => self.on_typed(def_id, &text),
@@ -1674,6 +1693,9 @@ impl ApplicationHandler for WebHosts {
         if let Some(app) = owner.and_then(|host| self.apps.get_mut(&host)) {
             app.on_window_event(event_loop, id, event);
             app.ensure_blink();
+            // a list of the MIDI ports may have been opened
+            #[cfg(feature = "midi")]
+            app.midi_sought();
         }
     }
 }

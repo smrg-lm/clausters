@@ -290,6 +290,19 @@ class ScoreEditor(SequenceHandler):
     def layout(self, layout: str) -> None:
         self._set(layout=str(layout))
 
+    def set_midi_output(self, name: "str | None" = None) -> None:
+        """**The MIDI output the score's notes go out of**, by its name
+        (`clausters.gui.GuiHost.midi_outputs`), in place of their instruments,
+        or the instruments again when ``name`` is not given (Transport > MIDI
+        output). It is the window's, not the score's, and enters no history."""
+        self._set(midi_output=name or "")
+
+    @property
+    def midi_output(self) -> "str | None":
+        """**The MIDI output the score plays out of** (`set_midi_output`),
+        ``None`` for the notes' instruments."""
+        return self._call("midi_output").get("midi_output")
+
     @property
     def page(self) -> dict:
         """The page the score is laid out on: ``{"page", "paper", "landscape",

@@ -317,6 +317,13 @@ pub trait Medium: std::fmt::Debug {
         false
     }
 
+    /// **Whether it has MIDI outputs to send notes out of**
+    /// ([`crate::outputs`]): an application's engine has, and a server and a
+    /// render have none.
+    fn midi_outputs(&self) -> bool {
+        false
+    }
+
     /// Forgets the nodes freed by something else, so what is made again is
     /// made from nothing and a free sends nothing for what is gone.
     fn forget_lost(&mut self) {}
@@ -352,6 +359,10 @@ impl<M: Medium + ?Sized> Medium for Box<M> {
 
     fn node(&self, handle: &str) -> Option<i32> {
         (**self).node(handle)
+    }
+
+    fn midi_outputs(&self) -> bool {
+        (**self).midi_outputs()
     }
 
     fn buffer(&self, handle: &str) -> Option<i32> {

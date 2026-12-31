@@ -90,10 +90,11 @@ impl OscServer {
 
     /// **One message of the live input**, which came in at the device's sample
     /// `sample` ([`Self::sample_of`]): kept by what is being recorded, and
-    /// played as the bindings say. The server's own port calls it, and an
-    /// application that holds the server and the ports, which says the `from`
-    /// it came in at.
-    pub fn midi_in(&mut self, bytes: &[u8], sample: u64, from: Option<&str>) {
+    /// played as the bindings say. The server's own ports call it, each with
+    /// its number, whose 16 channels a binding names after those of the ones
+    /// before it; and an application that holds the server and the ports,
+    /// which says the `from` it came in at.
+    pub fn midi_in(&mut self, bytes: &[u8], sample: u64, port: u8, from: Option<&str>) {
         let mut cmds = Vec::new();
         if let Some(message) = Message::parse(bytes) {
             self.record(sample, message, from);
@@ -105,7 +106,7 @@ impl OscServer {
                 }
             }
         }
-        let played = self.translator.translate_midi_bytes(bytes, &mut cmds);
+        let played = (self.translator).translate_midi_port(port, bytes, &mut cmds);
         if let Err(e) = played.and_then(|()| self.send_all(cmds)) {
             warn!("midi: {e}");
         }

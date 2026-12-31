@@ -29,7 +29,8 @@ pub use crate::dsp::BLOCK_SIZE;
 use crate::dsp::StageMask;
 use crate::dsp::buffer::{Buffer, BufferPool, empty_pool_with};
 use crate::dsp::{
-    Buses, ControlBuses, Limits, NUM_AUDIO_BUSES, NUM_CONTROL_BUSES, ProcessCtx, ReplyMsg,
+    Buses, ControlBuses, Limits, NUM_AUDIO_BUSES, NUM_CONTROL_BUSES, ProcessCtx, ReplyKind,
+    ReplyMsg,
 };
 use crate::node::{
     AddAction, Birth, FreedNode, Group, NodeKind, NodeTree, Place, Reject, SynthNode,
@@ -1599,7 +1600,11 @@ impl Engine {
         // the producer takes the messages.
         let tree = &mut self.tree;
         let reply_tx = &mut self.reply_tx;
-        tree.drain_replies(&mut |msg| {
+        let block = self.now - BLOCK_SIZE as u64;
+        tree.drain_replies(&mut |mut msg| {
+            if msg.kind == ReplyKind::MidiOut {
+                msg.push_sample(block);
+            }
             let _ = reply_tx.push(msg);
         });
     }
@@ -2148,10 +2153,8 @@ fn apply_to_tree(
             }
         }
         Cmd::NodeEvent { id, mut event } => {
-            if let Some(node) = tree.synth_mut(id) {
-                event.offset = offset as u32;
-                node.note_event(&event);
-            }
+            event.offset = offset as u32;
+            tree.note_event(id, &event);
         }
         Cmd::PluginEvent {
             id,

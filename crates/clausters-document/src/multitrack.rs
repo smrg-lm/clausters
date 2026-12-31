@@ -521,6 +521,11 @@ pub struct Region {
     /// clear. `None` for a region nothing was applied to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub processed: Option<render::Processed>,
+    /// **The MIDI output its notes go out of**, by its port's name, whether
+    /// it is open or not, on a track of any kind. `None` is its track's
+    /// ([`Track::midi_output`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub midi_output: Option<String>,
     /// What fills it.
     pub content: Content,
     /// Fields a newer writer wrote. See [`Extra`].
@@ -840,6 +845,7 @@ impl Region {
             automation: Vec::new(),
             effects: Vec::new(),
             processed: None,
+            midi_output: None,
             content,
             extra: Extra::new(),
         }
@@ -1436,6 +1442,10 @@ pub struct Track {
     /// by, whether it is connected or not. `None` is every one there is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub midi_input: Option<String>,
+    /// **The MIDI output its notes go out of**, by its port's name, whether
+    /// it is open or not. `None` is no output: its instrument plays them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub midi_output: Option<String>,
     /// **Never recorded onto**: an arm of it is refused until this is off.
     #[serde(default, skip_serializing_if = "crate::value::omit_false")]
     pub record_safe: bool,
@@ -1489,6 +1499,7 @@ impl Track {
             timebase: None,
             record_inputs: Vec::new(),
             midi_input: None,
+            midi_output: None,
             record_safe: false,
             monitor: recording::Monitor::Off,
             automation_mode: None,
@@ -1524,6 +1535,18 @@ impl Track {
     /// not there.
     pub fn active_take_lane(&self) -> Option<&TakeLane> {
         self.take_lanes.get(self.active)
+    }
+
+    /// **The MIDI output the notes of `region`, one of its own that play, go
+    /// out of**: the region's, or the track's where it names none.
+    #[must_use]
+    pub fn output_for(&self, region: NodeId) -> Option<&str> {
+        let mut regions = self.active_take_lane()?.regions.iter();
+        let held = regions.find(|r| r.id == region)?;
+        held.midi_output
+            .as_ref()
+            .or(self.midi_output.as_ref())
+            .map(String::as_str)
     }
 
     /// The take lane that plays, to be edited.

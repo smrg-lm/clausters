@@ -123,7 +123,8 @@ persist = true           # persist/reload defs; false is like --no-persist
 # max_clients = 64       # concurrent stream clients, TCP + WebSocket combined
 # max_stream_buses = 4096  # buses one /bus_stream subscription may list; a
 #                        # client's own ceiling is this clamped by its carrier
-# midi = "clausters"     # the MIDI input port's name; false opens none
+# midi = "clausters"     # the MIDI input port's name; ["keys", "pads"] opens
+#                        # several, 2 as many, false none
 
 [client]                 # the Python (and future) client
 host = "127.0.0.1"       # server host
@@ -202,7 +203,9 @@ boot = true              # run the GuiDef's boot messages and boot.json preset
 The `tcp`, `ws` and `midi` keys are toggles that may also carry a value:
 `true` enables the transport at the program's default port or name, `false`
 disables it, and a number (or, for `midi`, a string) enables it at that specific
-port or name. TCP (at the base port, alongside UDP) and the MIDI input port are
+port or name. `midi` also takes a list of names, one for each input port, or how
+many there are, up to 16; they are the ones the server has until it ends, and a
+binding counts their channels on, 16 to a port. TCP (at the base port, alongside UDP) and the MIDI input port are
 **on by default**, so `true` is their implicit state and `false` (or `--no-tcp`,
 `--no-midi`) is the meaningful override.
 

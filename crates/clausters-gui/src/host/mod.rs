@@ -254,6 +254,7 @@ pub mod gestures;
 // in a page -- and everything after it is here, once.
 #[cfg(feature = "midi")]
 pub mod midi;
+pub mod midi_ports;
 
 // The windowed host (winit + wgpu) is native-only; the wasm build swaps it for
 // the `<canvas>` surface in [`web`]. Both drive the shared [`frame`] render.
@@ -814,9 +815,9 @@ pub struct Host {
     #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
     engine_said: Vec<audio_editor::EngineSaid>,
     /// What wakes the front's loop when an application's thread has said
-    /// something ([`Host::set_app_wake`]).
+    /// something ([`Host::set_app_wake`]), and what sends its MIDI out.
     #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
-    app_wake: audio_app::WakeSlot,
+    app_front: audio_app::FrontSlot,
     /// **What a window's meters and play cursors read** where it is not the
     /// segment of the server this host is attached to: an application's
     /// window reads the engine the application holds.
@@ -1004,8 +1005,8 @@ pub struct Host {
     /// folders chosen, which every application's Open Recent and every file
     /// dialog's places offer ([`recent`]).
     recent: recent::Shared,
-    /// The MIDI inputs there are, by name ([`Host::midi_inputs_are`]).
-    midi_inputs: Vec<String>,
+    /// The MIDI ports there are and those the preferences ask for.
+    midi: midi_ports::MidiPorts,
     /// **A script's steps on each window an application holds**, released
     /// one at a time as the application answers ([`scripted`]).
     // never read in a build with no applications, which queues nothing
@@ -1117,7 +1118,7 @@ impl Host {
             #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
             engine_said: Vec::new(),
             #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
-            app_wake: Default::default(),
+            app_front: Default::default(),
             window_sources: HashMap::new(),
             styles: style::Styles::default(),
             theme: clausters_gui_draw::theme::Theme::default(),
@@ -1161,7 +1162,7 @@ impl Host {
             file_dialogs: Default::default(),
             listening: None,
             recent: Default::default(),
-            midi_inputs: Vec::new(),
+            midi: Default::default(),
             scripted: Default::default(),
             activity: Default::default(),
         }

@@ -840,6 +840,15 @@ pub fn keep_formants(multitrack: &Multitrack, ids: &[NodeId], on: Option<bool>) 
     Ok(each(multitrack, &all, |r| r.formants = on))
 }
 
+/// **The MIDI output the regions' notes go out of**, by its port's name; none,
+/// their track's.
+pub fn midi_output(multitrack: &Multitrack, ids: &[NodeId], port: Option<&str>) -> Edits {
+    let all = reach(multitrack, ids, Held::Rest, false)?;
+    Ok(each(multitrack, &all, |r| {
+        r.midi_output = port.map(str::to_string);
+    }))
+}
+
 /// **The regions' channels as `mode` says** ([`Matrix::mode`]), each over
 /// its source's width (`width`). Linked copies take it with them.
 pub fn channels(

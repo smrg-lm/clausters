@@ -25,6 +25,22 @@ pub fn data_len(status: u8) -> Option<usize> {
     }
 }
 
+/// What the def of a MIDI output begins with, before its port's name.
+const OUT: &str = "midi_out:";
+
+/// **The def that plays the MIDI output `port`**: what an application asks its
+/// engine for in an instrument's place.
+#[must_use]
+pub fn out_def(port: &str) -> String {
+    format!("{OUT}{port}")
+}
+
+/// The port the def `def` sends to, when it is a MIDI output's.
+#[must_use]
+pub fn out_port(def: &str) -> Option<&str> {
+    def.strip_prefix(OUT).filter(|port| !port.is_empty())
+}
+
 /// A MIDI 1.0 channel-voice message, at the resolution it was sent in: a
 /// channel of 0 to 15, 7-bit data and a 14-bit bend (8192 is its centre).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

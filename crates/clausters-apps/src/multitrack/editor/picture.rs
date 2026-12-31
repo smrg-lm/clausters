@@ -113,12 +113,23 @@ impl MultitrackEditor {
         {
             state.refuse("no track is armed");
         }
-        // **The MIDI input is a held track's**
-        if let Some(state) = actions.get_mut(crate::transport::MIDI_INPUT) {
-            if self.held_tracks().is_empty() {
+        // **The MIDI input and output are a held track's**, and a box of
+        // notes has an output of its own
+        use crate::transport::{MIDI_INPUT, MIDI_OUTPUT};
+        for verb in [MIDI_INPUT, MIDI_OUTPUT, recording::REGION_MIDI_OUTPUT] {
+            let Some(state) = actions.get_mut(verb) else {
+                continue;
+            };
+            if verb == recording::REGION_MIDI_OUTPUT {
+                if self.held.is_empty() {
+                    state.refuse_unheld("no box is held");
+                } else if !self.held.iter().all(|id| self.is_notes(*id)) {
+                    state.refuse("a box of audio plays no notes");
+                }
+            } else if self.held_tracks().is_empty() {
                 state.refuse("no track is held");
             }
-            state.value = self.held_midi_input();
+            state.value = self.held_midi_port(verb);
         }
         // **Showing take lanes needs a track that holds more than one**
         if let Some(state) = actions.get_mut(timeline_verbs::SHOW_LANES_VERB)

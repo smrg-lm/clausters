@@ -156,6 +156,11 @@ def test_server_options_behavior_flags_emitted_when_set(monkeypatch):
     assert i == len(args) - 1 or args[i + 1].startswith("--")
     assert ServerOptions(tcp=False).args().count("--no-tcp") == 1
     assert ServerOptions(midi=False).args().count("--no-midi") == 1
+    args = ServerOptions(midi=["keys", "pads"]).args()
+    named = [args[i + 1] for i, arg in enumerate(args) if arg == "--midi"]
+    assert named == ["keys", "pads"]
+    args = ServerOptions(midi=3).args()
+    assert args[args.index("--midi") + 1] == "3"
 
 
 def test_server_info_capacity_fields_default_for_old_servers():

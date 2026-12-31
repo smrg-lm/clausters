@@ -68,6 +68,7 @@ pub const VERBS: &[&str] = &[
     "channels_left",
     "channels_right",
     "polarity",
+    super::recording::REGION_MIDI_OUTPUT,
     "normalize",
     "paste_attributes",
     "propagate",
@@ -149,6 +150,10 @@ pub struct Args {
     /// A polarity's channel; every channel when none.
     #[serde(default)]
     pub channel: Option<usize>,
+    /// The MIDI output of boxes of notes, by name; none or `""` for their
+    /// track's.
+    #[serde(default)]
+    pub output: Option<String>,
     /// The facets paste attributes and propagate write.
     #[serde(default)]
     pub facets: Option<Vec<String>>,
@@ -478,6 +483,16 @@ impl MultitrackEditor {
                 regions::polarity(m, ids, args.channel, &width)?,
                 "invert the polarity",
             ),
+            super::recording::REGION_MIDI_OUTPUT => {
+                if !ids.iter().all(|id| self.is_notes(*id)) {
+                    return Err("a box of audio plays no notes".into());
+                }
+                let port = args.output.as_deref().filter(|name| !name.is_empty());
+                (
+                    regions::midi_output(m, ids, port)?,
+                    "set a box's MIDI output",
+                )
+            }
             "normalize" => {
                 let target = amplitude(args.target.unwrap_or(NORMALIZE_TARGET));
                 let peak = |id: NodeId| self.peak(m, id);
@@ -689,7 +704,7 @@ impl MultitrackEditor {
     }
 
     /// Whether region `id` is a box of notes.
-    fn is_notes(&self, id: NodeId) -> bool {
+    pub(super) fn is_notes(&self, id: NodeId) -> bool {
         self.multitrack()
             .locate(id)
             .and_then(|(_, _, r)| r.content.source())

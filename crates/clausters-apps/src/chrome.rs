@@ -423,9 +423,10 @@ pub fn menu(app: App, files: bool, saves: bool) -> Value {
 /// **The multitrack's Track menu**: the verbs over the tracks held -- what
 /// a track is and holds, how it is linked and soloed, its timebase, its
 /// automation and its take lanes -- then the timeline's sections and the
-/// mixer's snapshots, and the templates.
-fn track_menu(app: App) -> Vec<Value> {
-    vec![
+/// mixer's snapshots, and the templates. `midi` is where its notes come in and
+/// go out, which a track's own menu has at its top ([`track_midi`]).
+fn track_menu(app: App, midi: Vec<Value>) -> Vec<Value> {
+    let mut menu = vec![
         entry(app, "add_track"),
         entry(app, "add_notes_track"),
         entry(app, "add_notes"),
@@ -473,7 +474,9 @@ fn track_menu(app: App) -> Vec<Value> {
         entry(app, "record_safe"),
         entry(app, "monitor"),
         entry(app, "record_inputs"),
-        crate::transport::midi_inputs(scope(app)),
+    ];
+    menu.extend(midi);
+    menu.extend([
         sep(),
         sub("Curves", curve_verbs(app)),
         sub("Take lanes", lane_verbs(app)),
@@ -494,7 +497,16 @@ fn track_menu(app: App) -> Vec<Value> {
         sep(),
         entry(app, "save_template"),
         entry(app, "add_from_template"),
-    ]
+    ]);
+    menu
+}
+
+/// **Where a track's notes come in and go out**: the MIDI inputs and outputs
+/// there are, and the program's own ports.
+fn track_midi(app: App) -> Vec<Value> {
+    let mut midi = vec![crate::transport::midi_inputs(scope(app))];
+    midi.extend(crate::transport::midi_outputs(scope(app)));
+    midi
 }
 
 /// The Track menu's Curves: the verbs over the curves shown on the tracks
@@ -551,10 +563,10 @@ fn area_verbs(app: App) -> Vec<Value> {
 
 /// **The menus of the multitrack's items**, which the secondary button
 /// opens over one, held: over a box, the Edit menu's verbs over what is held
-/// and the Region menu; over a track, a group or a folder, the Track menu,
-/// after its Take lanes over a take lane and its Curves over an automation
-/// row, and what of the Edit menu acts on a track, a paste onto it and its
-/// deletion; over the time range, the verbs over
+/// and the Region menu; over a track, a group or a folder, where its notes come
+/// in and go out, what of the Edit menu acts on a track, a paste onto it and
+/// its deletion, and the Track menu, after its Take lanes over a take lane and
+/// its Curves over an automation row; over the time range, the verbs over
 /// it -- the bar's own lists, in its words, so the
 /// two never differ (`docs/app-behavior.md`, "A context menu is its
 /// item's"). The multitrack widget's `box_menu`, `track_menu`, `lane_menu`,
@@ -571,8 +583,9 @@ pub fn item_menus(app: App) -> Map<String, Value> {
         let shapes = vec![sub(title, fade_shapes(app, side))];
         out.insert(prop.into(), verbs::titled(Value::Array(shapes)));
     }
-    let mut of_track = vec![entry(app, "paste"), entry(app, "delete"), sep()];
-    of_track.extend(track_menu(app));
+    let mut of_track = track_midi(app);
+    of_track.extend([sep(), entry(app, "paste"), entry(app, "delete"), sep()]);
+    of_track.extend(track_menu(app, Vec::new()));
     out.insert("track_menu".into(), verbs::titled(Value::Array(of_track)));
     out.insert(
         "lane_menu".into(),
@@ -722,6 +735,11 @@ fn region_menu(app: App) -> Vec<Value> {
         ]),
     ));
     menu.push(entry(app, "normalize"));
+    menu.push(crate::transport::midi_output(
+        scope(app),
+        "region_midi_output",
+        "As Its Track",
+    ));
     menu.push(sep());
     menu.extend(entries(&[
         "paste_attributes",
@@ -1079,7 +1097,7 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
         bar.push(sub("Process", process_verbs(app)));
     }
     if app == App::Multitrack {
-        bar.push(sub("Track", track_menu(app)));
+        bar.push(sub("Track", track_menu(app, track_midi(app))));
         // the verbs over the boxes held, after the tracks, as the field
         // keeps its clip menu
         bar.push(sub("Region", region_menu(app)));
@@ -1817,6 +1835,8 @@ pub(crate) mod tests {
                 "record",
                 "arm",
                 "midi_input",
+                "midi_output",
+                "midi_ports",
                 "metronome",
                 "count_in",
                 "pre_roll",

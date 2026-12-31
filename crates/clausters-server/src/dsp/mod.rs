@@ -1592,6 +1592,10 @@ pub enum ReplyKind {
     PluginControl,
     /// Internal release of a translated persistent MIDI note identity.
     PluginNoteEnd,
+    /// A message a `midi_out` node sends: its bytes are the id's, and its
+    /// values the offset in the block and the block's sample
+    /// ([`ReplyMsg::push_sample`]).
+    MidiOut,
     /// `SendTrig` -- a `/node_trigger nodeID trigID value` message.
     Trig,
     /// `SendReply` -- a `cmdName nodeID replyID value...` message.
@@ -1710,6 +1714,20 @@ impl ReplyMsg {
             values: [0.0; REPLY_MAX_VALUES],
             num_values: 0,
         }
+    }
+
+    /// Appends a sample of the engine's clock, which no `f32` holds: its four
+    /// 16-bit parts, the lowest first.
+    pub fn push_sample(&mut self, sample: u64) {
+        for part in 0..4 {
+            self.push_value((sample >> (16 * part) & 0xFFFF) as f32);
+        }
+    }
+
+    /// The sample [`Self::push_sample`] appended after the first `at` values.
+    pub fn sample_at(&self, at: usize) -> u64 {
+        let parts = self.values().iter().skip(at).take(4);
+        (parts.enumerate()).fold(0, |sample, (i, part)| sample | (*part as u64) << (16 * i))
     }
 
     /// Appends one value; dropped once [`REPLY_MAX_VALUES`] is reached.

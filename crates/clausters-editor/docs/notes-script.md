@@ -273,7 +273,13 @@ await editor.record();                  // and again to end it
 console.log(await editor.recording(), await editor.armed());
 ```
 
-`host.midi_inputs()` (`midiInputs()`) lists the inputs there are. The notes are
+`editor.set_midi_output("MIDI Out 1")` (`setMidiOutput`) plays the roll, and
+what comes in, out of a MIDI output in place of the notes' instruments, and
+with no name goes back to them; `editor.midi_output` (`midiOutput()`) reads it.
+A score's editor has the two.
+
+`host.midi_inputs()` and `host.midi_outputs()` (`midiInputs()`,
+`midiOutputs()`) list the ports there are. The notes are
 in `editor.sequence` when it ends, one step of the history. A
 page is refused: `arm` raises `ValueError` (a `RangeError` in JavaScript).
 

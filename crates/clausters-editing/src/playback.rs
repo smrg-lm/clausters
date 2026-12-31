@@ -39,6 +39,7 @@ use crate::instance::{Instance, Op};
 use crate::metronome::{Counts, Metronome};
 use crate::note_curves::{self, NoteCurves};
 use crate::notes_playback::Placement;
+use crate::outputs::{self, Outputs};
 use crate::pass::{self, Held, Left, Pass, Passes, samples};
 use crate::recorder::{Input, Recorder, TakeOut};
 
@@ -90,7 +91,8 @@ fn track_of(event: &crate::notes_playback::Placed) -> Option<u64> {
 /// The box an event is of, when it is a note that sounds into one: a box of a
 /// multitrack is its events' scope, by its region.
 fn box_of(event: &crate::notes_playback::Placed) -> Option<u64> {
-    (Type::of(&event.keys) == Type::Note && track_of(event).is_none())
+    let elsewhere = track_of(event).is_some() || outputs::output_of(event).is_some();
+    (Type::of(&event.keys) == Type::Note && !elsewhere)
         .then(|| event.scope.parse().ok())
         .flatten()
 }
@@ -174,6 +176,8 @@ pub struct MultitrackPlayback<M: Medium = Applier> {
     synced: Option<Synced>,
     /// The graphs, readers and tables the notes' curves play through.
     curves: NoteCurves,
+    /// The nodes of the MIDI outputs the notes go out of.
+    midi_outputs: Outputs,
     /// Whether a pass started since the notes were last planned: a note's
     /// old tables are given back then (`NoteCurves::ops`).
     passed: bool,
@@ -225,6 +229,7 @@ impl<M: Medium> MultitrackPlayback<M> {
             voiced: BTreeSet::new(),
             synced: None,
             curves: NoteCurves::new("mt/notes"),
+            midi_outputs: Outputs::default(),
             passed: false,
             effect_defs: HashMap::new(),
             unplayed: Vec::new(),
@@ -321,7 +326,8 @@ impl<M: Medium> MultitrackPlayback<M> {
     /// (`crate::note_curves`) made in the same group, allocating from `ids`.
     ///
     /// A MIDI message and a command are not voices of this: they go where
-    /// they name, and no strip reaches them.
+    /// they name, and no strip reaches them. Neither is what goes out of a
+    /// MIDI port ([`crate::outputs`]).
     pub fn notes(&mut self, placed: Placement, ids: &mut IdSpaces) -> Result<Vec<Step>, IdError> {
         let (Some(group), Some(transport)) = (
             self.applier.node(crate::instance::TRACKS),
@@ -354,7 +360,9 @@ impl<M: Medium> MultitrackPlayback<M> {
             }]));
             self.lane = Some((group, target));
         }
-        let routed = self.routed(placed);
+        let made = self.midi_outputs.ops(&self.applier, &placed, parent);
+        steps.extend(self.applier.apply(made, ids)?);
+        let routed = self.routed(outputs::routed(&self.applier, placed));
         let plan = note_curves::plan(&routed, self.rate).scoped(group);
         let ops = self
             .curves
@@ -995,6 +1003,7 @@ impl<M: Medium> MultitrackPlayback<M> {
         self.voiced.clear();
         self.synced = None;
         let mut ops = self.curves.teardown();
+        ops.extend(self.midi_outputs.teardown());
         ops.extend(self.instance.teardown());
         steps.extend(self.applier.apply(ops, ids)?);
         Ok(steps)

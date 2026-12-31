@@ -221,6 +221,22 @@ fn a_channel_routed_to_a_bus_writes_there_and_makes_nothing() {
     )
     .unwrap();
     assert!(matches!(events(&cmds)[..], [(5, e)] if e.channel == 3 && e.source == midi_source(3)));
+    // the server's second port plays its own sixteen, and the first none of them
+    let made = translate(
+        &mut t,
+        msg("/midi_bind", vec![OscType::Int(19), OscType::Int(6)]),
+    );
+    assert!(made.is_empty());
+    let mut played = |port| {
+        let mut cmds = Vec::new();
+        t.translate_midi_port(port, &[0x93, 60, 100], &mut cmds)
+            .unwrap();
+        let events = events(&cmds);
+        events.first().map(|(bus, event)| (*bus, event.channel))
+    };
+    assert_eq!(played(0), Some((5, 3)));
+    assert_eq!(played(1), Some((6, 19)));
+    assert_eq!(played(2), None);
     assert!(
         t.translate(
             &msg(

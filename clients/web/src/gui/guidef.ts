@@ -3370,6 +3370,8 @@ export function choice(
  * - `midiInputs` -- the **MIDI inputs there are**: a submenu the host fills as
  *   it opens, every input and then each one by name, the one the verb's action
  *   reads marked. A pick reports the verb and the name, empty for every input.
+ * - `midiOutputs` -- the same with the **MIDI outputs there are**, its value the
+ *   label of the row that names none.
  *
  * `enabled: false` leaves the entry in its list and out of reach. `icon` is
  * an icon's name or one character drawn before the label, as on {@link button}.
@@ -3395,6 +3397,7 @@ export function entry(
         menu?: MenuTree;
         recent?: string[] | "projects";
         midiInputs?: boolean;
+        midiOutputs?: string;
     } = {},
 ): Record<string, unknown> {
     const out: Record<string, unknown> = { label };
@@ -3409,6 +3412,7 @@ export function entry(
     if (options.recent !== undefined)
         out.recent = options.recent === "projects" ? "projects" : [...options.recent];
     if (options.midiInputs !== undefined) out.midi_inputs = options.midiInputs;
+    if (options.midiOutputs !== undefined) out.midi_outputs = options.midiOutputs;
     return out;
 }
 

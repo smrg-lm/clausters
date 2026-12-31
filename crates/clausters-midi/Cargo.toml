@@ -39,6 +39,7 @@ midly = "0.5"
 serde_json = { workspace = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-# The sequencer's own port, which a device is wired to and which says who sends
-# (`live::Inputs`): midir makes a port and tells nothing of its senders.
+# The sequencer's own client, with a port for each device and the fixed ones
+# (`live::Ports`): midir makes one port to a client and tells nothing of who
+# sends.
 alsa = { version = "0.11", optional = true }

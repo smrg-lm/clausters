@@ -39,6 +39,8 @@ quoted title lands here, on the link to the entry.
 - [A spectral edit is an optimization over the sound, not a product over its cells (2026-12-24)](decisions/engine.md#a-spectral-edit-is-an-optimization-over-the-sound-not-a-product-over-its-cells-2026-12-24)
 - [A change of speed is counted by the engine, not located by the application (2026-12-26)](decisions/engine.md#a-change-of-speed-is-counted-by-the-engine-not-located-by-the-application-2026-12-26)
 - [The audio thread's core is the server's while it computes (2026-12-26)](decisions/engine.md#the-audio-threads-core-is-the-servers-while-it-computes-2026-12-26)
+- [The server's MIDI ports are fixed at boot, and no command makes one (2026-12-31)](decisions/engine.md#the-servers-midi-ports-are-fixed-at-boot-and-no-command-makes-one-2026-12-31)
+- [cpal keeps the audio devices, and an input and an output are two boxes (2026-12-31)](decisions/engine.md#cpal-keeps-the-audio-devices-and-an-input-and-an-output-are-two-boxes-2026-12-31)
 
 ## [Time, clocks and transports](decisions/time.md)
 
@@ -404,6 +406,7 @@ quoted title lands here, on the link to the entry.
 - [A panned box makes a mono track play two channels (2026-12-29)](decisions/apps.md#a-panned-box-makes-a-mono-track-play-two-channels-2026-12-29)
 - [A roll opened from a box keeps to the part the box plays (2026-12-29)](decisions/apps.md#a-roll-opened-from-a-box-keeps-to-the-part-the-box-plays-2026-12-29)
 - [The ports are open from the start, and an input is chosen by its name (2026-12-29)](decisions/apps.md#the-ports-are-open-from-the-start-and-an-input-is-chosen-by-its-name-2026-12-29)
+- [A MIDI port is of the program that takes it, and the fixed ones are preferences (2026-12-31)](decisions/apps.md#a-midi-port-is-of-the-program-that-takes-it-and-the-fixed-ones-are-preferences-2026-12-31)
 
 ## [Notation](decisions/notation.md)
 

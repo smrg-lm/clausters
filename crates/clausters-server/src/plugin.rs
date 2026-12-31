@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use crate::dsp::event_bus::Expression;
 use crate::dsp::events::{BusEvent, Kind};
 use crate::dsp::{BusUsage, ProcessCtx, ReplyKind, ReplyMsg};
+use crate::midi::midi1_of;
 use crate::node::{ControlMap, SynthNode};
 use clausters_core::wire::midi::Message;
 use clausters_core::wire::plugin_shm::SPAN_CLEARS;
@@ -1077,16 +1078,14 @@ impl PluginSynth {
             note_id: e.note_id,
             ..Event::default()
         };
-        let bytes = |status: u8, d1: u8, d2: u8| Event {
+        let bytes = |[status, d1, d2]: [u8; 3]| Event {
             kind: EventKind::Midi as u32,
-            id: u32::from(status) | (u32::from(d1) << 8) | (u32::from(d2) << 16),
+            id: u32::from_le_bytes([status, d1, d2, 0]),
             channel: e.channel,
             note_id: -1,
             key: -1,
             ..base
         };
-        let channel = e.channel.clamp(0, 15) as u8;
-        let data7 = |v: f64| (v.clamp(0.0, 1.0) * 127.0).round() as u8;
         let expression = |index: u32, value: f64| Event {
             kind: EventKind::Expression as u32,
             id: index,
@@ -1120,30 +1119,9 @@ impl PluginSynth {
                 ..base
             },
             Kind::Expression if native => expression(e.index, e.value),
-            Kind::Expression if midi => match Expression::from_u32(e.index) {
-                Some(Expression::Pressure) if e.key >= 0 => {
-                    bytes(0xa0 | channel, e.key as u8, data7(e.value))
-                }
-                Some(Expression::Pressure) if e.note_id < 0 => {
-                    bytes(0xd0 | channel, data7(e.value), 0)
-                }
-                Some(Expression::Tuning) if e.key < 0 && e.note_id < 0 => {
-                    let v = ((e.value / 2.0).clamp(-1.0, 1.0) * 8191.0 + 8192.0).round() as u32;
-                    bytes(0xe0 | channel, (v & 127) as u8, ((v >> 7) & 127) as u8)
-                }
-                Some(Expression::Brightness) if e.key < 0 && e.note_id < 0 => {
-                    bytes(0xb0 | channel, 74, data7(e.value))
-                }
-                Some(Expression::Volume) if e.key < 0 && e.note_id < 0 => {
-                    bytes(0xb0 | channel, 7, data7(e.value))
-                }
-                Some(Expression::Pan) if e.key < 0 && e.note_id < 0 => {
-                    bytes(0xb0 | channel, 10, data7(e.value))
-                }
-                Some(Expression::Expression) if e.key < 0 && e.note_id < 0 => {
-                    bytes(0xb0 | channel, 11, data7(e.value))
-                }
-                _ => return,
+            Kind::Expression if midi => match midi1_of(e) {
+                Some(message) => bytes(message),
+                None => return,
             },
             Kind::Expression => return,
             Kind::Controller => match (e.index, native) {
@@ -1153,18 +1131,18 @@ impl PluginSynth {
                 (74, true) => expression(Expression::Brightness as u32, e.value),
                 // The pedal and the all-notes-off messages are read as MIDI
                 // whatever the dialect: the instance holds what they mean.
-                (64 | 120 | 123, _) => bytes(0xb0 | channel, e.index as u8, data7(e.value)),
-                (cc, false) if midi => bytes(0xb0 | channel, cc as u8, data7(e.value)),
+                (cc, _) if midi || matches!(cc, 64 | 120 | 123) => match midi1_of(e) {
+                    Some(message) => bytes(message),
+                    None => return,
+                },
                 _ => return,
             },
             Kind::Bend if native => expression(Expression::Tuning as u32, e.value * 2.0),
-            Kind::Bend if midi => {
-                let v = (e.value.clamp(-1.0, 1.0) * 8191.0 + 8192.0).round() as u32;
-                bytes(0xe0 | channel, (v & 127) as u8, ((v >> 7) & 127) as u8)
-            }
             Kind::Pressure if native => expression(Expression::Pressure as u32, e.value),
-            Kind::Pressure if midi => bytes(0xd0 | channel, data7(e.value), 0),
-            Kind::Program if midi => bytes(0xc0 | channel, e.index as u8, 0),
+            Kind::Bend | Kind::Pressure | Kind::Program if midi => match midi1_of(e) {
+                Some(message) => bytes(message),
+                None => return,
+            },
             Kind::Bend | Kind::Pressure | Kind::Program | Kind::Control => return,
         };
         self.plugin_event(e.source, event);

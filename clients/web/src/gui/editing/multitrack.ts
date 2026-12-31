@@ -650,6 +650,16 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
         return this.regionVerb("polarity", regions, { channel });
     }
 
+    /**
+     * **The MIDI output boxes of notes play out of**, by its name
+     * (`GuiHost.midiOutputs`), whichever track they are on, or their track's
+     * again when `name` is not given (Region > MIDI output): the window's
+     * `region_midi_output`.
+     */
+    regionMidiOutput(name?: string, { regions }: RegionVerbOptions = {}): Promise<boolean> {
+        return this.regionVerb("region_midi_output", regions, { output: name ?? "" });
+    }
+
     /** **Set each region's level so its peak reaches `target` dB**, read off its take's peaks: the window's `normalize`. */
     normalize(target = 0, { regions }: RegionVerbOptions = {}): Promise<boolean> {
         return this.regionVerb("normalize", regions, { target: Number(target) });
@@ -1897,6 +1907,17 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
      */
     midiInput(track: Track, name?: string): Promise<boolean> {
         return this.timelineVerb("midi_input", { track: track.ident, input: name ?? "" });
+    }
+
+    /**
+     * **The MIDI output `track`'s notes go out of**, by its name
+     * (`GuiHost.midiOutputs`), in place of its instrument, or the instrument
+     * again when `name` is not given (Track > MIDI output). What comes in at
+     * the track's input goes out of it too while the track is monitored. One
+     * edit.
+     */
+    midiOutput(track: Track, name?: string): Promise<boolean> {
+        return this.timelineVerb("midi_output", { track: track.ident, output: name ?? "" });
     }
 
     /** **Keep `track` from being recorded on**, or not; the other state when `safe` is not given. One edit. */

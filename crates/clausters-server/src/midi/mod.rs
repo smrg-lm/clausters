@@ -31,6 +31,7 @@ use serde::{Deserialize, Serialize};
 pub mod convert;
 #[cfg(feature = "midi")]
 pub mod live;
+pub mod outs;
 pub mod recording;
 pub mod ump;
 
@@ -77,6 +78,24 @@ pub enum ChannelVoiceMessage {
         channel: u8,
         value: u32,
     },
+}
+
+impl ChannelVoiceMessage {
+    /// It, on its channel of the group `group`: 16 channels for each group
+    /// before it.
+    #[must_use]
+    pub fn of_group(mut self, group: u8) -> Self {
+        match &mut self {
+            Self::NoteOn { channel, .. }
+            | Self::NoteOff { channel, .. }
+            | Self::PolyAftertouch { channel, .. }
+            | Self::ChannelAftertouch { channel, .. }
+            | Self::ControlChange { channel, .. }
+            | Self::ProgramChange { channel, .. }
+            | Self::PitchBend { channel, .. } => *channel = (group << 4) | (*channel & 15),
+        }
+        self
+    }
 }
 
 pub use clausters_core::wire::midi::{Message, widen_7_to_16, widen_7_to_32, widen_14_to_32};
@@ -415,6 +434,41 @@ pub fn to_bus_event(msg: ChannelVoiceMessage, source: u128) -> crate::dsp::event
             ..event(Kind::Bend, channel)
         },
     }
+}
+
+/// **A bus's event as the MIDI 1.0 message it is**, where it is one's: a
+/// channel's controller, bend, pressure and program, a key's pressure, and an
+/// expression of a whole channel as the controller that carries it. A note is
+/// its reader's to write, since one it ends may be named by no key.
+#[must_use]
+pub fn midi1_of(e: &crate::dsp::event_bus::BusEvent) -> Option<[u8; 3]> {
+    use crate::dsp::event_bus::{Expression, Kind};
+    let channel = e.channel.clamp(0, 15) as u8;
+    let data7 = |v: f64| (v.clamp(0.0, 1.0) * 127.0).round() as u8;
+    let bend = |v: f64| {
+        let v = (v.clamp(-1.0, 1.0) * 8191.0 + 8192.0).round() as u32;
+        [0xE0 | channel, (v & 127) as u8, ((v >> 7) & 127) as u8]
+    };
+    let controller = |cc: u8, v: f64| [0xB0 | channel, cc, data7(v)];
+    Some(match e.kind {
+        Kind::Controller => controller((e.index & 127) as u8, e.value),
+        Kind::Bend => bend(e.value),
+        Kind::Pressure => [0xD0 | channel, data7(e.value), 0],
+        Kind::Program => [0xC0 | channel, (e.index & 127) as u8, 0],
+        Kind::Expression => match Expression::from_u32(e.index)? {
+            Expression::Pressure if e.key >= 0 => [0xA0 | channel, e.key as u8, data7(e.value)],
+            // the rest is a note's alone, which a channel's message is not
+            _ if e.key >= 0 || e.note_id >= 0 => return None,
+            Expression::Pressure => [0xD0 | channel, data7(e.value), 0],
+            Expression::Tuning => bend(e.value / 2.0),
+            Expression::Brightness => controller(74, e.value),
+            Expression::Volume => controller(7, e.value),
+            Expression::Pan => controller(10, e.value),
+            Expression::Expression => controller(11, e.value),
+            Expression::Vibrato => return None,
+        },
+        Kind::NoteOn | Kind::NoteOff | Kind::Choke | Kind::Control => return None,
+    })
 }
 
 /// The server's MIDI binding state: per-channel bindings, the live

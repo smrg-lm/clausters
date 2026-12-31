@@ -57,7 +57,8 @@ pub struct Player {
     /// Whether one node of it plays every note, as a hosted plugin's does;
     /// otherwise each note is a voice of it.
     pub one_node: bool,
-    /// How many channels it writes.
+    /// How many channels it writes; none for a MIDI output, which is heard
+    /// past the strips and has no level.
     pub channels: usize,
     /// The values its controls are given.
     pub controls: BTreeMap<String, f32>,
@@ -116,6 +117,11 @@ struct Standing {
 }
 
 impl Standing {
+    /// Whether it is heard through the server, and not out of a MIDI output.
+    fn sounds(&self) -> bool {
+        !self.def.is_empty()
+    }
+
     /// Whether `now` is these nodes, told other values.
     fn stays(&self, now: &Standing) -> bool {
         let made = |s: &Standing| {
@@ -151,20 +157,22 @@ fn player_ports(track: u64, of: &Player) -> Ports {
     let mut ports: Ports = (of.controls.iter())
         .map(|(name, value)| (name.clone(), Port::from(*value)))
         .collect();
-    let bus = played(track);
-    ports.insert("out".into(), Port::Bus { bus, offset: 0 });
+    if of.channels > 0 {
+        let bus = played(track);
+        ports.insert("out".into(), Port::Bus { bus, offset: 0 });
+    }
     ports.insert("notes".into(), Port::from(of.notes as f32));
     ports
 }
 
 /// What makes the player and its bus, ahead of the input that reads them.
-fn make_player(track: u64, of: &Player) -> [Op; 2] {
+fn make_player(track: u64, of: &Player) -> impl Iterator<Item = Op> {
     let (handle, def, target) = (player(track), of.def.clone(), INPUTS.to_string());
     let ports = player_ports(track, of);
-    let bus = Op::AudioBus {
+    let bus = (of.channels > 0).then(|| Op::AudioBus {
         handle: played(track),
         channels: of.channels,
-    };
+    });
     let node = if of.one_node {
         Op::Synth {
             handle,
@@ -181,7 +189,7 @@ fn make_player(track: u64, of: &Player) -> [Op; 2] {
             ports,
         }
     };
-    [bus, node]
+    bus.into_iter().chain([node])
 }
 
 fn freed(handle: &str) -> Op {
@@ -338,6 +346,16 @@ impl Recorder {
                 None => one.inputs.len(),
             };
             if channels == 0 {
+                // a MIDI output is its player alone
+                if one.player.is_some() && one.heard {
+                    let standing = Standing {
+                        def: String::new(),
+                        ports: Ports::new(),
+                        player: one.player.clone(),
+                        metered: false,
+                    };
+                    wanted.insert(one.track, standing);
+                }
                 continue;
             }
             let meters = meters(one.track);
@@ -401,10 +419,15 @@ impl Recorder {
             if wanted.get(track).is_some_and(|now| held.stays(now)) {
                 continue;
             }
-            ops.push(freed(&input(*track)));
-            if held.player.is_some() {
-                let handle = played(*track);
-                ops.extend([freed(&player(*track)), Op::FreeBus { handle }]);
+            if held.sounds() {
+                ops.push(freed(&input(*track)));
+            }
+            if let Some(of) = &held.player {
+                ops.push(freed(&player(*track)));
+                if of.channels > 0 {
+                    let handle = played(*track);
+                    ops.push(Op::FreeBus { handle });
+                }
             }
             if held.metered {
                 let handle = metered(*track);
@@ -437,12 +460,14 @@ impl Recorder {
                 }
                 None => {
                     ops.extend(now.player.iter().flat_map(|of| make_player(*track, of)));
-                    ops.push(Op::Synth {
-                        handle: input(*track),
-                        def: now.def.clone(),
-                        target: INPUTS.into(),
-                        ports: now.ports.clone(),
-                    });
+                    if now.sounds() {
+                        ops.push(Op::Synth {
+                            handle: input(*track),
+                            def: now.def.clone(),
+                            target: INPUTS.into(),
+                            ports: now.ports.clone(),
+                        });
+                    }
                 }
             }
         }
@@ -463,11 +488,11 @@ impl Recorder {
             .collect()
     }
 
-    /// **The nodes that play each track's notes as they come in**, in
+    /// **The nodes that sound each track's notes as they come in**, in
     /// `medium`, by track.
     pub fn players<M: Medium>(&self, medium: &M) -> Vec<(u64, i32)> {
         (self.inputs.iter())
-            .filter(|(_, held)| held.player.is_some())
+            .filter(|(_, held)| held.player.is_some() && held.sounds())
             .filter_map(|(track, _)| Some((*track, medium.node(&player(*track))?)))
             .collect()
     }
@@ -489,6 +514,47 @@ mod tests {
     use super::*;
     use crate::apply::Applier;
     use clausters_core::wire::ids::{IdShare, ServerShape};
+
+    /// **What comes in for a MIDI output goes to its node alone**: no bus, no
+    /// input and no meter, and there only while it is heard.
+    #[test]
+    fn a_midi_output_hears_what_comes_in_with_no_strip() {
+        let mut medium = Applier::new(crate::apply::Endpoint::default());
+        let mut ids = IdSpaces::new(ServerShape::DEFAULT, IdShare::WHOLE);
+        let stands = Op::Follow {
+            handle: "g".into(),
+            transport: 9,
+        };
+        medium.apply(vec![stands], &mut ids).unwrap();
+        let mut recorder = Recorder::default();
+        let input = |heard| Input {
+            track: 1,
+            inputs: Vec::new(),
+            player: Some(Player {
+                def: "midi_out:Rack".into(),
+                one_node: true,
+                channels: 0,
+                controls: BTreeMap::new(),
+                notes: 3,
+            }),
+            heard,
+            gain: 1.0,
+            pan: 0.0,
+        };
+        let mut hear = |inputs: &[Input]| -> Vec<String> {
+            let steps = recorder.hear(&mut medium, &mut ids, "g", inputs, 2, &|_| 2);
+            (steps.unwrap().iter())
+                .map(|step| match step {
+                    Step::Send(m) => m.addr.clone(),
+                    other => format!("{other:?}"),
+                })
+                .collect()
+        };
+        assert_eq!(hear(&[input(true)]), ["/group_new", "/synth_new"]);
+        assert!(hear(&[input(true)]).is_empty());
+        assert_eq!(hear(&[input(false)]), ["/node_free", "/node_free"]);
+        assert!(recorder.players(&medium).is_empty());
+    }
 
     /// **What made the takes' synths is asked for once**: once they have
     /// started, a loop that comes round to it finds nothing to make.

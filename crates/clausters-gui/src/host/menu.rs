@@ -17,7 +17,8 @@
 //! group), `menu` (a submenu holding entries of its own), `recent` (the
 //! files used recently of the kinds it lists, a submenu the host fills as
 //! the list opens: `host::recent`), `midi_inputs` (a submenu the host fills
-//! the same way with the MIDI inputs there are). The string `"-"` is a separator. On
+//! the same way with the MIDI inputs there are), `midi_outputs` (the same
+//! with the outputs, its value the label of the row that chooses none). The string `"-"` is a separator. On
 //! the scalar wire (`/gui_set`) the whole list rides as its JSON string,
 //! like `theme` and `points`.
 
@@ -58,10 +59,10 @@ pub enum EntryKind {
     /// Recent, which the host fills as a submenu when the list opens
     /// (`host::recent`).
     Recent(Listed),
-    /// **The MIDI inputs there are**: the `midi_inputs` prop, which the host
-    /// fills as a submenu when the list opens, with the one its verb's action
-    /// reads in force ([`midi_inputs`]).
-    MidiInputs,
+    /// **The MIDI ports there are**, one way: the `midi_inputs` prop or the
+    /// `midi_outputs` one, which the host fills as a submenu when the list
+    /// opens, with the one its verb's action reads in force ([`midi_ports`]).
+    MidiPorts(MidiWay),
     /// **One value of its verb's**, in force or not: a pick reports the verb
     /// and this. Never on the wire.
     Value { value: String, on: bool },
@@ -71,6 +72,15 @@ pub enum EntryKind {
     /// **The entry that clears what an Open Recent lists** from the list;
     /// the host's own, never reported and never on the wire.
     ClearRecent(Listed),
+}
+
+/// **Which ports a [`EntryKind::MidiPorts`] lists.**
+#[derive(Debug, Clone, PartialEq)]
+pub enum MidiWay {
+    /// Those notes come in at, every one of them first.
+    Inputs,
+    /// Those notes go out of, under the row that names none, called so.
+    Outputs(String),
 }
 
 /// One entry of a menu.
@@ -287,7 +297,9 @@ impl Entry {
                 )
             })
         } else if o.get("midi_inputs").and_then(truthy) == Some(true) {
-            EntryKind::MidiInputs
+            EntryKind::MidiPorts(MidiWay::Inputs)
+        } else if let Some(none) = o.get("midi_outputs").and_then(Value::as_str) {
+            EntryKind::MidiPorts(MidiWay::Outputs(none.to_string()))
         } else if let Some(sub) = o.get("menu") {
             EntryKind::Submenu(parse(sub))
         } else if let Some(group) = o.get("group").and_then(Value::as_str) {
@@ -346,8 +358,11 @@ impl Entry {
             EntryKind::Recent(Listed::Projects) => {
                 o.insert("recent".into(), Value::from("projects"));
             }
-            EntryKind::MidiInputs => {
+            EntryKind::MidiPorts(MidiWay::Inputs) => {
                 o.insert("midi_inputs".into(), Value::from(true));
+            }
+            EntryKind::MidiPorts(MidiWay::Outputs(none)) => {
+                o.insert("midi_outputs".into(), Value::from(none.clone()));
             }
             EntryKind::Action
             | EntryKind::Value { .. }
@@ -511,10 +526,20 @@ pub struct Pick {
     pub state: Option<bool>,
 }
 
-/// **The MIDI inputs as a menu lists them**: every one, then each of
-/// `inputs`, with `chosen` in force (`""` is every one, and none is none in
-/// particular). One chosen that is not connected is still listed, and said.
-pub(crate) fn midi_inputs(verb: &str, inputs: &[String], chosen: Option<&str>) -> Vec<Entry> {
+/// **The MIDI ports as a menu lists them**: the row that names none, then
+/// each of `ports`, with `chosen` in force (`""` is the first row, and none is
+/// none in particular). One chosen that is not connected is still listed, and
+/// said. `ports` is none where no port is open, which is said too.
+pub(crate) fn midi_ports(
+    verb: &str,
+    way: &MidiWay,
+    ports: Option<&[String]>,
+    chosen: Option<&str>,
+) -> Vec<Entry> {
+    let none = match way {
+        MidiWay::Inputs => "All Inputs",
+        MidiWay::Outputs(none) => none,
+    };
     let entry = |label: &str, value: &str| Entry {
         kind: EntryKind::Value {
             value: value.to_string(),
@@ -522,12 +547,16 @@ pub(crate) fn midi_inputs(verb: &str, inputs: &[String], chosen: Option<&str>) -
         },
         ..Entry::action(label, verb)
     };
-    let gone = chosen.filter(|name| !name.is_empty() && !inputs.iter().any(|held| held == name));
-    let mut out = vec![entry("All Inputs", "")];
-    if !inputs.is_empty() || gone.is_some() {
+    let there = ports.unwrap_or_default();
+    let gone = chosen.filter(|name| !name.is_empty() && !there.iter().any(|held| held == name));
+    let mut out = vec![entry(none, "")];
+    if !there.is_empty() || gone.is_some() || ports.is_none() {
         out.push(Entry::separator());
     }
-    out.extend(inputs.iter().map(|name| entry(name, name)));
+    if ports.is_none() {
+        out.push(Entry::note("MIDI is not open", ""));
+    }
+    out.extend(there.iter().map(|name| entry(name, name)));
     out.extend(gone.map(|name| Entry {
         aside: Some("not connected".into()),
         ..entry(name, name)
@@ -573,7 +602,7 @@ pub fn pick(entries: &mut Vec<Entry>, path: &[usize]) -> Option<Pick> {
         | EntryKind::Heading
         | EntryKind::Note
         | EntryKind::Submenu(_)
-        | EntryKind::MidiInputs
+        | EntryKind::MidiPorts(_)
         | EntryKind::Recent(_) => {
             return None;
         }
@@ -594,7 +623,7 @@ mod tests {
     fn the_midi_inputs_are_listed_with_the_one_chosen() {
         let inputs = ["Keys".to_string(), "Pads".to_string()];
         let on = |chosen: Option<&str>| -> Vec<String> {
-            (midi_inputs("midi_input", &inputs, chosen).iter())
+            (midi_ports("midi_input", &MidiWay::Inputs, Some(&inputs), chosen).iter())
                 .filter(|entry| entry.marked())
                 .map(|entry| entry.label.clone())
                 .collect()
@@ -602,10 +631,17 @@ mod tests {
         assert_eq!(on(Some("")), ["All Inputs"]);
         assert_eq!(on(Some("Pads")), ["Pads"]);
         assert_eq!(on(None), [""; 0], "the tracks held differ");
-        let gone = midi_inputs("midi_input", &inputs, Some("Old"));
+        let gone = midi_ports("midi_input", &MidiWay::Inputs, Some(&inputs), Some("Old"));
         let last = gone.last().unwrap();
         assert!(last.marked() && last.label == "Old");
         assert_eq!(last.aside.as_deref(), Some("not connected"));
+        // the outputs' first row is what is used in place of one, and where
+        // no port is open yet the list says so
+        let none = MidiWay::Outputs("The Instrument".into());
+        let closed = midi_ports("midi_output", &none, None, Some(""));
+        assert!(closed[0].marked() && closed[0].label == "The Instrument");
+        let last = closed.last().unwrap();
+        assert!(!last.pickable() && last.label == "MIDI is not open");
     }
 
     #[test]

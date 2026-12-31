@@ -125,7 +125,8 @@ pub struct ServerConfig {
     /// its carrier delivers in one packet, and `/server_query.reply` reports
     /// that number rather than this one.
     pub max_stream_buses: Option<usize>,
-    /// Virtual MIDI input (`--midi`): `true` for the default name, or a name.
+    /// The MIDI input ports (`--midi`): `true` for the default one, how many,
+    /// or their names.
     pub midi: Option<MidiSetting>,
 }
 
@@ -477,26 +478,80 @@ impl Layered for Chords {
     }
 }
 
-/// A MIDI toggle that may also carry a port name: `midi = true` (default name),
-/// `midi = false` (off), or `midi = "name"`.
+/// **The most MIDI input ports a server has**: each is a group of 16 channels
+/// of the 256 a binding names.
+pub const MIDI_PORTS: usize = 16;
+
+/// **The MIDI input ports a server boots with**: `midi = true` (one, of the
+/// default name), `midi = false` (none), `midi = 2` (as many, numbered after
+/// the default name from the second on), `midi = "name"` or `midi = ["a", "b"]`.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(untagged)]
 pub enum MidiSetting {
-    /// `true`/`false`: on with the program's default name, or off.
+    /// `true`/`false`: one with the program's default name, or none.
     Enabled(bool),
-    /// A concrete virtual-port name (implies on).
+    /// How many.
+    Count(usize),
+    /// One, of this name.
     Name(String),
+    /// These, in order.
+    Names(Vec<String>),
 }
 
 impl MidiSetting {
-    /// Resolves to the virtual-port name to open, or `None` when disabled.
-    /// `default_name` is the program's own default.
-    pub fn resolve(&self, default_name: &str) -> Option<String> {
-        match self {
-            MidiSetting::Enabled(true) => Some(default_name.to_string()),
-            MidiSetting::Enabled(false) => None,
-            MidiSetting::Name(name) => Some(name.clone()),
+    /// **What a command line's `--midi`s say**, each a name, a number of
+    /// ports, or nothing for the default one; none of them says nothing.
+    ///
+    /// # Errors
+    /// A number beside a name.
+    pub fn of_flags(flags: &[String]) -> Result<Option<MidiSetting>, String> {
+        let count = |flag: &String| flag.parse::<usize>().ok();
+        match flags {
+            [] => Ok(None),
+            [one] if one.is_empty() => Ok(Some(MidiSetting::Enabled(true))),
+            [one] => Ok(Some(match count(one) {
+                Some(count) => MidiSetting::Count(count),
+                None => MidiSetting::Name(one.clone()),
+            })),
+            many if many.iter().any(|flag| count(flag).is_some()) => {
+                Err("--midi takes a number of ports or their names, not both".into())
+            }
+            many => Ok(Some(MidiSetting::Names(many.to_vec()))),
         }
+    }
+
+    /// The names of the ports to open, in order. `default_name` is the
+    /// program's own, which an empty name stands for.
+    ///
+    /// # Errors
+    /// More ports than there are channels for, or two of one name.
+    pub fn resolve(&self, default_name: &str) -> Result<Vec<String>, String> {
+        let names: Vec<String> = match self {
+            MidiSetting::Enabled(true) => vec![default_name.to_string()],
+            MidiSetting::Enabled(false) => Vec::new(),
+            MidiSetting::Count(count) => (1..=(*count).min(MIDI_PORTS + 1))
+                .map(|n| match n {
+                    1 => default_name.to_string(),
+                    n => format!("{default_name} {n}"),
+                })
+                .collect(),
+            MidiSetting::Name(name) => vec![name.clone()],
+            MidiSetting::Names(names) => names.clone(),
+        };
+        let named = |name: String| match name.is_empty() {
+            true => default_name.to_string(),
+            false => name,
+        };
+        let names: Vec<String> = names.into_iter().map(named).collect();
+        if names.len() > MIDI_PORTS {
+            return Err(format!("a server has at most {MIDI_PORTS} MIDI ports"));
+        }
+        for (i, name) in names.iter().enumerate() {
+            if names[..i].contains(name) {
+                return Err(format!("two MIDI ports called \"{name}\""));
+            }
+        }
+        Ok(names)
     }
 }
 
@@ -975,8 +1030,8 @@ mod tests {
             "127.0.0.1:9000".parse().unwrap()
         );
         assert_eq!(
-            cfg.server.midi.unwrap().resolve("clausters"),
-            Some("synth".into())
+            cfg.server.midi.unwrap().resolve("clausters").unwrap(),
+            ["synth"]
         );
         assert_eq!(cfg.client.host.as_deref(), Some("192.168.1.2"));
         assert_eq!(cfg.client.port, Some(57111));
@@ -1008,11 +1063,27 @@ mod tests {
 
     #[test]
     fn port_and_midi_toggles_resolve() {
-        assert_eq!(MidiSetting::Enabled(false).resolve("clausters"), None);
-        assert_eq!(
-            MidiSetting::Name("x".into()).resolve("clausters"),
-            Some("x".into())
-        );
+        let read = |text: &str| {
+            let table: Config = toml::from_str(&format!("[server]\nmidi = {text}")).unwrap();
+            table.server.midi.unwrap().resolve("clausters")
+        };
+        assert_eq!(read("false").unwrap(), Vec::<String>::new());
+        assert_eq!(read("true").unwrap(), ["clausters"]);
+        assert_eq!(read("2").unwrap(), ["clausters", "clausters 2"]);
+        assert_eq!(read("\"x\"").unwrap(), ["x"]);
+        assert_eq!(read("[\"keys\", \"pads\"]").unwrap(), ["keys", "pads"]);
+        assert!(read("[\"keys\", \"keys\"]").is_err());
+        assert!(read("17").is_err());
+        let flags = |flags: &[&str]| {
+            let flags: Vec<String> = flags.iter().map(|flag| (*flag).to_string()).collect();
+            MidiSetting::of_flags(&flags)
+        };
+        assert!(flags(&[]).unwrap().is_none());
+        let named = |given: &[&str]| flags(given).unwrap().unwrap().resolve("clausters");
+        assert_eq!(named(&[""]).unwrap(), ["clausters"]);
+        assert_eq!(named(&["3"]).unwrap().len(), 3);
+        assert_eq!(named(&["", "pads"]).unwrap(), ["clausters", "pads"]);
+        assert!(flags(&["2", "pads"]).is_err());
     }
 
     #[test]
