@@ -52,7 +52,9 @@ impl App {
             ports.keep(fixed(names));
         }
         if let Some(Names { inputs, outputs }) = ports.news() {
-            self.host.midi_ports_are(PortNames { inputs, outputs });
+            for def in (self.host).midi_ports_are(Ok(PortNames { inputs, outputs })) {
+                self.redraw(def);
+            }
         }
         let wanted = !readers.is_empty() || self.host.applications_take_midi();
         ports.want(wanted);

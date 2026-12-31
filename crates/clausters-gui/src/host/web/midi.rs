@@ -14,7 +14,8 @@
 //! for only once a def holds an element that listens, or a list of the ports
 //! is opened, or an application plays out of one -- a page that never does is
 //! never prompted -- and a refusal is said once and leaves the roll exactly as
-//! editable by hand as it was.
+//! editable by hand as it was. The list says where it stands while it is open
+//! ([`NoPorts`]), and opened again after a refusal it asks again.
 //!
 //! What an application plays goes out here too: its thread is a worker, which
 //! a page's MIDI cannot be reached from, so it leaves its messages for the
@@ -29,8 +30,9 @@ use wasm_bindgen_futures::JsFuture;
 use web_sys::{MidiAccess, MidiInput, MidiMessageEvent, MidiOutput};
 
 use super::*;
+use crate::host::front::Front;
 use crate::host::midi::PORT;
-use crate::host::midi_ports::PortNames;
+use crate::host::midi_ports::{NoPorts, PortNames};
 
 /// Where this instance stands with the browser's MIDI inputs.
 #[derive(Default)]
@@ -204,16 +206,16 @@ impl Drop for Devices {
 /// proxy.
 async fn ask(host: HostId) {
     let result = async {
-        let navigator = web_sys::window().ok_or("no window")?.navigator();
+        let navigator = web_sys::window().ok_or(NoPorts::Unsupported)?.navigator();
         // A browser without Web MIDI has no such method, which arrives here as
         // the exception calling it raises.
         let promise = navigator
             .request_midi_access()
-            .map_err(|_| "this browser has no Web MIDI".to_string())?;
+            .map_err(|_| NoPorts::Unsupported)?;
         let access = JsFuture::from(promise)
             .await
-            .map_err(|e| String::from(js_sys::Error::from(e).message()))?;
-        Ok::<_, String>(access.unchecked_into::<MidiAccess>())
+            .map_err(|_| NoPorts::Refused)?;
+        Ok::<_, NoPorts>(access.unchecked_into::<MidiAccess>())
     }
     .await;
     if let Some(proxy) = web_proxy() {
@@ -237,19 +239,32 @@ impl WebApp {
     }
 
     /// The devices are asked for once something looks for them, whatever the
-    /// trees hold.
+    /// trees hold: a list of them opened just now, after a refusal too.
     pub(super) fn midi_sought(&mut self) {
-        if self.host.midi_looked_for() && matches!(self.midi_device, MidiDevice::Closed) {
+        self.host.note_midi_lists();
+        if self.host.midi_looked_for() {
             self.sync_midi();
+        }
+    }
+
+    /// The ports there are, or why there are none, for the lists of them.
+    pub(super) fn midi_there(&mut self, there: Result<PortNames, NoPorts>) {
+        for def in self.host.midi_ports_are(there) {
+            self.redraw(def);
         }
     }
 
     /// Brings the device in step with the trees: asked for when the first
     /// element that listens appears, let go when the last one is freed.
     pub(super) fn sync_midi(&mut self) {
+        // a refusal ended every look there was, so this one is new
+        if matches!(self.midi_device, MidiDevice::Refused) && self.host.midi_looked_for() {
+            self.midi_device = MidiDevice::Closed;
+        }
         match (&self.midi_device, self.midi_wanted()) {
             (MidiDevice::Closed, true) => {
                 self.midi_device = MidiDevice::Asking;
+                self.midi_there(Err(NoPorts::Asked));
                 wasm_bindgen_futures::spawn_local(ask(self.id));
             }
             (MidiDevice::Open(_) | MidiDevice::Refused, false) => {
@@ -271,7 +286,7 @@ impl WebApp {
             for (to, at, bytes) in &sent {
                 devices.send(to, *at, bytes);
             }
-        } else {
+        } else if !self.host.midi_refused() {
             self.host.look_for_midi();
         }
     }
@@ -279,7 +294,10 @@ impl WebApp {
     /// The browser answered. The elements that asked may be gone by now -- the
     /// person can take as long as they like over a permission -- and then the
     /// access is let go unused.
-    pub(super) fn on_midi_access(&mut self, result: Result<MidiAccess, String>) {
+    pub(super) fn on_midi_access(&mut self, result: Result<MidiAccess, NoPorts>) {
+        if let Err(why) = &result {
+            self.midi_there(Err(*why));
+        }
         let wanted = self.midi_wanted();
         self.midi_device = match result {
             Ok(access) if wanted => {
@@ -289,7 +307,7 @@ impl WebApp {
             Ok(_) => MidiDevice::Closed,
             Err(why) => {
                 if !self.midi_warned {
-                    log(&format!("could not open the browser's MIDI devices: {why}"));
+                    log(&format!("no MIDI devices: {}", why.said()));
                     self.midi_warned = true;
                 }
                 if wanted {

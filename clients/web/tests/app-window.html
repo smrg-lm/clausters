@@ -22,6 +22,9 @@
       Last, a second editor opened with a `stage` draws in that element, at
       its box, and leaves no canvas of its own on the page (it used to open
       below the page and leave the stage empty).
+      A roll is then played out of a MIDI output, over a stand-in for Web
+      MIDI that says no the first time it is asked: the refusal asks nobody
+      again until somebody looks for the ports once more.
       Verdict beaconed as a fetch, read from the access log.
     -->
     <script type="module">
@@ -243,6 +246,44 @@
           throw new Error("the last close did not hand the sequence back");
         }
         log("roll: one history over two windows, a transport each, and the sequence handed back");
+
+        // **the browser's MIDI devices**, by a stand-in for its grant: asked
+        // for as a script looks for them, asked for again after a refusal and
+        // by nothing in between, and what a roll plays goes out of one
+        const sent = [];
+        const synth = { id: "o", name: "Synth", state: "connected",
+          send: (bytes, due) => sent.push({ bytes: [...bytes], due }) };
+        const keyboard = { id: "i", name: "Keys", state: "connected", onmidimessage: null };
+        const access = { inputs: new Map([["i", keyboard]]), outputs: new Map([["o", synth]]), onstatechange: null };
+        let asks = 0;
+        Object.defineProperty(navigator, "requestMIDIAccess", { configurable: true,
+          value: async () => {
+            asks += 1;
+            if (asks === 1) throw new DOMException("no", "NotAllowedError");
+            return access;
+          } });
+        const tune = new EventSequence([
+          [0, new Event({ midinote: 60, dur: 0.5 })],
+          [0.5, new Event({ midinote: 64, dur: 0.5 })],
+        ]);
+        const played = await gui.edit(tune, { title: "played out" });
+        await sleep(200);
+        if (asks !== 0) throw new Error("a roll asked for the MIDI devices with nobody looking for them");
+        if ((await played.host.midiInputs()).length !== 0) throw new Error("inputs before the grant");
+        await until(() => asks === 1, "the first look asking the browser");
+        await sleep(300);
+        if (asks !== 1) throw new Error(`a refusal was asked about ${asks} times`);
+        await until(async () => (await played.host.midiInputs()).includes("Keys"), "the inputs, once granted");
+        if (asks !== 2) throw new Error(`the second look asked ${asks - 1} times`);
+        if (!(await played.host.midiOutputs()).includes("Synth")) throw new Error("the outputs do not name the synthesizer");
+        await played.setMidiOutput("Synth");
+        await played.play(0);
+        const ons = () => sent.filter(({ bytes }) => bytes[0] >> 4 === 9).map(({ bytes }) => bytes[1]);
+        await until(() => ons().length === 2, "the notes going out of the MIDI output");
+        if (ons().join() !== "60,64") throw new Error(`the notes ${ons()} went out`);
+        await played.stop();
+        await played.close();
+        log("midi: asked for once looked for, again after a refusal, and a roll played out of an output");
 
         // **a symbolic score is an application too**: the page's engraver
         // worker reads it for the application's thread, a verb is its turn, and

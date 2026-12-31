@@ -1832,8 +1832,10 @@ code that keeps it lives.
   as the host starts. One that came and went with a track armed lost the
   connections made to it by hand. A page differs in what a browser asks a
   person for, its microphone and its MIDI devices: the first track or roll
-  armed or monitored asks, and for MIDI a list of its ports opened, or a note
-  sent to one. There a track its file says is always heard waits for it,
+  armed or monitored asks, and for MIDI a list of its ports opened (the list
+  and not the menu it is in), or a note sent to one. The list says where that
+  stands while it is open, waiting, refused or the devices, and a refusal is
+  asked about again by the next list opened and by nothing else. There a track its file says is always heard waits for it,
   its switch lit as one that is not heard yet, and a press over it asks. A
   recording that cannot be made says why and nothing rolls.
 - **A MIDI port is of the program that takes what comes in by it.** The

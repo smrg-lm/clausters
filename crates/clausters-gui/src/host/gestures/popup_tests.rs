@@ -861,6 +861,60 @@ fn a_submenu_opens_beside_its_row_and_picks_by_its_own_path() {
     assert_eq!(emitted(&effects, 1)[0][1], OscType::String("b.wav".into()));
 }
 
+/// **A list of the MIDI ports looks for them as it opens**, and not the menu
+/// it is in; what it says of them it says again while it is open, and one
+/// opened after a refusal looks again.
+#[test]
+fn a_list_of_the_midi_ports_asks_for_them_and_follows_the_answer() {
+    use crate::host::midi_ports::{NoPorts, PortNames};
+    let mut host = host_from(
+        r#"{"type":"window","actions":{
+              "midi_input":{"kind":"choice","target":{"kind":"window"},"enabled":true,"value":""}},
+            "menu":[{"label":"Track","menu":[{"label":"Arm","verb":"arm"},
+              {"label":"MIDI Input","verb":"midi_input","midi_inputs":true}]}],
+            "children":[]}"#,
+    );
+    let mut g = Gestures::default();
+    let ctx = ctx();
+    let open = |host: &mut Host, g: &mut Gestures| {
+        let at = bar_title(host, &ctx, 0);
+        click(g, host, &ctx, at);
+        host.note_midi_lists();
+        assert!(!host.midi_looked_for(), "the menu alone looks for nothing");
+        let placed = host.popup_placed(1, ctx.fb_w, ctx.fb_h).unwrap();
+        let (x, y) = mid(placed[0].rows[1]);
+        g.motion(host, &ctx, x, y);
+        host.note_midi_lists();
+        assert!(host.midi_looked_for());
+    };
+    let said = |host: &Host| -> Vec<String> {
+        let list = &host.popup(1).unwrap().levels[1].entries;
+        let rows = list.iter().filter(|entry| !entry.is_separator());
+        rows.map(|entry| entry.label.clone()).collect()
+    };
+    open(&mut host, &mut g);
+    assert_eq!(said(&host), ["All Inputs", NoPorts::Closed.said()]);
+    assert_eq!(host.midi_ports_are(Err(NoPorts::Asked)), [1]);
+    assert_eq!(said(&host), ["All Inputs", NoPorts::Asked.said()]);
+    assert_eq!(host.midi_ports_are(Err(NoPorts::Refused)), [1]);
+    assert_eq!(said(&host), ["All Inputs", NoPorts::Refused.said()]);
+    host.note_midi_lists();
+    assert!(!host.midi_looked_for(), "the list still open asks no more");
+
+    g.key(&mut host, &ctx, Key::Escape);
+    g.key(&mut host, &ctx, Key::Escape);
+    assert!(host.popup(1).is_none());
+    host.note_midi_lists();
+    open(&mut host, &mut g);
+    let keys = PortNames {
+        inputs: vec!["Keys".into()],
+        outputs: Vec::new(),
+    };
+    assert_eq!(host.midi_ports_are(Ok(keys.clone())), [1]);
+    assert_eq!(said(&host), ["All Inputs", "Keys"]);
+    assert!(host.midi_ports_are(Ok(keys)).is_empty(), "nothing changed");
+}
+
 #[test]
 fn with_a_menu_open_the_pointer_crossing_another_title_moves_it_there() {
     let mut host = host_from(BAR);

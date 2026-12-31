@@ -74,6 +74,34 @@ pub enum EntryKind {
     ClearRecent(Listed),
 }
 
+/// **Why there are no ports to name.** The last three are a browser's, which
+/// asks the person before a page has any.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum NoPorts {
+    /// Nothing opened them, or they could not be.
+    #[default]
+    Closed,
+    /// The browser was asked, and has not answered.
+    Asked,
+    /// The person, or the browser for them, said no.
+    Refused,
+    /// This browser gives no page any.
+    Unsupported,
+}
+
+impl NoPorts {
+    /// What a list says in place of the ports.
+    #[must_use]
+    pub fn said(self) -> &'static str {
+        match self {
+            Self::Closed => "MIDI is not open",
+            Self::Asked => "Waiting for the browser's permission",
+            Self::Refused => "The browser gave no permission",
+            Self::Unsupported => "This browser has no MIDI",
+        }
+    }
+}
+
 /// **Which ports a [`EntryKind::MidiPorts`] lists.**
 #[derive(Debug, Clone, PartialEq)]
 pub enum MidiWay {
@@ -529,11 +557,11 @@ pub struct Pick {
 /// **The MIDI ports as a menu lists them**: the row that names none, then
 /// each of `ports`, with `chosen` in force (`""` is the first row, and none is
 /// none in particular). One chosen that is not connected is still listed, and
-/// said. `ports` is none where no port is open, which is said too.
+/// said. Where there are no `ports` to name, why is said too.
 pub(crate) fn midi_ports(
     verb: &str,
     way: &MidiWay,
-    ports: Option<&[String]>,
+    ports: Result<&[String], NoPorts>,
     chosen: Option<&str>,
 ) -> Vec<Entry> {
     let none = match way {
@@ -550,11 +578,11 @@ pub(crate) fn midi_ports(
     let there = ports.unwrap_or_default();
     let gone = chosen.filter(|name| !name.is_empty() && !there.iter().any(|held| held == name));
     let mut out = vec![entry(none, "")];
-    if !there.is_empty() || gone.is_some() || ports.is_none() {
+    if !there.is_empty() || gone.is_some() || ports.is_err() {
         out.push(Entry::separator());
     }
-    if ports.is_none() {
-        out.push(Entry::note("MIDI is not open", ""));
+    if let Err(why) = ports {
+        out.push(Entry::note(why.said(), ""));
     }
     out.extend(there.iter().map(|name| entry(name, name)));
     out.extend(gone.map(|name| Entry {
@@ -623,7 +651,7 @@ mod tests {
     fn the_midi_inputs_are_listed_with_the_one_chosen() {
         let inputs = ["Keys".to_string(), "Pads".to_string()];
         let on = |chosen: Option<&str>| -> Vec<String> {
-            (midi_ports("midi_input", &MidiWay::Inputs, Some(&inputs), chosen).iter())
+            (midi_ports("midi_input", &MidiWay::Inputs, Ok(&inputs), chosen).iter())
                 .filter(|entry| entry.marked())
                 .map(|entry| entry.label.clone())
                 .collect()
@@ -631,17 +659,17 @@ mod tests {
         assert_eq!(on(Some("")), ["All Inputs"]);
         assert_eq!(on(Some("Pads")), ["Pads"]);
         assert_eq!(on(None), [""; 0], "the tracks held differ");
-        let gone = midi_ports("midi_input", &MidiWay::Inputs, Some(&inputs), Some("Old"));
+        let gone = midi_ports("midi_input", &MidiWay::Inputs, Ok(&inputs), Some("Old"));
         let last = gone.last().unwrap();
         assert!(last.marked() && last.label == "Old");
         assert_eq!(last.aside.as_deref(), Some("not connected"));
         // the outputs' first row is what is used in place of one, and where
         // no port is open yet the list says so
         let none = MidiWay::Outputs("The Instrument".into());
-        let closed = midi_ports("midi_output", &none, None, Some(""));
+        let closed = midi_ports("midi_output", &none, Err(NoPorts::Refused), Some(""));
         assert!(closed[0].marked() && closed[0].label == "The Instrument");
         let last = closed.last().unwrap();
-        assert!(!last.pickable() && last.label == "MIDI is not open");
+        assert!(!last.pickable() && last.label == NoPorts::Refused.said());
     }
 
     #[test]

@@ -362,7 +362,7 @@ enum WebEvent {
     /// The browser answered the request for its MIDI devices: the access, or
     /// why there is none.
     #[cfg(feature = "midi")]
-    MidiAccess(Result<web_sys::MidiAccess, String>),
+    MidiAccess(Result<web_sys::MidiAccess, crate::host::midi_ports::NoPorts>),
     /// Text the hidden composition field produced -- a typed letter, an
     /// accented one a dead key finished, an IME's output, a paste (`compose`).
     Typed { def_id: i32, text: String },
@@ -672,6 +672,9 @@ impl WebApp {
         let effects = self.host.handle_packet(packet, from);
         // what answers the packet goes to who sent it
         self.apply(event_loop, from, effects);
+        // a client may have asked for the MIDI ports
+        #[cfg(feature = "midi")]
+        self.midi_sought();
     }
 
     /// **The client whose window `def` is**: the one that defined it, as a
@@ -1508,7 +1511,7 @@ impl WebApp {
             #[cfg(feature = "midi")]
             WebEvent::Midi { from, bytes, came } => self.on_midi(&from, &bytes, came),
             #[cfg(feature = "midi")]
-            WebEvent::MidiPorts(names) => self.host.midi_ports_are(names),
+            WebEvent::MidiPorts(names) => self.midi_there(Ok(names)),
             #[cfg(feature = "midi")]
             WebEvent::MidiAccess(result) => self.on_midi_access(result),
             WebEvent::Typed { def_id, text } => self.on_typed(def_id, &text),

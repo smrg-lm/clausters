@@ -548,7 +548,8 @@ fn the_midi_ports_are_chosen_from_a_roll_s_window() {
     let from = ClientId::Udp(([127, 0, 0, 1], 9000).into());
     let def_id = opened_app(&mut host, from, 1, "notes", two_notes());
 
-    // a list opened before the front has ports says it has none
+    // a list opened before the front has ports says it has none, and a list
+    // told as its menu opens is not one looked at
     let listed = |host: &Host| -> Vec<(String, bool)> {
         let entry = json!([{"label": "MIDI output", "verb": "midi_output",
             "midi_outputs": "The Instrument"}]);
@@ -565,7 +566,8 @@ fn the_midi_ports_are_chosen_from_a_roll_s_window() {
     let closed = listed(&host);
     assert_eq!(closed[0], ("The Instrument".to_string(), true));
     assert_eq!(closed[1].0, "MIDI is not open");
-    assert!(host.midi_looked_for());
+    host.note_midi_lists();
+    assert!(!host.midi_looked_for());
 
     command(&mut host, def_id, "midi_ports");
     let dialog = dialog_over(&host, def_id).expect("the preferences are up");
@@ -591,7 +593,7 @@ fn the_midi_ports_are_chosen_from_a_roll_s_window() {
     assert_eq!(host.take_midi_fixed(), None, "once");
     assert_eq!(kept.json(), json!({"midi": {"outputs": ["Rack"]}}));
 
-    host.midi_ports_are(now);
+    let _ = host.midi_ports_are(Ok(now));
     ask(
         &mut host,
         def_id,

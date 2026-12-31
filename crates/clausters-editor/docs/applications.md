@@ -585,7 +585,14 @@ of a server a script boots. It has two kinds of port:
 
 A track, a box, a roll or a score chooses among them in its **MIDI input** and
 **MIDI output** menus, where **MIDI ports...** opens this section. In a page
-there are only the browser's devices, and no section.
+there are only the browser's devices, and no section: a page can make no port.
+The browser asks for its permission, once for all of them, the first time
+something looks for them: one of the two lists opened, a track or a roll armed
+or monitored, something played out of an output. The list says it is waiting,
+and names the devices as soon as they are given; one plugged in later comes in
+by itself. After a refusal it says so, and opening it again asks again. A
+browser that keeps a refusal answers for itself then: the permission is given
+back in its own settings for the site.
 
 A panel of settings (the spectrogram's, the roll's display) ends with **Use
 as default**, which makes what it shows the preferences new windows start
