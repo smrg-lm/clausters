@@ -323,6 +323,23 @@ def one_channel(wide):
 
 
 # %% [markdown]
+# ## The take's channels in another order
+#
+# Process -> Channels changes which channels the take has, all of it and
+# whatever is selected: Swap left and right in a stereo one, Convert to mono,
+# and Channel matrix..., a grid of ticks where each row is a channel of the
+# result. Each is one step, and an undo brings back the channels there were.
+
+# %%
+def other_channels(wide):
+    """The eight channels in the opposite order, then the average of the even
+    ones beside the average of the odd ones: a stereo take."""
+    wide.channel_matrix([7, 6, 5, 4, 3, 2, 1, 0])
+    wide.channel_matrix([[0.25, 0.0] * 4, [0.0, 0.25] * 4])
+    wide.swap_channels()
+
+
+# %% [markdown]
 # ## A region of the spectrum
 #
 # Over the spectrogram a drag can select frequencies too: the keys 1 to 4 take

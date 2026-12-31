@@ -113,7 +113,7 @@ impl AudioEditor {
         let Some(contents) = parts::Take::read(&Opaque(kept.contents), &self.rates_of()) else {
             return false;
         };
-        self.file.contents = contents;
+        self.file.hold(contents);
         self.ensure_envelope();
         self.file.opened = kept.opened;
         self.file.disk =

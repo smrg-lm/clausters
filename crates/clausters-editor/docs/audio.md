@@ -281,6 +281,25 @@ A gain can take the sound past full scale. Nothing is lost while you edit, and
 lowering it again gives back what was there; what is still past full scale is cut
 when the take is saved in integers (16 or 24 bits), and kept in 32-bit float.
 
+## The take's channels
+
+**Process → Channels** changes which channels the take has. Its entries act on
+the whole take, whatever is selected and whichever channels are chosen, and
+each is one step of the history: an undo brings back the channels there were.
+
+- **Swap left and right** exchanges the two channels of a stereo take.
+- **Convert to mono** leaves one channel, the average of them all.
+- **Channel matrix...** shows a grid of ticks, a row for each channel of the
+  result and a column for each one of the take. It opens with each channel made
+  of itself. Tick another column to put the channels in another order; tick
+  several in a row to average them; leave a row empty for a silent channel.
+  Empty rows at the end are left out, so ticking only the first row leaves a
+  mono take, and a mono take has a second row to make it stereo. The grid has
+  room for 16 channels; [a script](audio-script.md) orders those of a wider
+  take, and gives each its own gain.
+
+A save writes as many channels as the take has then.
+
 ## Processes
 
 **Process → Reverse** reverses the selection. A process acts on what is

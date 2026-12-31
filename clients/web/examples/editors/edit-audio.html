@@ -138,6 +138,7 @@ behind the dialog; in its name field it undoes the typing.
         <button id="insert" disabled>insert</button>
         <button id="many-channels" disabled>many channels</button>
         <button id="one-channel" disabled>one channel over another</button>
+        <button id="other-channels" disabled>its channels in another order</button>
         <button id="region" disabled>a region of the spectrum</button>
         <button id="take-out" disabled>take the region out</button>
         <button id="new-file" disabled>new file</button>
@@ -296,6 +297,8 @@ behind the dialog; in its name field it undoes the typing.
           await wide.foldChannel(4);
           $("one-channel").disabled = false;
           $("one-channel").onclick = () => oneChannel(wide);
+          $("other-channels").disabled = false;
+          $("other-channels").onclick = () => otherChannels(wide).catch((e) => log(`${e}`));
         };
 
         // An edit acts on every channel until some are chosen: a click on a
@@ -312,6 +315,22 @@ behind the dialog; in its name field it undoes the typing.
           await wide.editChannels([2]);
           await wide.transport.locate(0.5 * frames / rate);
           await wide.paste();
+        };
+
+        // Process -> Channels changes which channels the take has, all of it
+        // and whatever is selected: Swap left and right in a stereo one,
+        // Convert to mono, and Channel matrix..., a grid of ticks where each
+        // row is a channel of the result. The eight channels in the opposite
+        // order, then the average of the even ones beside the average of the
+        // odd ones: a stereo take. Each is one step, and an undo brings back
+        // the channels there were.
+        const otherChannels = async (wide) => {
+          await wide.channelMatrix([7, 6, 5, 4, 3, 2, 1, 0]);
+          await wide.channelMatrix([
+            [0.25, 0.0, 0.25, 0.0, 0.25, 0.0, 0.25, 0.0],
+            [0.0, 0.25, 0.0, 0.25, 0.0, 0.25, 0.0, 0.25],
+          ]);
+          await wide.swapChannels();
         };
 
         // Over the spectrogram a drag can select frequencies too: the keys 1

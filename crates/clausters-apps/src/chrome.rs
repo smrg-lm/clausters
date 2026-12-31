@@ -805,6 +805,12 @@ fn process_verbs(app: App) -> Vec<Value> {
         entry(app, "gain"),
         entry(app, "normalize"),
         entry(app, "reverse"),
+        sub(
+            "Channels",
+            ["swap_channels", "to_mono", "channel_matrix"]
+                .map(|verb| entry(app, verb))
+                .into(),
+        ),
         sep(),
         entry(app, "spectral_attenuate"),
         entry(app, "spectral_boost"),

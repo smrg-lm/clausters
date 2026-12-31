@@ -113,6 +113,27 @@ await editor.cut();
 await editor.undo();
 ```
 
+The take's own channels are put in another order, or made fewer or more, over
+all of it and whatever is selected:
+
+```python
+editor.swap_channels()                  # left and right, of a stereo take
+editor.channel_matrix([1, 0])           # the same, by which channel each one is
+editor.channel_matrix([0, 1, -1])       # a third channel, silent
+editor.channel_matrix([[0.7, 0.3]])     # one channel, by the gain of each
+editor.undo()
+editor.to_mono()                        # the average of them all
+```
+
+```javascript
+await editor.swapChannels();                // left and right, of a stereo take
+await editor.channelMatrix([1, 0]);         // the same, by which channel each one is
+await editor.channelMatrix([0, 1, -1]);     // a third channel, silent
+await editor.channelMatrix([[0.7, 0.3]]);   // one channel, by the gain of each
+await editor.undo();
+await editor.toMono();                      // the average of them all
+```
+
 What was copied stays available in every audio editor of the program, so a
 copy in one file and a paste in another moves samples between them; a paste
 needs the same number of channels, and a mix the same sample rate too.
@@ -388,6 +409,7 @@ Beside the members every application shares
 | `listening`, `set_listening(gain, speed)` | `listening()`, `setListening({ gain, speed })` | the listening gain, a factor, and the playback speed |
 | `selected`, `select(segment)`, `unselect()`, `cursor` | `selected()`, ... | what is marked, and the cursor |
 | `mix()`, `gain(db)`, `normalize(target)`, `reverse()`, `analyze()` | `mix()`, ... | the Edit and Process menus |
+| `swap_channels()`, `to_mono()`, `channel_matrix(matrix)` | `swapChannels()`, `toMono()`, `channelMatrix(matrix)` | Process → Channels, over the whole take |
 | `region`, `select_region(start, end, low, high, mask)` | `region()`, `selectRegion(start, end, { low, high, mask })` | the region of the spectrum selected |
 | `spectral_attenuate(db, window)`, `spectral_boost(db, window)`, `spectral_erase(window)`, `spectral_fill(window)` | `spectralAttenuate({ db, window })`, ... | the region edited alone |
 | `hear_region(on)`, `hearing_region`, `measure_region()` | `hearRegion(on)`, `hearingRegion()`, `measureRegion()` | the region heard alone, and measured |

@@ -228,7 +228,9 @@ impl AudioEditor {
             _ if is_window && super::in_hand::VERBS.contains(&tag) => self.in_hand_command(tag),
             "paste" | "mix" => Some(Command::Paste(event.clone())),
             "draw" | "sample" | "cut" | "delete" | "copy" | "copy_cut" | "reverse" | "points"
-            | "markers" | "paint" => Some(Command::Edit(event.clone())),
+            | "markers" | "paint" | "swap_channels" | "to_mono" => {
+                Some(Command::Edit(event.clone()))
+            }
             _ if tag.starts_with("spectral_") => Some(Command::Edit(event.clone())),
             _ => None,
         }
@@ -295,7 +297,7 @@ impl Application for AudioEditor {
             let Change::Contents(contents) = plan.commit.change else {
                 unreachable!()
             };
-            next.file.contents = contents.contents;
+            next.file.hold(contents.contents);
             next.file.sources = contents.sources;
             next.file.rates = contents.rates;
             next.file.opened = contents.opened;
@@ -543,7 +545,7 @@ impl Application for AudioEditor {
                             .take_named(&payload.0)
                             .ok_or("the history payload is not a take")?;
                         self.keep_visibility(&mut next);
-                        draft.file.contents = next;
+                        draft.file.hold(next);
                         draft.file.revision = payload.0["contentRevision"]
                             .as_u64()
                             .unwrap_or(self.file.next_revision + 1);
@@ -718,7 +720,9 @@ impl Application for AudioEditor {
                     Change::AddFile(_) => unreachable!(),
                     Change::Contents(mut contents) => {
                         editor.keep_visibility(&mut contents.contents);
-                        let was = std::mem::replace(&mut editor.file.contents, contents.contents);
+                        let was = editor.file.hold(contents.contents);
+                        editor.window_state.rewidened |=
+                            contents.restored && was.channels != editor.file.contents.channels;
                         editor.window_state.curve_walked = contents
                             .restored
                             .then(|| editor.curve_walked(&was))

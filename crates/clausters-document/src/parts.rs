@@ -82,6 +82,11 @@ pub struct Take {
     /// was taken from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lead: Option<Lead>,
+    /// **How many channels it is**, once an edit made it wider or narrower or
+    /// put its channels in another order; `None` for as many as the file it
+    /// was opened from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channels: Option<u32>,
 }
 
 /// A block of a take that leads: the frame it is at, and how many of its
@@ -122,6 +127,9 @@ impl Take {
         if let Some(lead) = &self.lead {
             said["lead"] = json!(lead);
         }
+        if let Some(channels) = self.channels {
+            said["channels"] = json!(channels);
+        }
         Opaque(said)
     }
 
@@ -143,6 +151,8 @@ impl Take {
             )
             .ok()?,
             lead: (value.0.get("lead").cloned()).and_then(|lead| serde_json::from_value(lead).ok()),
+            channels: (value.0.get("channels").and_then(serde_json::Value::as_u64))
+                .and_then(|channels| u32::try_from(channels).ok()),
         })
     }
 

@@ -91,9 +91,14 @@ impl Client {
 
     /// Open the take as a window would.
     fn open(&mut self) {
+        self.open_wide(1);
+    }
+
+    /// The same, a take of `channels`.
+    fn open_wide(&mut self, channels: u32) {
         let (take, work) = (self.take.clone(), self.work.to_str().unwrap().to_string());
         let opened = self.call(json!({"verb": "openAudio", "key": take, "path": take,
-            "workspace": work, "frames": self.frames, "channels": 1, "rate": SR}));
+            "workspace": work, "frames": self.frames, "channels": channels, "rate": SR}));
         self.member = opened["member"].as_u64().expect("opened") as MemberId;
         self.member(json!({"verb": "sync", "window": WINDOW}));
         self.member(json!({"verb": "attach_view"}));
@@ -169,6 +174,40 @@ impl Client {
             heard.extend_from_slice(&all[start..start + frames]);
         }
         heard
+    }
+
+    /// The same, interleaved, of a take that is `channels` wide: each part's
+    /// channels of its file taken as its map says.
+    fn heard_wide(&mut self, channels: usize) -> Vec<f32> {
+        assert_eq!(self.binding()["channels"], channels, "as wide as it says");
+        let list = self.member(json!({"verb": "segments"}));
+        let mut heard = Vec::new();
+        for part in list["parts"].as_array().unwrap() {
+            let path = part["path"].as_str().unwrap();
+            let all = read(path);
+            let width = clausters_core::formats::pcm::Layout::open(path)
+                .unwrap()
+                .channels;
+            let map: Vec<i64> = match part["channels"].as_array() {
+                Some(map) => map.iter().map(|c| c.as_i64().unwrap()).collect(),
+                None => (0..channels as i64).collect(),
+            };
+            assert_eq!(map.len(), channels, "a channel of the file for each");
+            let start = part["start"].as_u64().unwrap() as usize;
+            let frames = part["frames"].as_u64().unwrap() as usize;
+            for frame in start..start + frames {
+                heard.extend(map.iter().map(|&c| match usize::try_from(c) {
+                    Ok(c) if c < width => all[frame * width + c],
+                    _ => 0.0,
+                }));
+            }
+        }
+        heard
+    }
+
+    /// Whether the window was drawn again since `said` was cleared.
+    fn published(&self) -> bool {
+        self.said.iter().any(|e| e.contains("\"kind\":\"publish\""))
     }
 
     fn binding(&mut self) -> Value {
@@ -289,7 +328,7 @@ fn write(path: &str, samples: &[f32]) {
     w.finalize().unwrap();
 }
 
-/// Every sample of the mono file at `path`, whatever its container.
+/// Every sample of the file at `path`, interleaved, whatever its container.
 fn read(path: &str) -> Vec<f32> {
     let layout = clausters_core::formats::pcm::Layout::open(path).unwrap();
     let mut file = std::fs::File::open(path).unwrap();
@@ -1115,4 +1154,92 @@ fn with_files_moved(
     client.said.clear();
     client.came_back(7);
     (client, ids)
+}
+
+/// **A take given other channels is heard as its matrix says**: swapped with
+/// nothing rendered, averaged into one, spread over three, each one step that
+/// an undo takes back with the width there was, and saved as wide as it is.
+#[test]
+fn a_takes_channels_are_swapped_averaged_and_spread() {
+    let directory = scratch("channels");
+    let mut client = Client::new(&directory);
+    let take = client.take.clone();
+    let mut w = hound::WavWriter::create(
+        &take,
+        hound::WavSpec {
+            channels: 2,
+            sample_rate: SR as u32,
+            bits_per_sample: 32,
+            sample_format: hound::SampleFormat::Float,
+        },
+    )
+    .unwrap();
+    for i in 0..FRAMES {
+        w.write_sample(ramp(i)).unwrap();
+        w.write_sample(0.5f32).unwrap();
+    }
+    w.finalize().unwrap();
+    client.open_wide(2);
+    let wide = |rows: &[&dyn Fn(usize) -> f32]| -> Vec<f32> {
+        (0..FRAMES)
+            .flat_map(|i| rows.iter().map(move |row| row(i)))
+            .collect()
+    };
+    let half = |_: usize| 0.5f32;
+    let mean = |i: usize| (ramp(i) + 0.5) / 2.0;
+    let stereo = wide(&[&ramp, &half]);
+    let swapped = wide(&[&half, &ramp]);
+    let mono = wide(&[&mean]);
+
+    client.said.clear();
+    client.verb(1, "swap_channels").unwrap();
+    assert_close(&client.heard_wide(2), &swapped, "swapped");
+    assert_eq!(client.renders("remixed-0"), 0, "nothing is rendered");
+    assert!(client.published(), "the rows are drawn again");
+
+    client.said.clear();
+    client.verb(2, "to_mono").unwrap();
+    assert_close(&client.heard_wide(1), &mono, "one channel");
+    assert!(client.published(), "one row");
+    assert!(client.verb(3, "to_mono").is_ok(), "refused in its answer");
+    assert_close(&client.heard_wide(1), &mono, "mono already");
+
+    client.said.clear();
+    client.verb(4, "undo").unwrap();
+    assert_close(&client.heard_wide(2), &swapped, "two again");
+    assert!(client.published(), "two rows again");
+    client.verb(5, "undo").unwrap();
+    assert_close(&client.heard_wide(2), &stereo, "as it was opened");
+    assert_eq!(client.binding()["dirty"], false);
+
+    // a script's matrix: a channel for each one of the result, or its gains
+    let act = |matrix: Value| json!({"verb": "act", "call": {"verb": "channel_matrix", "matrix": matrix}});
+    client.run(act(json!([1, -1, 0])), None).unwrap();
+    let silence = |_: usize| 0.0f32;
+    assert_close(
+        &client.heard_wide(3),
+        &wide(&[&half, &silence, &ramp]),
+        "three, one silent",
+    );
+    client
+        .run(act(json!([[0.0, 0.0, 0.5], [1.0]])), None)
+        .unwrap();
+    let quieter = |i: usize| ramp(i) * 0.5;
+    let spread = wide(&[&quieter, &half]);
+    assert_close(&client.heard_wide(2), &spread, "gains");
+    // an edit after it is of the channels there are
+    client.gesture(6, "cut", &[json!(0), json!(10)]).unwrap();
+    assert_close(&client.heard_wide(2), &spread[20..], "cut");
+
+    let path = directory.join("saved.wav").to_string_lossy().into_owned();
+    client.verb(7, "to_mono").unwrap();
+    let one = client.heard_wide(1);
+    client.save(&path).unwrap();
+    let layout = clausters_core::formats::pcm::Layout::open(&path).unwrap();
+    assert_eq!(layout.channels, 1, "saved as wide as it is");
+    assert_close(&read(&path), &one, "the file saved");
+    assert_close(&client.heard_wide(1), &one, "after the save");
+    client.verb(8, "undo").unwrap();
+    assert_close(&client.heard_wide(2), &spread[20..], "undone past a save");
+    let _ = std::fs::remove_dir_all(&directory);
 }

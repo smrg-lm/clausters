@@ -338,6 +338,38 @@ export class AudioEditor extends HostedEditor {
      */
     reverse(): Promise<boolean> { return this.verb("reverse"); }
 
+    /**
+     * **Swap the left and the right of a stereo take**, all of it: the
+     * window's `swap_channels`. Nothing is rendered, and an undo swaps them
+     * back. Rejects with a `RangeError` for a take of any other width, whose
+     * channels `channelMatrix` orders; resolves whether the take changed.
+     */
+    swapChannels(): Promise<boolean> { return this.editAct("swap_channels"); }
+
+    /**
+     * **Make the take mono**, the average of its channels, so it never clips:
+     * the window's `to_mono`. It is of the whole take, whatever is selected.
+     * Rejects with a `RangeError` for a take that is mono already; resolves
+     * whether the take changed.
+     */
+    toMono(): Promise<boolean> { return this.editAct("to_mono"); }
+
+    /**
+     * **Make each channel of the take of the ones it has**: another order,
+     * fewer channels or more, up to 32. `matrix` says, for each channel of the
+     * result, which one of the take it is (`[1, 0]` swaps a stereo one, `-1`
+     * is silence), or a row of gains over the take's channels (`[[0.5, 0.5]]`
+     * is their average). An order is not rendered; gains are. The window's
+     * `channel_matrix` asks for it with a grid of ticks. Rejects with a
+     * `RangeError` for a matrix that reads a channel the take does not have;
+     * resolves whether the take changed.
+     */
+    channelMatrix(matrix: readonly number[] | readonly (readonly number[])[]): Promise<boolean> {
+        const rows = [...matrix].map((row) =>
+            typeof row === "number" ? Math.trunc(row) : [...row].map(Number));
+        return this.editAct("channel_matrix", { matrix: rows });
+    }
+
     // ---- the history: the order of the file in focus ----
 
     /** Step the file in focus back one edit. Answers whether anything was undone. */

@@ -146,6 +146,9 @@ pub(crate) fn edits_contents(verb: &str) -> bool {
             | "gain"
             | "normalize"
             | "reverse"
+            | "swap_channels"
+            | "to_mono"
+            | "channel_matrix"
             | "paint"
     ) || crate::audio::spectral::EDITS
         .iter()
@@ -872,6 +875,8 @@ impl Converse for AudioEditor {
                 | "next_view"
                 | "view_rms"
                 | "reverse"
+                | "swap_channels"
+                | "to_mono"
                 | "show_all_channels"
                 | "edit_all_channels"
         ) || message.tag.starts_with("spectral_")
@@ -908,7 +913,7 @@ impl Converse for AudioEditor {
         // the steps that write the file.
         if matches!(
             message.tag.as_str(),
-            "save" | "save_as" | "new_file" | "open_file" | "gain" | "normalize"
+            "save" | "save_as" | "new_file" | "open_file" | "gain" | "normalize" | "channel_matrix"
         ) {
             out.turn = Kind::Route;
             let (reason, corrections) = match message.tag.as_str() {
@@ -917,6 +922,7 @@ impl Converse for AudioEditor {
                 "open_file" => self.open_form(dialogs::Form::Open),
                 "gain" => self.open_form(dialogs::Form::Gain),
                 "normalize" => self.open_form(dialogs::Form::Normalize),
+                "channel_matrix" => self.open_form(dialogs::Form::Matrix),
                 _ => self.open_form(dialogs::Form::New),
             };
             out.answer = Some(conversation::answer(
@@ -1149,6 +1155,8 @@ pub(crate) struct AudioFileState {
     id: FileId,
     presentation: AudioFileViewState,
     channels: u32,
+    // How many it was opened with: what a take that says none is.
+    opened_channels: u32,
     rate: f64,
     // Where a save writes: the file's path, or empty for a file not named
     // yet, whose first save asks for one.
@@ -1325,6 +1333,9 @@ struct AudioWindowState {
     /// Whether the last step of the history asks for the gain curve to be
     /// shown, or put away ([`AudioEditor::curve_walked`]).
     curve_walked: Option<bool>,
+    /// Whether the last step of the history gave the take another width or
+    /// order of channels, so the window is drawn again.
+    rewidened: bool,
     /// Whether the process in hand is heard as the take plays
     /// ([`Self::in_hand`](AudioEditor::in_hand)).
     hearing: bool,
@@ -1407,6 +1418,7 @@ impl AudioEditor {
                     edited: BTreeSet::new(),
                 },
                 channels: channels.max(1),
+                opened_channels: channels.max(1),
                 rate: if rate > 0.0 { rate } else { 48_000.0 },
                 target: String::new(),
                 opened: None,
@@ -1476,6 +1488,7 @@ impl AudioEditor {
                 fx: crate::effects::Effects::default(),
                 processes_visible: false,
                 curve_walked: None,
+                rewidened: false,
                 hearing: true,
                 applied_over: None,
                 heard_nodes: Vec::new(),
@@ -2310,7 +2323,10 @@ impl AudioEditor {
             size: self.window_state.size,
             meter,
             bare: self.window_state.bare,
-            dialogs: self.window_state.dialogs.dialogs(dialogs::forms()),
+            dialogs: self.window_state.dialogs.dialogs_over(
+                dialogs::forms(),
+                dialogs::matrix_of(self.file.channels).unwrap_or_default(),
+            ),
             folded: &self.folded(),
             edited: &self.chosen().unwrap_or_default(),
             lane: self
@@ -2560,7 +2576,7 @@ impl AudioEditor {
 
     /// Puts back what [`before_step`](Self::before_step) kept.
     pub(crate) fn put_back(&mut self, kept: Kept) {
-        self.file.contents = kept.0;
+        self.file.hold(kept.0);
         self.file.revision = kept.1;
         self.file.dirty = self.file.revision != self.file.saved_revision;
     }
@@ -2597,7 +2613,8 @@ impl AudioEditor {
             return false;
         };
         self.keep_visibility(&mut next);
-        let was = std::mem::replace(&mut self.file.contents, next);
+        let was = self.file.hold(next);
+        self.window_state.rewidened |= was.channels != self.file.contents.channels;
         self.window_state.curve_walked = self.curve_walked(&was);
         if let Some(revision) = payload["contentRevision"].as_u64() {
             self.file.revision = revision;

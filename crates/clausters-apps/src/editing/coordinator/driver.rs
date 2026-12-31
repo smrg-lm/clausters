@@ -200,11 +200,9 @@ impl Editing {
         for freed in freed {
             caller.delete(&freed.files);
         }
-        // a step over the gain curve shows it, its panel with it
-        if self
-            .audio_mut(member)
-            .is_some_and(AudioEditor::follow_curve)
-        {
+        // a step over the gain curve shows it, its panel with it, and one
+        // that gives the take other channels has a row for each
+        if self.audio_mut(member).is_some_and(AudioEditor::follow_step) {
             ran.effects.push(json!({"kind": "publish"}));
         }
         ran.effects.push(json!({"kind": "resync"}));

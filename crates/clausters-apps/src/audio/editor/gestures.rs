@@ -74,6 +74,9 @@ impl AudioEditor {
         if tag == "show_envelope" {
             return self.show_envelope(true, out);
         }
+        if matches!(tag, "swap_channels" | "to_mono" | "channel_matrix") {
+            return self.remix(tag, values, out);
+        }
         if tag == "markers" {
             return self.markers_event(values, out);
         }

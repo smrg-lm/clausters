@@ -303,6 +303,15 @@ impl Editing {
             // where its loudest sample is at `db`
             "gain" => Command::Continue(editor.goes_on("gain", vec![request["db"].clone()])),
             "normalize" => Command::Normalize(request["db"].as_f64().unwrap_or(0.0)),
+            // **the take's channels**: a stereo one's swapped, all of them in
+            // one, or each made of the ones `matrix` says
+            "swap_channels" | "to_mono" => {
+                Command::Continue(editor.goes_on(request["verb"].as_str()?, Vec::new()))
+            }
+            "channel_matrix" => {
+                let matrix = vec![request["matrix"].clone()];
+                Command::Continue(editor.goes_on("channel_matrix", matrix))
+            }
             "continue" => Command::Continue(serde_json::from_value(request.clone()).ok()?),
             _ => return None,
         };

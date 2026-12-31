@@ -50,6 +50,13 @@ pub type Ids = BTreeMap<String, i32>;
 /// **What an application's form is**: everything the mechanism needs to name,
 /// build, show and read it.
 pub trait Spec: Copy + PartialEq {
+    /// **Whether it asks for a grid of ticks** in place of its fields: which
+    /// columns each row takes, as many of each as the window draws it with
+    /// ([`Dialogs::dialogs_over`]), up to [`GRID`]. A cell is a field named by
+    /// [`cell`], holding `1` or `0`.
+    fn grid(self) -> Option<Grid> {
+        None
+    }
     /// **The prefix its widgets are named under**, and so the dialog it is
     /// asked in: forms that share a prefix share one dialog, drawn as the
     /// question that is up.
@@ -399,6 +406,10 @@ pub fn names<F: Spec>(forms: &[F]) -> Vec<String> {
                 .iter()
                 .map(|(name, _)| format!("{prefix}:{name}")),
         );
+        if form.grid().is_some() {
+            let cells = (0..GRID).flat_map(|row| (0..GRID).map(move |column| cell(row, column)));
+            out.extend(cells.map(|cell| format!("{prefix}:{cell}")));
+        }
         if form.label().is_some() {
             out.push(format!("{prefix}:label"));
         }
@@ -424,6 +435,43 @@ const CAPTION_GAP: &str = "label_to_field";
 /// Between the fields of a form.
 const BODY_GAP: &str = "gap_xl";
 
+/// How many rows and columns a grid of ticks has at most.
+pub const GRID: usize = 16;
+
+/// **What a grid of ticks says**: over it, and of a cell the pointer is on.
+/// Its rows and its columns are numbered.
+#[derive(Clone, Copy, Debug)]
+pub struct Grid {
+    /// How it is read.
+    pub help: &'static str,
+    /// What a row is.
+    pub row: &'static str,
+}
+
+/// The field a grid's cell is.
+#[must_use]
+pub fn cell(row: usize, column: usize) -> String {
+    format!("{row}x{column}")
+}
+
+/// Whether `name` is a grid's cell.
+fn is_cell(name: &str) -> bool {
+    let numbers = name.split_once('x');
+    numbers.is_some_and(|(row, column)| {
+        [row, column]
+            .iter()
+            .all(|n| n.parse::<usize>().is_ok_and(|n| n < GRID))
+    })
+}
+
+/// What a window draws its forms around: the ruler their times are written by,
+/// and how many rows and columns a grid has.
+#[derive(Clone, Copy, Default)]
+struct Around {
+    ruler: Option<i32>,
+    grid: (usize, usize),
+}
+
 /// Between the fields of one with its captions beside them.
 const BESIDE_GAP: &str = "gap";
 
@@ -431,7 +479,7 @@ const BESIDE_GAP: &str = "gap";
 /// `Cancel` and `OK` under them -- or, for a question, the alert dialog every
 /// application asks in ([`crate::closing::asking`]). A file request is the
 /// host's dialog, and is built by [`dialogs`].
-fn dialog<F: Spec>(form: F, ids: &Ids, ruler: Option<i32>, up: Option<&Open<F>>) -> Value {
+fn dialog<F: Spec>(form: F, ids: &Ids, around: Around, up: Option<&Open<F>>) -> Value {
     let prefix = form.prefix();
     let id = |name: &str| ids.get(&format!("{prefix}:{name}")).copied();
     if let Some((question, says)) = form.question() {
@@ -446,7 +494,7 @@ fn dialog<F: Spec>(form: F, ids: &Ids, ruler: Option<i32>, up: Option<&Open<F>>)
     // the fields of a form of several stand a line each, their captions in a
     // column beside them; a lone one is a question, with its words over it
     let several = form.fields().len() > 1 && !form.popover();
-    let rows: Vec<Value> = form
+    let mut rows: Vec<Value> = form
         .fields()
         .iter()
         .map(|(name, label)| {
@@ -462,7 +510,7 @@ fn dialog<F: Spec>(form: F, ids: &Ids, ruler: Option<i32>, up: Option<&Open<F>>)
                         "type": "number",
                         "id": id(name),
                         "stepper": true,
-                        "ruler": ruler.unwrap_or(NO_RULER),
+                        "ruler": around.ruler.unwrap_or(NO_RULER),
                         "step": 0.1,
                         "value": seconds(held(name)),
                     });
@@ -492,6 +540,25 @@ fn dialog<F: Spec>(form: F, ids: &Ids, ruler: Option<i32>, up: Option<&Open<F>>)
             }
         })
         .collect();
+    if let Some(grid) = form.grid() {
+        let (down, across) = around.grid;
+        let head = |text: String| crate::panels::part_heading(&text);
+        let mut cells = vec![head(String::new())];
+        cells.extend((1..=across).map(|n| head(n.to_string())));
+        for row in 0..down {
+            cells.push(head((row + 1).to_string()));
+            cells.extend((0..across).map(|column| {
+                let name = cell(row, column);
+                json!({"type": "toggle", "id": id(&name), "value": u8::from(held(&name) == "1"),
+                    "tip": format!("{} {} takes {}", grid.row, row + 1, column + 1)})
+            }));
+        }
+        rows.push(help(grid.help));
+        rows.push(crate::panels::unstretched(
+            json!({"type": "layout", "flow": "grid",
+            "cols": across + 1, "margin": 0, "gap": "gap_lg", "hug": true, "children": cells}),
+        ));
+    }
     let buttons = footer(id("cancel"), id("ok"), form.accept());
     // the fields are the dialog's body, closer to each other than the
     // dialog's parts are, and what scrolls in a window too short for them
@@ -528,7 +595,7 @@ fn dialog<F: Spec>(form: F, ids: &Ids, ruler: Option<i32>, up: Option<&Open<F>>)
 /// its flow: a dialog stands over the window while it is up.
 #[must_use]
 pub fn dialogs<F: Spec>(forms: &[F], ids: &Ids) -> Option<Vec<Value>> {
-    dialogs_with(forms, ids, None, None)
+    dialogs_with(forms, ids, Around::default(), None)
 }
 
 /// The dialogs, the one of the form `up` open with its fields holding what
@@ -538,7 +605,7 @@ pub fn dialogs<F: Spec>(forms: &[F], ids: &Ids) -> Option<Vec<Value>> {
 fn dialogs_with<F: Spec>(
     forms: &[F],
     ids: &Ids,
-    ruler: Option<i32>,
+    around: Around,
     up: Option<&Open<F>>,
 ) -> Option<Vec<Value>> {
     if !numbered(forms, ids) {
@@ -556,7 +623,7 @@ fn dialogs_with<F: Spec>(
         let id = ids.get(prefix).copied();
         let Some(request) = form.file() else {
             let form = open.map_or(*form, |open| open.form);
-            out.push(dialog(form, ids, ruler, open));
+            out.push(dialog(form, ids, around, open));
             continue;
         };
         // the file requests: one host dialog each prefix, open while its
@@ -623,6 +690,11 @@ pub fn read<F: Spec>(form: F, name: &str, tag: &str, values: &[Value]) -> Option
         };
     }
     let part = name.strip_prefix(prefix)?.strip_prefix(':')?;
+    // a cell of a grid reports whether it is ticked
+    if form.grid().is_some() && is_cell(part) {
+        let on = tag.parse::<f64>().ok()? != 0.0;
+        return Some(Said::Field(part.to_string(), u8::from(on).to_string()));
+    }
     // A choice reports the index of what was chosen, which the field holds
     // as the option's text.
     if let Some(options) = form.options(part) {
@@ -734,6 +806,14 @@ impl<F: Spec> Open<F> {
                 .chain(widget(None).map(|id| (id, json!({"open": 1}))))
                 .collect();
         }
+        let cells = self.values.iter().filter(|(name, _)| is_cell(name));
+        let cells: Vec<(i32, Value)> = cells
+            .filter(|_| self.form.grid().is_some())
+            .filter_map(|(name, held)| {
+                let id = *ids.get(&format!("{prefix}:{name}"))?;
+                Some((id, json!({"value": u8::from(held == "1")})))
+            })
+            .collect();
         let mut out: Vec<(i32, Value)> = self
             .form
             .fields()
@@ -758,6 +838,7 @@ impl<F: Spec> Open<F> {
         if let (Some(label), Some(id)) = (self.form.label(), ids.get(&format!("{prefix}:label"))) {
             out.push((*id, json!({"text": label})));
         }
+        out.extend(cells);
         // a dialog that serves several questions says which it is asking,
         // and what its accepting button does
         if let Some(id) = ids.get(prefix) {
@@ -851,7 +932,14 @@ impl<F: Spec> Dialogs<F> {
     /// **The dialogs for a window drawn now**: the form that is up open,
     /// its fields holding what they hold.
     pub fn dialogs(&self, forms: &[F]) -> Option<Vec<Value>> {
-        dialogs_with(forms, &self.ids, self.ruler, self.up.as_ref())
+        self.dialogs_over(forms, (0, 0))
+    }
+
+    /// The same, a grid of ticks drawn of `grid` rows and columns.
+    #[must_use]
+    pub fn dialogs_over(&self, forms: &[F], grid: (usize, usize)) -> Option<Vec<Value>> {
+        let ruler = self.ruler;
+        dialogs_with(forms, &self.ids, Around { ruler, grid }, self.up.as_ref())
     }
 
     /// **Opens `form`**, its fields holding `values`, and answers what the

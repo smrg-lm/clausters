@@ -789,6 +789,10 @@ impl AudioEditor {
                 [(forms::PATH.to_string(), own)].into()
             }
             Form::Gain | Form::Normalize => [(dialogs::DB.to_string(), "0".to_string())].into(),
+            Form::Matrix => match dialogs::matrix_of(self.file.channels) {
+                Some(shape) => dialogs::as_it_is(shape),
+                None => return (Some(super::channels::TOO_WIDE.into()), Vec::new()),
+            },
             Form::Depth | Form::Open | Form::Close | Form::Over | Form::Changed | Form::Gone => {
                 BTreeMap::new()
             }
@@ -1097,6 +1101,17 @@ impl AudioEditor {
                         Ok(db) => {
                             out.continued =
                                 Some(self.goes_on(forms::Spec::prefix(open.form), vec![json!(db)]));
+                            None
+                        }
+                        Err(why) => Some(why),
+                    }
+                }
+                Form::Matrix => {
+                    let shape = dialogs::matrix_of(self.file.channels).unwrap_or_default();
+                    match dialogs::ticked(&open, shape) {
+                        Ok(rows) => {
+                            let matrix = vec![json!(rows)];
+                            out.continued = Some(self.goes_on("channel_matrix", matrix));
                             None
                         }
                         Err(why) => Some(why),

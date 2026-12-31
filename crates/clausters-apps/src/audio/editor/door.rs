@@ -64,6 +64,7 @@ impl AudioEditor {
     fn adopt(&mut self, facts: Facts) {
         if let Some(channels) = facts.channels {
             self.file.channels = channels.max(1);
+            self.file.opened_channels = self.file.channels;
         }
         if let Some(rate) = facts.rate.filter(|r| *r > 0.0) {
             self.file.rate = rate;

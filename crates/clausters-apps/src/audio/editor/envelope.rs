@@ -215,17 +215,19 @@ impl AudioEditor {
     }
 
     /// The last step's word on the gain curve, carried out in this window;
-    /// whether the window is to be drawn again.
-    pub(crate) fn follow_curve(&mut self) -> bool {
+    /// whether the window is to be drawn again, which it also is when the step
+    /// gave the take other channels.
+    pub(crate) fn follow_step(&mut self) -> bool {
+        let rewidened = std::mem::take(&mut self.window_state.rewidened);
         let Some(shown) = self.window_state.curve_walked.take() else {
-            return false;
+            return rewidened;
         };
         if shown == self.envelope_panel() {
-            return false;
+            return rewidened;
         }
         let mut out = Outcome::default();
         let (refused, _) = self.show_envelope(shown, &mut out);
-        refused.is_none() && out.restructure
+        rewidened || refused.is_none() && out.restructure
     }
 
     /// **What the gain envelope's panel shows**, while the curve is shown

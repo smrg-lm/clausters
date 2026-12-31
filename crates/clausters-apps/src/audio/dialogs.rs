@@ -40,6 +40,9 @@ pub enum Form {
     Gain,
     /// Where the loudest sample of the selection goes, in decibels.
     Normalize,
+    /// **Which channels each channel of the take is made of**, a grid of
+    /// ticks: another order, fewer of them or more.
+    Matrix,
 }
 
 /// What the close form asks.
@@ -58,6 +61,7 @@ impl Spec for Form {
             Form::Gone => "gone",
             Form::Gain => "gain",
             Form::Normalize => "normalize",
+            Form::Matrix => "matrix",
         }
     }
 
@@ -73,6 +77,7 @@ impl Spec for Form {
             Form::Gone => crate::on_disk::GONE_FILES.title,
             Form::Gain => "Gain",
             Form::Normalize => "Normalize",
+            Form::Matrix => "Channel matrix",
         }
     }
 
@@ -86,10 +91,22 @@ impl Spec for Form {
             Form::Depth => vec![("format", "Bit depth")],
             Form::Gain => vec![(DB, "Gain (dB), below 0 to lower")],
             Form::Normalize => vec![(DB, "Peak (dB), 0 for full scale")],
-            Form::SaveAs | Form::Open | Form::Close | Form::Over | Form::Changed | Form::Gone => {
-                Vec::new()
-            }
+            Form::SaveAs
+            | Form::Open
+            | Form::Close
+            | Form::Over
+            | Form::Changed
+            | Form::Gone
+            | Form::Matrix => Vec::new(),
         }
+    }
+
+    fn grid(self) -> Option<forms::Grid> {
+        (self == Form::Matrix).then_some(forms::Grid {
+            help: "Each row is a channel of the result: the average of the channels ticked \
+                   in it. Empty rows at the end are left out.",
+            row: "Channel",
+        })
     }
 
     fn question(self) -> Option<(crate::closing::Question<'static>, &'static str)> {
@@ -121,7 +138,8 @@ impl Spec for Form {
             | Form::Changed
             | Form::Gone
             | Form::Gain
-            | Form::Normalize => None,
+            | Form::Normalize
+            | Form::Matrix => None,
         }
     }
 
@@ -135,7 +153,8 @@ impl Spec for Form {
             | Form::Changed
             | Form::Gone
             | Form::Gain
-            | Form::Normalize => "OK",
+            | Form::Normalize
+            | Form::Matrix => "OK",
         }
     }
 }
@@ -219,8 +238,57 @@ pub fn chosen_format(open: &Open) -> Result<&'static str, String> {
         })
 }
 
+/// **How many rows and columns the channel matrix has over a take of
+/// `channels`**: one of each a channel, and a second row for a mono one, which
+/// is made stereo by it. `None` for a take of more than it has room for.
+#[must_use]
+pub fn matrix_of(channels: u32) -> Option<(usize, usize)> {
+    let channels = channels as usize;
+    (channels <= forms::GRID).then(|| (channels.max(2), channels))
+}
+
+/// **What the matrix opens on**: each channel made of itself.
+#[must_use]
+pub fn as_it_is((rows, columns): (usize, usize)) -> BTreeMap<String, String> {
+    (0..rows)
+        .flat_map(|row| (0..columns).map(move |column| (row, column)))
+        .map(|(row, column)| {
+            let on = u8::from(row == column).to_string();
+            (forms::cell(row, column), on)
+        })
+        .collect()
+}
+
+/// **The matrix `open` was ticked as**: a row of gains for each channel of
+/// the result, several channels of the take averaged as a mix of them is, so
+/// that it never clips. Rows with nothing ticked are silent, and those at the
+/// end are left out.
+///
+/// # Errors
+/// When nothing is ticked.
+pub fn ticked(open: &Open, (rows, columns): (usize, usize)) -> Result<Vec<Vec<f64>>, String> {
+    let mut made: Vec<Vec<f64>> = (0..rows)
+        .map(|row| {
+            let on: Vec<bool> = (0..columns)
+                .map(|column| open.value(&forms::cell(row, column)) == "1")
+                .collect();
+            let gain = 1.0 / on.iter().filter(|on| **on).count().max(1) as f64;
+            on.into_iter()
+                .map(|on| f64::from(u8::from(on)) * gain)
+                .collect()
+        })
+        .collect();
+    while made.last().is_some_and(|row| row.iter().all(|g| *g == 0.0)) {
+        made.pop();
+    }
+    match made.is_empty() {
+        true => Err("tick the channels the take is made of".into()),
+        false => Ok(made),
+    }
+}
+
 /// The forms the window holds, in the order of their pages.
-const FORMS: [Form; 10] = [
+const FORMS: [Form; 11] = [
     Form::New,
     Form::SaveAs,
     Form::Open,
@@ -231,6 +299,7 @@ const FORMS: [Form; 10] = [
     Form::Gone,
     Form::Gain,
     Form::Normalize,
+    Form::Matrix,
 ];
 
 /// **Every widget of the dialogs, by name**, for a caller to number.
@@ -350,9 +419,10 @@ mod tests {
         let held = forms::dialogs(&FORMS, &ids).expect("numbered");
         assert_eq!(
             held.len(),
-            10,
+            11,
             "a new file, a save, an open, the close form, the depth, the one over a file, \
-             the ones of a file changed on disk and of files gone, the gain and the normalize"
+             the ones of a file changed on disk and of files gone, the gain, the normalize and the channel \
+             matrix"
         );
         let of = |name: &str| held.iter().find(|d| d["id"] == ids[name]).unwrap();
         assert_eq!(of("new")["title"], "New");

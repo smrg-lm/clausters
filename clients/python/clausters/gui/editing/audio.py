@@ -215,6 +215,33 @@ class AudioEditor(HostedEditor):
         selected."""
         return self.verb("reverse")
 
+    def swap_channels(self) -> bool:
+        """**Swap the left and the right of a stereo take**, all of it: the
+        window's ``swap_channels``. Nothing is rendered, and an undo swaps
+        them back. Raises `ValueError` for a take of any other width, whose
+        channels `channel_matrix` orders; answers whether the take changed."""
+        return self._edit("swap_channels")
+
+    def to_mono(self) -> bool:
+        """**Make the take mono**, the average of its channels, so it never
+        clips: the window's ``to_mono``. It is of the whole take, whatever is
+        selected. Raises `ValueError` for a take that is mono already; answers
+        whether the take changed."""
+        return self._edit("to_mono")
+
+    def channel_matrix(self, matrix) -> bool:
+        """**Make each channel of the take of the ones it has**: another
+        order, fewer channels or more, up to 32. ``matrix`` says, for each
+        channel of the result, which one of the take it is (``[1, 0]`` swaps a
+        stereo one, ``-1`` is silence), or a row of gains over the take's
+        channels (``[[0.5, 0.5]]`` is their average). An order is not
+        rendered; gains are. The window's ``channel_matrix`` asks for it with
+        a grid of ticks. Raises `ValueError` for a matrix that reads a channel
+        the take does not have; answers whether the take changed."""
+        rows = [[float(gain) for gain in row] if isinstance(row, (list, tuple)) else int(row)
+                for row in matrix]
+        return self._edit("channel_matrix", matrix=rows)
+
     # ---- the history: the order of the file in focus ----
 
     def undo(self) -> bool:

@@ -154,6 +154,11 @@ impl Session {
         // **A view placed in a lane of its own** (the stacked views, or back
         // to one): the window is drawn again and the host keeps what is its own.
         if outcome.restructure && window {
+            // a take of another width is sounded first: the window is drawn
+            // with a meter of its channels
+            if outcome.changed {
+                tasks.push(Task::Sound);
+            }
             tasks.push(effect("publish", json!({})));
             // the def carries no preview: each view is handed it again
             tasks.push(Task::Sound);

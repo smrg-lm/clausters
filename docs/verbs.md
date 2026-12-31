@@ -157,6 +157,9 @@ The verdict is one of three:
 | `audio` | `gain` | `AudioEditor.gain` | `AudioEditor.gain` | **api**: `gain(db)`; the window's verb asks how much in a form |
 | `audio` | `normalize` | `AudioEditor.normalize` | `AudioEditor.normalize` | **api**: `normalize(target)`, in dB, full scale when none; the window's verb asks where in a form |
 | `audio` | `reverse` | `AudioEditor.reverse` | `AudioEditor.reverse` | **api** |
+| `audio` | `swap_channels` | `AudioEditor.swap_channels` | `AudioEditor.swapChannels` | **api** |
+| `audio` | `to_mono` | `AudioEditor.to_mono` | `AudioEditor.toMono` | **api** |
+| `audio` | `channel_matrix` | `AudioEditor.channel_matrix` | `AudioEditor.channelMatrix` | **api**: `channel_matrix(matrix)`, a channel of the take for each one of the result or its gains; the window's verb asks with a grid of ticks |
 | `audio` | `toggle_panel:processes` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("processes")`, the processes' panel beside the take, the multitrack's effects browser over a list of effects, which `AudioEditor.processes` reads and sets (`processes()`, `setProcesses`) |
 | `audio` | `analyze` | `AudioEditor.analyze` | `AudioEditor.analyze` | **api** — the statistics of the take as it is, which the inspector under the file list shows; `file_info` (`fileInfo`) reads them back with the file's header |
 | `audio` | `close_unchanged_files` | `AudioEditor.close_unchanged_files` | `AudioEditor.closeUnchangedFiles` | **api** — the open files with nothing to save closed, but the one playing |

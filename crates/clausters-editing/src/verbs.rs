@@ -428,6 +428,10 @@ pub const AUDIO: &[Verb] = &[
     verb("gain", &[], "Gain..."),
     verb("normalize", &[], "Normalize..."),
     verb("reverse", &[], "Reverse"),
+    // the take's channels in another order, or fewer or more of them
+    verb("swap_channels", &[], "Swap left and right"),
+    verb("to_mono", &[], "Convert to mono"),
+    verb("channel_matrix", &[], "Channel matrix..."),
     // the processes set in a panel of their own, one in hand at a time: the
     // gain curve over the take, and a list of effects
     toggle("envelope", &[], "Gain envelope"),

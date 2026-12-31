@@ -2192,6 +2192,50 @@ fn a_normalize_answers_its_form_and_then_measures_and_renders() {
     );
 }
 
+/// **The channel matrix is asked for with a grid of ticks**, a row and a
+/// column a channel, each made of itself as it comes up, and lands as one
+/// entry: swapped where the ticks cross, one channel where one row is left.
+#[test]
+fn a_channel_matrix_is_ticked_in_its_form() {
+    let mut editing = Editing::new();
+    let mut client = Client::new();
+    let (member, ids) = asking(&mut client, &mut editing);
+    let channels = |client: &mut Client, editing: &mut Editing| {
+        client.call(
+            editing,
+            json!({"verb": "member", "member": member, "call": {"verb": "binding"}}),
+        )["channels"]
+            .clone()
+    };
+    let was = channels(&mut client, &mut editing).as_u64().unwrap();
+    let mut seq = 1;
+    let mut tell = |client: &mut Client, editing: &mut Editing, name: &str, value: Value| {
+        seq += 1;
+        let args = json!([ids[name], seq, editing.version(), value]);
+        let action = json!({"verb": "event", "addr": "/gui_event", "window": true, "args": args});
+        client.run(editing, member, action);
+    };
+    let asked = verb_of_window(1, &editing, "channel_matrix");
+    client.run(&mut editing, member, asked);
+    let open = client
+        .effects
+        .iter()
+        .map(Value::to_string)
+        .collect::<String>();
+    assert!(
+        open.contains(&format!("\"widget\":{}", ids["matrix"])),
+        "{open}"
+    );
+    // a second channel, made of the first one
+    tell(&mut client, &mut editing, "matrix:1x1", json!(0));
+    tell(&mut client, &mut editing, "matrix:1x0", json!(1));
+    tell(&mut client, &mut editing, "matrix:ok", json!("click"));
+    assert_eq!(channels(&mut client, &mut editing), json!(2));
+    let undo = verb_of_window(20, &editing, "undo");
+    client.run(&mut editing, member, undo);
+    assert_eq!(channels(&mut client, &mut editing), json!(was));
+}
+
 /// **The depth a Save As ends in is down while the file is written**, so the
 /// window under it shows the work's progress and the Cancel that stops it.
 #[test]

@@ -2779,6 +2779,13 @@ code that keeps it lives.
   brush's, says when and at which frequencies, over whichever row it is drawn,
   and the channels chosen say where.
 
+- **How many channels a take is goes with its history.** Swapping them, making
+  it mono and the channel matrix are edits of the whole take, whatever is
+  selected or chosen, one entry each, and an undo brings back the channels
+  there were, drawn again with a row and a meter for each. The rows folded and
+  the channels chosen are let go of when the number changes, since they named
+  others. Only an order that mixes nothing is made without a render.
+
 - **A region of the spectrum is the selection's second axis, and belongs to the
   view it was swept in.** The tool in hand (the keys 1 to 4, the toolbar, View >
   Spectrogram tool; a client's `spectral`) is a drag over the spectrogram and

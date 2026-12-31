@@ -113,6 +113,15 @@ impl AudioEditor {
                     "measure_region" if self.region_or_time().is_none() => {
                         state.refuse(super::region::NOTHING_TO_MEASURE);
                     }
+                    "swap_channels" if self.file.channels != 2 => {
+                        state.refuse(super::channels::NOT_STEREO);
+                    }
+                    "to_mono" if self.file.channels < 2 => {
+                        state.refuse(super::channels::MONO);
+                    }
+                    "channel_matrix" if dialogs::matrix_of(self.file.channels).is_none() => {
+                        state.refuse(super::channels::TOO_WIDE);
+                    }
                     "hear_region" if !self.hearable() => {
                         state.refuse(super::region::NO_REGION);
                     }
@@ -138,6 +147,9 @@ impl AudioEditor {
                         | "gain"
                         | "normalize"
                         | "reverse"
+                        | "swap_channels"
+                        | "to_mono"
+                        | "channel_matrix"
                 ) || name.starts_with("spectral_")
                 {
                     state.pending = pending;
