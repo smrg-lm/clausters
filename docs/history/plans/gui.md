@@ -16042,3 +16042,36 @@ module of its own.
   **Fixed (2026-12-30):** the canvas keeps its size, stretched by its CSS, and
   the frame that draws at the new one writes it (`openCanvas` sizes it once,
   before the first), in the page's dock, its canvases and the components.
+
+- ✅ **A page that runs out of memory or of storage has no way back**
+  *(2026-12-29, by the user in the editor as a page, in Chrome; the card's
+  part fixed 2026-12-30)*. A card out of memory, or a device the browser took
+  back, is given up for another and every pane is built on it, on every
+  platform (`host/web/device.rs`, `host/gui/device.rs`), with nothing open lost. **What is left:**
+  - **The module's memory.** A failed allocation in wasm ends the module, and
+    the applications' build stops at 4 GiB. Only the server's buffers ask first
+    (`try_reserve_exact`, `dsp/buffer.rs`); a blob, a take's samples and its
+    peaks do not.
+  - **The storage.** The browser's estimate is read only to be shown in the
+    file dialog (`web/files.rs`). An audio operation reports a full quota as
+    its failure; which other writes do is to be gone through one by one.
+  - **What was not saved.** The page asks before it is left
+    (`beforeunload`) and keeps no copy, so a reload that has to happen loses
+    the code and the documents. Keeping one is "Application crash recovery and
+    persistent undo" in `crates/clausters-apps/PLAN.md`, which has to cover the
+    code editor's files too.
+
+  To settle: one rule for all of them (refuse the thing asked for, say why,
+  keep what is open), and what is let go first when memory is short.
+  **Fixed (2026-12-30; design error, a page trusted to end as a program
+  does):** what is as large as somebody asks takes its room first
+  (`clausters_core::platform::memory`) and is refused with its reason, said in
+  the window; a write that fails leaves the file it found and no part of
+  itself, and says the storage is full; and what is not saved is kept while the
+  application runs and opens again in the next run, natively as in a page
+  (`host::recovery`). The rule is refuse, say why, keep what is open, and
+  nothing is let go of first (`docs/decisions/gui.md`). Checked by reloading the
+  editor's page with a file and a take not saved, in Chrome, and by ending a
+  native host with a signal. A recording under way and the history are not
+  brought back: what is left of the second is in `crates/clausters-apps/PLAN.md`,
+  "Persistent undo".

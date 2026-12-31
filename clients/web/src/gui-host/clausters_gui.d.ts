@@ -78,6 +78,9 @@ export class GuiBridge {
      * Feeds one raw OSC packet (e.g. a `/gui_def`/`/gui_set`/`/gui_bind`) to the
      * host, exactly as the WS wire format delivers it (one packet per call),
      * from the page's own script.
+     *
+     * # Errors
+     * When there is no memory for it: it is not read, and what is open stays.
      */
     feed(packet: Uint8Array): void;
     /**
@@ -86,6 +89,9 @@ export class GuiBridge {
      * packet, and the events of the windows it defines, are drained with
      * that number ([`poll_for`](Self::poll_for)), so each reaches its own
      * client.
+     *
+     * # Errors
+     * As [`feed`](Self::feed).
      */
     feedFrom(peer: number, packet: Uint8Array): void;
     /**
@@ -206,29 +212,6 @@ export function apps_files_checked(): number;
  * The step the files check failed at, and why.
  */
 export function apps_files_failed(): string;
-
-/**
- * The folder the check holds, or why it failed.
- */
-export function apps_folder(): string;
-
-/**
- * **The suite's check of a page's working folder**: a thread finds a folder
- * no tab holds, makes a working folder (`crate::host::workspace`), which
- * sweeps that one, leaves a folder no tab made and holds its own by a Web
- * Lock, and holds it until [`apps_folder_check_wake`] wakes it to let it go.
- */
-export function apps_folder_check(): void;
-
-/**
- * Wakes the folder check's thread to let its folder go.
- */
-export function apps_folder_check_wake(): void;
-
-/**
- * What the folder check did ([`apps_folder_check`]).
- */
-export function apps_folder_checked(): number;
 
 /**
  * **The suite's check of a page's threads** (`clients/web/tests/apps.html`):

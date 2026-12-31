@@ -196,7 +196,7 @@ export async function writeFile(path: string, bytes: Uint8Array<ArrayBuffer>): P
             try {
                 access.truncate(0);
                 const written = access.write(bytes, { at: 0 });
-                if (written < bytes.length) throw new Error(`${path}: the storage is full`);
+                if (written < bytes.length) throw new Error(`${path}: the page's storage is full`);
                 access.flush();
             } finally {
                 access.close();
@@ -210,6 +210,7 @@ export async function writeFile(path: string, bytes: Uint8Array<ArrayBuffer>): P
     } catch (error) {
         // a file that was not there is not left empty
         if (there === null) await dir.removeEntry(name).catch(() => {});
+        if ((error as DOMException)?.name === "QuotaExceededError") throw new Error(`${path}: the page's storage is full`);
         throw error;
     }
 }
@@ -242,7 +243,7 @@ export async function writeAt(
             if (fresh) access.truncate(0);
             for (const { at, bytes } of runs) {
                 const written = access.write(bytes as Uint8Array<ArrayBuffer>, { at });
-                if (written < bytes.length) throw new Error(`${path}: the storage is full`);
+                if (written < bytes.length) throw new Error(`${path}: the page's storage is full`);
             }
             access.flush();
         } finally {
@@ -252,10 +253,15 @@ export async function writeAt(
     }
     if (typeof handle.createWritable === "function") {
         const stream = await handle.createWritable({ keepExistingData: !fresh });
-        for (const { at, bytes } of runs) {
-            await stream.write({ type: "write", position: at, data: bytes as Uint8Array<ArrayBuffer> });
+        try {
+            for (const { at, bytes } of runs) {
+                await stream.write({ type: "write", position: at, data: bytes as Uint8Array<ArrayBuffer> });
+            }
+            await stream.close();
+        } catch (error) {
+            await stream.abort().catch(() => {});
+            throw error;
         }
-        await stream.close();
         return;
     }
     throw new Error(

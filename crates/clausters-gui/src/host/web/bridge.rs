@@ -77,8 +77,14 @@ impl GuiBridge {
         index: u32,
         channels: u32,
         rate: f64,
-        samples: Vec<f32>,
+        samples: &js_sys::Float32Array,
     ) {
+        let len = samples.length() as usize;
+        let samples = clausters_core::platform::memory::vec_for::<f32>(len).map(|mut held| {
+            held.resize(len, 0.0);
+            samples.copy_to(&mut held);
+            held
+        });
         self.send(WebEvent::EngineSamples {
             token,
             index,
@@ -113,8 +119,11 @@ impl GuiBridge {
     /// Feeds one raw OSC packet (e.g. a `/gui_def`/`/gui_set`/`/gui_bind`) to the
     /// host, exactly as the WS wire format delivers it (one packet per call),
     /// from the page's own script.
-    pub fn feed(&self, packet: &[u8]) {
-        self.send(WebEvent::Inbound(0, packet.to_vec()));
+    ///
+    /// # Errors
+    /// When there is no memory for it: it is not read, and what is open stays.
+    pub fn feed(&self, packet: &js_sys::Uint8Array) -> Result<(), JsError> {
+        self.feed_from(0, packet)
     }
 
     /// Feeds one packet from **client `peer`** of the page, a number above
@@ -123,8 +132,13 @@ impl GuiBridge {
     /// that number ([`poll_for`](Self::poll_for)), so each reaches its own
     /// client.
     #[wasm_bindgen(js_name = feedFrom)]
-    pub fn feed_from(&self, peer: u32, packet: &[u8]) {
-        self.send(WebEvent::Inbound(peer, packet.to_vec()));
+    ///
+    /// # Errors
+    /// As [`feed`](Self::feed).
+    pub fn feed_from(&self, peer: u32, packet: &js_sys::Uint8Array) -> Result<(), JsError> {
+        let packet = super::files::bytes_of(packet).map_err(|why| JsError::new(&why))?;
+        self.send(WebEvent::Inbound(peer, packet));
+        Ok(())
     }
 
     /// Gives one `window`-rooted def its own `<canvas>`, which the caller
@@ -212,7 +226,7 @@ impl GuiBridge {
             args: vec![OscType::Int(id), OscType::String(json.to_string())],
         };
         match encode(&OscPacket::Message(msg)) {
-            Ok(bytes) => self.feed(&bytes),
+            Ok(bytes) => self.send(WebEvent::Inbound(0, bytes)),
             Err(e) => log(&format!("cannot encode /gui_def: {e}")),
         }
     }

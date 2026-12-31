@@ -28,6 +28,10 @@
 //!   remembers what it keeps and ends the program -- or every window closed
 //!   when there is none.
 //!
+//! What would be lost is also kept while the application runs, against an
+//! end nobody asked for ([`super::recovery`]): from `own_quit` on, and until
+//! a quit ends.
+//!
 //! As a window's `ask_close` does, a second close while the first is
 //! unanswered ends it anyway: an owner that stopped answering cannot keep
 //! the application open. One while the documents are being saved asks again,
@@ -118,6 +122,7 @@ impl Host {
             // asked once and not answered: it goes anyway
             self.quit = None;
             self.drop_question(effects);
+            self.end_keeping();
             return DockClose::All;
         }
         if self.quitter.is_none() && !self.holds_applications() {
@@ -191,6 +196,7 @@ impl Host {
             self.turn_project(turning, effects);
             return DockClose::Asked;
         }
+        self.end_keeping();
         match self.quitter {
             Some(to) => {
                 self.quit = Some(Quitting::Ending);
@@ -226,6 +232,12 @@ impl Host {
     pub(super) fn unsaved_said(&mut self, work: Vec<Unsaved>, effects: &mut Vec<HostEffect>) {
         self.at_risk = work;
         self.tell_unsaved(effects);
+    }
+
+    /// Whether an application would lose anything now.
+    #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
+    pub(super) fn apps_would_lose(&self) -> bool {
+        !self.at_risk.is_empty()
     }
 
     /// The applications' unsaved documents told to the client that quits
@@ -266,6 +278,7 @@ impl Host {
                 self.quitter = Some(from);
                 self.declared.clear();
                 self.tell_unsaved(effects);
+                self.start_keeping();
                 Ok(json!({"own_quit": true}))
             }
             "own_unsaved" if self.quitter != Some(from) => {
@@ -278,6 +291,12 @@ impl Host {
                 }
                 None => refused("own_unsaved needs \"unsaved\", a list of documents"),
             },
+            "own_kept" if self.quitter != Some(from) => {
+                refused("only the client that quits the application keeps what is its own")
+            }
+            "own_kept" => self
+                .own_kept(&call["kept"])
+                .map_err(|why| ("runtime".to_string(), why)),
             "saved" if self.quitter != Some(from) => {
                 refused("only the client that quits the application saves for it")
             }
@@ -310,4 +329,12 @@ impl Host {
     fn drop_question(&mut self, _: &mut Vec<HostEffect>) {}
 
     fn owner_saved(&mut self, _: bool, _: &mut Vec<HostEffect>) {}
+
+    fn start_keeping(&mut self) {}
+
+    fn end_keeping(&mut self) {}
+
+    fn own_kept(&mut self, _: &Value) -> Result<Value, String> {
+        Ok(json!({"own_kept": false}))
+    }
 }

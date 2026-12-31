@@ -5,6 +5,7 @@
 //!   (OPFS) in a page.
 //! - [`folders`] -- the platform's folders: home, configuration, data and
 //!   cache.
+//! - [`memory`] -- whether there is memory for something before it is made.
 //! - [`mirror`] -- a few folders of a page's storage held in memory, for a
 //!   thread that cannot wait for it: the audio engine's.
 //! - [`records`] -- a named record kept as a file: its name, its atomic write,
@@ -14,6 +15,7 @@
 
 pub mod files;
 pub mod folders;
+pub mod memory;
 pub mod mirror;
 pub mod records;
 pub mod threads;

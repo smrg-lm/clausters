@@ -321,6 +321,9 @@ third column is empty is a concept with one implementation.
 | A drag that carries something from one element to another (drag and drop), its proxy beside the pointer and the drop | `host::gestures::carry` (`Element::carry_over`, `carry_dropped`) | |
 | What a window and its widgets are left as, kept for the next time it is defined (the application's layer of kept state) | `host::remember` (the memory, by the window's `remember` key, kept through a `Record`: a file natively, `web::remember` in a page), `host::widget::kept` (what a widget keeps: its element's `Element::kept`, required, and what every widget has), and the host's taking and laying over in `host::concerns::kept`; a view asked for before its extent is known waits in `TimelineGroups::wanted`. The document's layer is the window's owner's (`"kept"`, `Host::kept_to_tell`, and the window's `kept` prop, `Host::lay_kept`); the project's layer is `host::remember::Projects` (`/gui_keep`, by the project's folder, among the user's data) and the host's own entry of it in `host::project` | |
 | Which program holds a project, one at a time, and asking the holder to the front | `host::holder` (the `Holders` a host is handed: `host::native::holder`, a lock of the data directory and a loopback port, and `host::web::holder`, a lock of the browser's and a channel between tabs); the host asks before it starts in a project or goes to one, in `host::project` | |
+| What is unsaved, kept against an end nobody asked for and opened again by the next run | `host::recovery` (when, and the platform's `Recovery`: `DiskRecovery`, and `host::web::recovery`), over a record in the window's working folder (`host::kept`, which also says what a sweep spares); what each application keeps is `clausters_apps::recovery` (`Editing::kept`) | |
+| A lock of the browser's, held for as long as a tab lives | `host::web::locks`, for a project's hold and a working folder's | |
+| Whether there is memory for something as large as somebody asks, before it is made | `clausters_core::platform::memory` (`vec_for`, `room_for`), for the server's buffers, a file read whole and what a page brings into its module | |
 | A widget that takes a carry by what it declares (`takes`), its mark and its drop | `host::widget::takes`, found by `interact::taker` and asked by `host::gestures::carry` after the element under the pointer; the mark is `controls::drop_place`, which a chooser's folder is drawn with too | |
 | Files dragged in from outside the host's windows, made that carry | `host::front::outside`, fed by `host::gui::dropped` (winit's drag) and `host::web::dropped` (the browser's) | |
 | Files brought into a multitrack: what an import makes and reads | `clausters_apps::multitrack::import` (`audio`, `midi`: a copy, a decode, a MIDI file read whole or track by track) | |
@@ -1455,7 +1458,8 @@ lives, removed when it ends, and swept by the next editor to open where the
 process was killed. The folder is the application's, so it is the GUI host's
 wherever the host runs: in a page it is a folder of the origin's storage held
 by a Web Lock (`clausters_gui::host::workspace`'s page side, through the file
-layer), swept when no tab holds it. A batch that fails deletes the renders it had written
+layer), swept when no tab holds it. A sweep spares a folder with something
+unsaved kept in it, and every folder such a record names (`host::kept`). A batch that fails deletes the renders it had written
 there (the editor's `scratch` verb names which are its own). A turn answers the renders over the new list, which the
 application's own reader feeds its engine, and the window draws the list itself, from its
 files (`segments`): the application hands the host its tree with the answer
@@ -1804,7 +1808,7 @@ cursor bound to that transport.
 | 2 | the editors another application places inside itself: an envelope, a roll | `points`, `notes` |
 | 3 | the applications over one structure | `audio`, `score` |
 | 4 | the multitrack, whose boxes are the audio editor's view of a take and the notes editor's roll, and the door a client reads its file's values through | `multitrack`, `values` |
-| 5 | the editing context: the one order every application open in it walks, which opens them all and gathers what each declares a reader may prefer, and the quit asked once over all of them | `editing`, `quitting` |
+| 5 | the editing context: the one order every application open in it walks, which opens them all and gathers what each declares a reader may prefer, and the quit asked once over all of them | `recovery`, `editing`, `quitting` |
 
 An application that places another's view refers down to it, which is the rule that a view is used and never written again read as an order: the audio editor's envelope is the points editor's, a box of samples is the audio editor's take. What an editor hands the engine the context holds (`takes`) sits at the bottom, so no editor names the context that opened it.
 
@@ -2327,11 +2331,11 @@ symptom. Each scenario it derived is now a test; the paired examples
 
 What stays outside this contract has its own entry at the end of the apps
 plan, under Future directions: a multi-file workspace that persists ("Persist
-an application's multi-file workspace") and crash recovery with a persistent
-undo ("Application crash recovery and persistent undo"). An application
+an application's multi-file workspace") and an undo that outlives a close
+("Persistent undo, and the peaks of a file kept across opens"). An application
 persists one document's contents, format and path; its open files, focus,
 view state, clipboard, history, temporary resources and pending work are
-transient. Applications use the server connection they are given and
+transient, but for a copy of what is unsaved (`clausters_apps::recovery`). Applications use the server connection they are given and
 supervise no server.
 
 ### Playback time in a session: read, never computed
@@ -2600,9 +2604,9 @@ The host is one crate, so cargo checks nothing between its modules, and measured
 | Layer | What it is | Modules |
 |---|---|---|
 | 0 | the views: what puts pixels down and the axes they share, the GPU pipelines included | `painter`, `card`, `gpu`, `view`, `viewport`, `canvas`, `spectrogram`, `waveform`, `host::ruler`, `host::scroll`, `host::bands`, `host::timeline`, `host::graphics`, `host::structures`, `host::held`, `host::blink`, `host::pointer`, `host::diag`, `host::values` |
-| 1 | the tree and the protocol: what a window holds, how it is placed, and what the wire means | `tree`, `host::markers`, `host::changes`, `host::grid`, `host::damage`, `host::trees`, `host::protocol`, `host::seams`, `host::guidef`, `host::widget`, `host::registry`, `host::document`, `host::clipboard`, `host::bind`, `host::ack`, `host::activity`, `host::layout`, `host::keymap`, `host::look`, `host::style`, `host::themes`, `host::type_ahead`, `host::files`, `host::trash`, `host::workspace`, `host::dates`, `host::live`, `host::world`, `host::fetch`, `host::disk`, `host::bundle`, `host::chrome`, `host::header`, `host::picture`, `host::png`, `host::guistore`, `host::remember`, `host::holder`, `host::layers`, `host::columns`, `host::menu`, `host::parameters` |
+| 1 | the tree and the protocol: what a window holds, how it is placed, and what the wire means | `tree`, `host::markers`, `host::changes`, `host::grid`, `host::damage`, `host::trees`, `host::protocol`, `host::seams`, `host::guidef`, `host::widget`, `host::registry`, `host::document`, `host::clipboard`, `host::bind`, `host::ack`, `host::activity`, `host::layout`, `host::keymap`, `host::look`, `host::style`, `host::themes`, `host::type_ahead`, `host::files`, `host::trash`, `host::kept`, `host::workspace`, `host::dates`, `host::live`, `host::world`, `host::fetch`, `host::disk`, `host::bundle`, `host::chrome`, `host::header`, `host::picture`, `host::png`, `host::guistore`, `host::remember`, `host::holder`, `host::layers`, `host::columns`, `host::menu`, `host::parameters` |
 | 2 | the elements: the leaves, the frame that walks them, and the menus, popups and panels they open, and the dock that arranges a window's subtrees or the host's windows | `host::elements`, `host::frame`, `host::menubar`, `host::popup`, `host::recent`, `host::motion`, `host::panel`, `host::status`, `host::actions`, `host::dock` |
-| 3 | the fronts: the host's root and the concerns it is split into, the gesture machine that drives it, the one front over the two shells, the shells and what only a running host does | `host`, `host::front`, `host::concerns`, `host::define`, `host::set`, `host::answer`, `host::wire`, `host::clocks`, `host::takes`, `host::scripted`, `host::preferences`, `host::ruler_card`, `host::gui`, `host::web`, `host::native`, `host::apps`, `host::audio_app`, `host::audio_editor`, `host::winit_keys`, `host::tests`, `host::monitor_tests`, `host::dialogs`, `host::project`, `host::quit`, `host::file_dialog`, `native`, `demo`, `logging`, `host::ids`, `host::instance`, `host::midi`, `host::node_trees`, `host::play`, `host::readback`, `host::replies`, `host::voices`, `host::gestures`, `host::interact` |
+| 3 | the fronts: the host's root and the concerns it is split into, the gesture machine that drives it, the one front over the two shells, the shells and what only a running host does | `host`, `host::front`, `host::concerns`, `host::recovery`, `host::define`, `host::set`, `host::answer`, `host::wire`, `host::clocks`, `host::takes`, `host::scripted`, `host::preferences`, `host::ruler_card`, `host::gui`, `host::web`, `host::native`, `host::apps`, `host::audio_app`, `host::audio_editor`, `host::winit_keys`, `host::tests`, `host::monitor_tests`, `host::dialogs`, `host::project`, `host::quit`, `host::file_dialog`, `native`, `demo`, `logging`, `host::ids`, `host::instance`, `host::midi`, `host::node_trees`, `host::play`, `host::readback`, `host::replies`, `host::voices`, `host::gestures`, `host::interact` |
 
 Under all four is the drawing base, a crate of its own (`clausters-gui-draw`: the rectangle, the color roles, an outline's path, the batch, the face, the size roles and the context a draw function takes), which names nothing of the host, so cargo keeps it there. It was the first layer of this table until its cycles were broken and it could be cut. The test keeps a list of the references that break the rule today, which may only shrink, as the crates' list does: a cycle is taken apart one at a time, by whichever work has the module open, and its entry leaves with it.
 

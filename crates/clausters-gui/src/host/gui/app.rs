@@ -972,6 +972,11 @@ impl App {
             next_wake = Some(next_wake.map_or(t, |w| w.min(t)));
         }
 
+        // **What is unsaved is written down** a while after it changed
+        if let Some(t) = self.host.keep_due(now) {
+            next_wake = Some(next_wake.map_or(t, |w| w.min(t)));
+        }
+
         // **A capture that waits is written by its deadline at the latest**:
         // a read that never lands wakes nothing, and a headless window has
         // no frame of its own to wake the loop with.

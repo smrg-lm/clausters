@@ -405,6 +405,12 @@ impl Code {
         self.saved = self.rev;
     }
 
+    /// The text as it is now is in no file, and no undo takes it back to one
+    /// that is.
+    pub fn mark_unsaved(&mut self) {
+        self.saved = u64::MAX;
+    }
+
     /// Whether there is a step to undo, and one to redo.
     pub fn can_undo(&self) -> bool {
         self.history.can_undo()

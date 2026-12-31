@@ -91,6 +91,9 @@ export class GuiBridge {
      * Feeds one raw OSC packet (e.g. a `/gui_def`/`/gui_set`/`/gui_bind`) to the
      * host, exactly as the WS wire format delivers it (one packet per call),
      * from the page's own script.
+     *
+     * # Errors
+     * When there is no memory for it: it is not read, and what is open stays.
      */
     feed(packet: Uint8Array): void;
     /**
@@ -99,6 +102,9 @@ export class GuiBridge {
      * packet, and the events of the windows it defines, are drained with
      * that number ([`poll_for`](Self::poll_for)), so each reaches its own
      * client.
+     *
+     * # Errors
+     * As [`feed`](Self::feed).
      */
     feedFrom(peer: number, packet: Uint8Array): void;
     /**

@@ -282,6 +282,13 @@ impl Look {
                 clausters_gui::host::native::holder::DiskHolders::under(&dir),
             ));
         }
+        // and keeps what a client that quits it as its application would lose
+        if !self.headless {
+            let root = clausters_gui::host::workspace::root();
+            host.keep_unsaved(Box::new(
+                clausters_gui::host::recovery::DiskRecovery::under(root),
+            ));
+        }
         host.set_project(self.project)?;
         load_face(host, self.font, self.headless);
         // a window shown on a screen opens at the size it was left at; a

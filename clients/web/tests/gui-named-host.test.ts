@@ -73,14 +73,19 @@ test("the quit hooks answer the host's question", async () => {
     const ended: boolean[] = [];
     const told: unknown[] = [];
     const asked: unknown[] = [];
+    const left: unknown[] = [];
     await host.onQuit(() => ended.push(true), async (document) => {
         asked.push(document);
         return false;
-    }, (documents) => told.push(documents));
+    }, (documents) => told.push(documents), (kept) => left.push(kept));
     const declared = [{ window: 4, title: "a.py" }, "notes"];
     host.ownUnsaved(declared);
     const last = () => JSON.parse(String(sent[sent.length - 1].args[1]));
     assert.deepEqual(last(), { verb: "own_unsaved", unsaved: declared });
+    host.ownKept({ text: "x = 1" });
+    assert.deepEqual(last(), { verb: "own_kept", kept: { text: "x = 1" } });
+    feed(message("/gui_dock_left", ['{"kept": [{"text": "x = 1"}]}']));
+    assert.deepEqual(left, [[{ text: "x = 1" }]]);
     const listed = [{ window: 7, title: "Audio" }];
     feed(message("/gui_dock_unsaved", [JSON.stringify({ unsaved: listed })]));
     assert.deepEqual(told, [listed]);

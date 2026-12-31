@@ -23,7 +23,7 @@ use crate::audio::renders;
 /// **One file a list reads**: where it is, where its peaks are, its shape,
 /// and whether the editor wrote it (a render, which goes when nothing names
 /// it).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct FileSource {
     pub path: String,
     pub peaks: String,

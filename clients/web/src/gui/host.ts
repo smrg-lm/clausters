@@ -470,6 +470,7 @@ export class GuiHost {
         quit: () => void;
         save: ((document: OwnDocument) => boolean | Promise<boolean>) | null;
         unsaved: ((documents: UnsavedDocument[]) => void) | null;
+        left: ((kept: unknown[]) => void) | null;
     } | null = null;
     /** What an application left each closed window as (`/gui_closed`'s second argument), until its handler takes it. */
     private readonly left = new Map<number, unknown>();
@@ -1734,6 +1735,15 @@ export class GuiHost {
      * - `unsaved(documents)`, when given, is called with what the host's
      *   applications would lose whenever that changes, so a client knows at
      *   once (`dockCall({ verb: "unsaved" })` asks the same).
+     * - `left(kept)`, when given, is called once with what this client kept
+     *   with {@link GuiHost.ownKept} in a run that ended without its end -- a
+     *   crash, the machine gone, a page reloaded -- a list with what each such
+     *   run kept last, as it was handed over. It is not called when there is
+     *   nothing.
+     *
+     * From this call on, the host also keeps what its applications would
+     * lose, and opens it again in a later run, not saved, when this one ends
+     * without its end; a quit that went through the question leaves nothing.
      *
      * A close the client leaves unanswered is closed anyway at the second, so
      * a script that stopped answering does not keep the dock open.
@@ -1742,9 +1752,10 @@ export class GuiHost {
         quit: () => void,
         save: ((document: OwnDocument) => boolean | Promise<boolean>) | null = null,
         unsaved: ((documents: UnsavedDocument[]) => void) | null = null,
+        left: ((kept: unknown[]) => void) | null = null,
         timeout = 5.0,
     ): Promise<Record<string, unknown>> {
-        this.quitHooks = { quit, save, unsaved };
+        this.quitHooks = { quit, save, unsaved, left };
         return this.dockCall({ verb: "own_quit" }, timeout);
     }
 
@@ -1757,6 +1768,18 @@ export class GuiHost {
      */
     ownUnsaved(documents: (UnsavedDocument | string)[]): void {
         this.send("/gui_dock", 0, JSON.stringify({ verb: "own_unsaved", unsaved: documents }));
+    }
+
+    /**
+     * Hands the host **what this client wants back if the program ends
+     * without its end** -- anything JSON holds, such as the text of its
+     * unsaved files -- in place of what it handed before; `null` once there
+     * is nothing to lose. The next run's {@link GuiHost.onQuit} is told it by
+     * its `left` hook, and says with its first `ownKept` what it keeps of it.
+     * A host started `--headless` keeps nothing. Sent without waiting.
+     */
+    ownKept(kept: unknown): void {
+        this.send("/gui_dock", 0, JSON.stringify({ verb: "own_kept", kept: kept ?? null }));
     }
 
     /**
@@ -2446,6 +2469,9 @@ export class GuiHost {
         } else if (msg.addr === "/gui_dock_unsaved") {
             const said = msg.args.length > 0 ? JSON.parse(String(msg.args[0])) : {};
             this.quitHooks?.unsaved?.((said.unsaved ?? []) as UnsavedDocument[]);
+        } else if (msg.addr === "/gui_dock_left") {
+            const said = msg.args.length > 0 ? JSON.parse(String(msg.args[0])) : {};
+            this.quitHooks?.left?.((said.kept ?? []) as unknown[]);
         } else if (msg.addr === "/gui_closed" && msg.args.length > 0) {
             const id = Number(msg.args[0]);
             if (msg.args.length > 1) this.left.set(id, JSON.parse(String(msg.args[1])));

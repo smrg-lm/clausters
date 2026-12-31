@@ -37,7 +37,7 @@ export const field = {
 export const fileOp = {
     open: 1, create: 2, read: 3, write: 4, len: 5, close: 6, rename: 7, removeFile: 8,
     removeDir: 9, removeDirAll: 10, createDir: 11, createDirAll: 12, metadata: 13, readDir: 14,
-    holdNew: 15, release: 16, sweep: 17,
+    holdNew: 15, release: 16, unheld: 17,
 } as const;
 
 /** The failures a request answers by number, as `files.rs` reads them. */
@@ -143,7 +143,9 @@ export class FileRequest {
 function refusal(error: unknown, path: string): Refused {
     if (error instanceof Refused) return error;
     const name = (error as { name?: string })?.name;
-    const message = `${path}: ${(error as Error)?.message ?? String(error)}`;
+    const message = name === "QuotaExceededError"
+        ? `${path}: the page's storage is full`
+        : `${path}: ${(error as Error)?.message ?? String(error)}`;
     if (name === "NotFoundError" || name === "TypeMismatchError") return new Refused(NOT_FOUND, message);
     if (name === "InvalidModificationError") return new Refused(NOT_EMPTY, message);
     return new Refused(FAILED, message);

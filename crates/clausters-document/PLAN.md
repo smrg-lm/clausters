@@ -1239,7 +1239,7 @@ The order is leaves before trunk: a projection is a function of a structure and 
     long as the read: the edit log over them is the session's while it is
     open, and nothing is kept beside the reference. Undo that outlives a
     session is `crates/clausters-apps/PLAN.md`'s Future direction
-    "Application crash recovery and persistent undo", which then keeps the
+    "Persistent undo, and the peaks of a file kept across opens", which then keeps the
     ids it needs with the log it keeps.
   - **A save writes what was edited, and never the user's file.** A sequence
     whose contents changed is written at the session's save, in its format,

@@ -172,7 +172,15 @@ The browser can take the graphics card away from a page: its driver started
 again, or it ran out of memory. The page asks for it again and draws what was
 open, with nothing lost. If it keeps happening, a line at the top of the page
 says so and nothing more is drawn; what is open is still there, so save it with
-`Ctrl+S` before reloading the page.
+`Ctrl+S` before reloading the page. What was not saved opens again after a
+reload ([After a crash](applications.md#after-a-crash)).
+
+## When memory or storage runs out
+
+What does not fit is refused and says why, on the window's status line or as the
+error of what a script called; what is open stays as it was. A save that finds
+the storage full leaves the file it found. Free room by deleting what is not
+needed in File → OPFS, or close windows with long takes.
 
 ## Projects
 

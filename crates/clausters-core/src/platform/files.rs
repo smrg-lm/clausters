@@ -310,8 +310,9 @@ mod imp {
         HoldNew = 15,
         /// The Web Lock on the folder at `path` let go of.
         Release = 16,
-        /// The folders under `path` no tab holds removed; how many.
-        Sweep = 17,
+        /// The working folders under `path` no tab holds, as [`Op::ReadDir`]
+        /// lists a folder.
+        Unheld = 17,
     }
 
     impl Op {
@@ -334,7 +335,7 @@ mod imp {
                 Op::ReadDir,
                 Op::HoldNew,
                 Op::Release,
-                Op::Sweep,
+                Op::Unheld,
             ];
             ALL.into_iter().find(|op| *op as u32 == number)
         }
@@ -486,7 +487,14 @@ mod imp {
             r.buf = buf.as_ptr() as u32;
             r.len = buf.len() as u32;
         })?;
-        Ok(answer.result as usize)
+        let wrote = answer.result as usize;
+        if wrote == 0 && !buf.is_empty() {
+            return Err(io::Error::new(
+                io::ErrorKind::StorageFull,
+                "the page's storage is full",
+            ));
+        }
+        Ok(wrote)
     }
 
     pub fn rename(from: &Path, to: &Path) -> io::Result<()> {
@@ -563,19 +571,25 @@ mod imp {
         on_path(Op::Release, path, |_| {}).map(drop)
     }
 
-    /// Removes every folder under `root` no tab holds; answers how many.
-    pub fn sweep(root: &Path) -> io::Result<usize> {
-        Ok(on_path(Op::Sweep, root, |_| {})?.result as usize)
+    /// The names of the working folders under `root` no tab holds.
+    pub fn unheld(root: &Path) -> io::Result<Vec<String>> {
+        let listed = listed(Op::Unheld, root)?;
+        Ok(listed.into_iter().map(|entry| entry.name).collect())
     }
 
     /// The entries of a directory, which the file worker writes as lines,
     /// each a name after `d ` or `f `: asked again with room for all of them
     /// when they did not fit.
     pub fn read_dir(path: &Path) -> io::Result<Vec<Entry>> {
+        listed(Op::ReadDir, path)
+    }
+
+    /// What `op` lists of the directory at `path`.
+    fn listed(op: Op, path: &Path) -> io::Result<Vec<Entry>> {
         let mut room = 1 << 14;
         loop {
             let mut buf = vec![0u8; room];
-            let answer = on_path(Op::ReadDir, path, |r| {
+            let answer = on_path(op, path, |r| {
                 r.buf = buf.as_mut_ptr() as u32;
                 r.len = buf.len() as u32;
             })?;
@@ -599,7 +613,7 @@ mod imp {
 }
 
 #[cfg(target_arch = "wasm32")]
-pub use imp::{Bridge, DONE, Op, PENDING, Request, hold_new, release, set_bridge, sweep};
+pub use imp::{Bridge, DONE, Op, PENDING, Request, hold_new, release, set_bridge, unheld};
 
 /// **An open file**, read, written and sought as a `std::fs::File` is.
 #[derive(Debug)]
@@ -824,7 +838,9 @@ impl Seek for Whole {
 /// The whole of the file at `path`.
 pub fn read(path: impl AsRef<Path>) -> io::Result<Vec<u8>> {
     let mut file = File::open(path)?;
-    let mut bytes = Vec::with_capacity(file.len().unwrap_or(0) as usize);
+    let len = usize::try_from(file.len().unwrap_or(0)).unwrap_or(usize::MAX);
+    let mut bytes = super::memory::vec_for(len)
+        .map_err(|why| io::Error::new(io::ErrorKind::OutOfMemory, why))?;
     file.read_to_end(&mut bytes)?;
     Ok(bytes)
 }

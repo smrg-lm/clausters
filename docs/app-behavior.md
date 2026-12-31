@@ -1524,8 +1524,25 @@ code that keeps it lives.
   temporary directory, which is memory on many machines; it is removed when
   the window closes (or later, when no take reads a render of it pasted
   there) or the process ends, and by the next editor to open where
-  the process was killed. A render that fails deletes what it had written
+  the process was killed, unless something unsaved is kept in it. A render that fails deletes what it had written
   there, so a disk filled by a long reverse is given back at once.
+- **What is unsaved outlives a program that ends without its end.** While
+  the application runs, what the quit would ask about is written down some
+  seconds after it changes, and never at rest: each window's document in its
+  working folder, and the client's own as it hands it over (`own_kept`). The
+  next run opens it again as it starts, not saved, with no question, and says
+  so on the window's status line; closing it asks as it always does. A
+  document whose file another program changed since, or that a window has
+  open, opens with no file, so it is written over nobody's. What is saved,
+  closed or let go of at a quit is kept no longer. One that ended the program
+  twice as it opened is left on the disk and said in the log, so it cannot
+  stop the program from starting.
+- **What does not fit is refused, and what is open stays.** A thing as large
+  as somebody asks for (a file read whole, a packet, a take analyzed) asks
+  whether there is memory for it before it is made
+  (`clausters_core::platform::memory`), a write that fills the storage leaves
+  what was there and no part of itself, and each says why where it was asked
+  for. Nothing open is let go of to make room.
 - **Work over a window can be called off without closing it.** The progress
   panel's Cancel button, or Escape while the panel is up, calls the owner's
   work off (`"call_off"`): a render stops before its next piece, the edit it

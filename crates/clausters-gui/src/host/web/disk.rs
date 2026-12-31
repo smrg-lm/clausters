@@ -324,10 +324,8 @@ async fn slice(file: &JsValue, path: &str, from: u64, to: u64) -> Result<Vec<u8>
     )
     .await?;
     let buffer = call(&slice, "arrayBuffer", &[]).await?;
-    Ok(js_sys::Uint8Array::new(
-        buffer
-            .dyn_ref::<js_sys::ArrayBuffer>()
-            .ok_or_else(|| format!("{path}: a read that is not bytes"))?,
-    )
-    .to_vec())
+    let buffer = buffer
+        .dyn_ref::<js_sys::ArrayBuffer>()
+        .ok_or_else(|| format!("{path}: a read that is not bytes"))?;
+    super::files::bytes_of(&js_sys::Uint8Array::new(buffer)).map_err(|why| format!("{path}: {why}"))
 }

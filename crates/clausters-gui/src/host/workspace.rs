@@ -30,6 +30,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+use super::kept::KEPT;
+
 /// Env var naming the folder to keep caches in, in place of the platform's.
 pub const CACHE_DIR_ENV: &str = "CLAUSTERS_CACHE_DIR";
 
@@ -58,6 +60,11 @@ const SETTLED: Duration = Duration::from_secs(60);
 /// a [`sweep`] removes every folder of it no session holds, so the folder a
 /// user names is never itself the one swept.
 pub fn root() -> PathBuf {
+    // a test's folders are its process's: what programs left unsaved among
+    // the user's is theirs to open
+    if cfg!(test) {
+        return std::env::temp_dir().join(format!("clausters-work-test-{}", std::process::id()));
+    }
     root_under(
         std::env::var_os(CACHE_DIR_ENV)
             .filter(|v| !v.is_empty())
@@ -135,10 +142,27 @@ impl Workspace {
     pub fn path(&self) -> &Path {
         &self.path
     }
+
+    /// **Keeps `kept` as what is unsaved in it** ([`super::kept`]), in
+    /// place of what it kept.
+    pub fn keep(&self, kept: &serde_json::Value) -> io::Result<()> {
+        super::kept::write(&self.path, kept)
+    }
+
+    /// **Nothing in it is unsaved any longer.**
+    pub fn keep_none(&self) {
+        let _ = fs::remove_file(self.path.join(KEPT));
+    }
 }
 
 impl Drop for Workspace {
     fn drop(&mut self) {
+        // **one with something unsaved in it is left as a crash leaves it**:
+        // whoever let the work go said so first (`keep_none`), so a program
+        // unwinding out of a failure takes none of it along
+        if self.path.join(KEPT).exists() {
+            return;
+        }
         // nothing to report to: what could not go is swept later
         let gone = fs::remove_dir_all(&self.path).is_ok() || !self.path.exists();
         // closed before it is removed, which some platforms require
@@ -160,12 +184,14 @@ impl Drop for Workspace {
 /// and removes it after, so a folder without one is nobody's. **Only a
 /// working folder** ([`MARKER`] inside) is ever taken, and a lock file only
 /// with its folder or, the folder gone, when it reads as one of ours (the
-/// process it names); anything else under `root` stays. Answers how many
-/// went.
+/// process it names); anything else under `root` stays, and so does what a
+/// program left unsaved, with the folders it names
+/// ([`super::kept::spared`]). Answers how many went.
 pub fn sweep(root: &Path) -> usize {
     let Ok(entries) = fs::read_dir(root) else {
         return 0;
     };
+    let stays = |folder: &Path| !super::kept::spared(root, vec![folder.into()]).is_empty();
     let mut gone = 0;
     for entry in entries.flatten() {
         let path = entry.path();
@@ -175,6 +201,7 @@ pub fn sweep(root: &Path) -> usize {
         if path.is_dir() {
             if !path.with_extension(LOCK).exists()
                 && is_working_folder(&path)
+                && !stays(&path)
                 && fs::remove_dir_all(&path).is_ok()
             {
                 gone += 1;
@@ -197,7 +224,7 @@ pub fn sweep(root: &Path) -> usize {
         } else {
             is_lock_file(&lock_path)
         };
-        if !ours {
+        if !ours || stays(&folder) {
             continue;
         }
         let removed = !folder.exists() || fs::remove_dir_all(&folder).is_ok();
@@ -207,6 +234,50 @@ pub fn sweep(root: &Path) -> usize {
         }
     }
     gone
+}
+
+/// **What programs that are gone left unsaved** under `root`: every working
+/// folder with something kept in it whose lock can be taken, held from now on
+/// and counted as tried once more. One that was tried enough, or does not
+/// read, stays where it is and is said in the log.
+pub(crate) fn left(root: &Path) -> Vec<(Workspace, serde_json::Value)> {
+    let mut found = Vec::new();
+    for entry in fs::read_dir(root).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if !path.join(KEPT).is_file() || !is_working_folder(&path) {
+            continue;
+        }
+        let lock = OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(path.with_extension(LOCK));
+        let Ok(lock) = lock else { continue };
+        if lock.try_lock().is_err() {
+            continue;
+        }
+        let workspace = Workspace {
+            path,
+            lock: Some(lock),
+        };
+        let read = fs::read(workspace.path.join(KEPT)).map_err(|e| e.to_string());
+        let kept = read
+            .and_then(|bytes| super::kept::tried(&bytes))
+            .and_then(|kept| {
+                workspace
+                    .keep(&kept)
+                    .map(|()| kept)
+                    .map_err(|e| e.to_string())
+            });
+        match kept {
+            Ok(kept) => found.push((workspace, kept)),
+            Err(why) => tracing::warn!(
+                "what was left unsaved in {} is not opened: {why}",
+                workspace.path.display()
+            ),
+        }
+    }
+    found
 }
 
 /// Whether `path` is a folder a session made ([`MARKER`] inside).
@@ -364,6 +435,39 @@ mod tests {
         assert!(project.join("audio").join("take.wav").exists());
         assert!(locked.join("a.txt").exists() && lock.exists());
         assert!(stray.exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// **What was left unsaved stays through every sweep**, with the folder it
+    /// names, until it is taken; and a folder with something kept in it is
+    /// left by whoever drops it without saying it is let go of.
+    #[test]
+    fn what_is_left_unsaved_is_spared_and_found() {
+        use crate::host::kept::{TRIES, record};
+        let root = scratch("left");
+        let ws = Workspace::create_in(&root, "roll").unwrap();
+        let named = left_behind(&root, "audio-7-0");
+        let folder = ws.path().to_path_buf();
+        let held = serde_json::json!({"path": named.join("reversed.w64")});
+        ws.keep(&record("app", held.clone())).unwrap();
+        assert!(left(&root).is_empty(), "its program is running");
+        drop(ws);
+        aged(&folder);
+        aged(&folder.with_extension(LOCK));
+        assert_eq!(sweep(&root), 0);
+        assert!(named.exists() && folder.exists());
+        // taken as often as it is tried, and then it stays
+        for _ in 0..TRIES {
+            let found = left(&root);
+            assert_eq!(found.len(), 1);
+            assert_eq!(found[0].1["app"], held);
+        }
+        assert!(left(&root).is_empty() && folder.exists());
+        // let go of, both go
+        fs::remove_file(folder.join(KEPT)).unwrap();
+        aged(&folder);
+        aged(&folder.with_extension(LOCK));
+        assert_eq!(sweep(&root), 2);
         let _ = fs::remove_dir_all(&root);
     }
 }

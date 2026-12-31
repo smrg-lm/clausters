@@ -149,13 +149,19 @@ pub mod menu;
 pub mod menubar;
 pub mod popup;
 pub mod recent;
+// The record of what is unsaved in a working folder.
+#[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
+pub mod kept;
+// What a program that ended without its end left unsaved, kept and opened again.
+#[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
+pub mod recovery;
 // What a reader deletes on the disk, moved to the desktop's trash.
 #[cfg(not(target_arch = "wasm32"))]
 pub mod trash;
 pub mod type_ahead;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod workspace;
-#[cfg(target_arch = "wasm32")]
+#[cfg(all(target_arch = "wasm32", feature = "apps"))]
 #[path = "workspace_page.rs"]
 pub mod workspace;
 // A window's picture as a file, for `/gui_capture`.
@@ -865,6 +871,9 @@ pub struct Host {
     holders: Option<Box<dyn holder::Holders>>,
     /// A change of project waiting for its hold to be answered.
     holding: Option<project::Turning>,
+    /// What is unsaved, kept against an end nobody asked for ([`recovery`]).
+    #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
+    keeping: recovery::Keeping,
     /// The window that came to the front last, which comes forward when
     /// another program asks this one to.
     last_active: Option<i32>,
@@ -1114,6 +1123,8 @@ impl Host {
             loads: Vec::new(),
             turning: None,
             holders: None,
+            #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
+            keeping: Default::default(),
             holding: None,
             last_active: None,
             quit: None,
@@ -1153,7 +1164,10 @@ impl Host {
     /// carried on, and what it left the window is among the effects.
     pub fn take_effects(&mut self) -> Vec<HostEffect> {
         #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
-        self.tick_audio();
+        {
+            self.open_left();
+            self.tick_audio();
+        }
         self.poll_holders();
         std::mem::take(&mut self.pending_effects)
     }

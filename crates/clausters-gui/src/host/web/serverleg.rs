@@ -64,7 +64,12 @@ impl WsServerLink {
                 let Ok(buffer) = event.data().dyn_into::<js_sys::ArrayBuffer>() else {
                     return; // non-binary frames carry nothing of ours
                 };
-                let bytes = js_sys::Uint8Array::new(&buffer).to_vec();
+                let bytes = match super::files::bytes_of(&js_sys::Uint8Array::new(&buffer)) {
+                    Ok(bytes) => bytes,
+                    Err(why) => {
+                        return log(&format!("a reply of the server's was not read: {why}"));
+                    }
+                };
                 if let Some(proxy) = web_proxy() {
                     let _ = proxy.send_event(HostEvent::To(host, WebEvent::ServerInbound(bytes)));
                 }

@@ -34,10 +34,23 @@ pub(super) fn parts(path: &str) -> Result<Vec<String>, String> {
 }
 
 pub(super) fn js_err(what: &str, e: JsValue) -> String {
+    if field(&e, "name").as_string().as_deref() == Some("QuotaExceededError") {
+        return "the page's storage is full".into();
+    }
     format!(
         "{what}: {}",
         e.as_string().unwrap_or_else(|| format!("{e:?}"))
     )
+}
+
+/// **The browser's bytes brought into this memory**, or why they do not fit:
+/// an allocation that fails would end the module, and everything open with it.
+pub(super) fn bytes_of(array: &js_sys::Uint8Array) -> Result<Vec<u8>, String> {
+    let len = array.length() as usize;
+    let mut bytes = clausters_core::platform::memory::vec_for::<u8>(len)?;
+    bytes.resize(len, 0);
+    array.copy_to(&mut bytes);
+    Ok(bytes)
 }
 
 /// Calls `name` on `target` with `args` and awaits the promise it returns.
@@ -151,7 +164,7 @@ fn split(path: &str) -> Result<Option<(Vec<String>, String)>, String> {
 
 /// **Removes `path`** for good: a file, or a folder and everything in it,
 /// as a delete asks and as a rename that copied it already does.
-async fn remove_opfs(path: &str) -> Result<(), String> {
+pub(super) async fn remove_opfs(path: &str) -> Result<(), String> {
     let Some((folder, name)) = split(path)? else {
         return Err("the storage's root is not removed".into());
     };
@@ -321,7 +334,7 @@ async fn zip_opfs(path: &str) -> Result<JsValue, String> {
                 let to = from + PART as f64;
                 let piece = call(&file, "slice", &[from.into(), to.into()]).await?;
                 let buffer = call(&piece, "arrayBuffer", &[]).await?;
-                let bytes = js_sys::Uint8Array::new(&buffer).to_vec();
+                let bytes = bytes_of(&js_sys::Uint8Array::new(&buffer))?;
                 zip.write_all(&bytes).map_err(|e| format!("{at}: {e}"))?;
                 from = to;
             }
@@ -518,7 +531,7 @@ pub(super) async fn read_opfs(path: &str) -> Result<Vec<u8>, String> {
     let handle = file_handle(path).await?;
     let file = call(&handle, "getFile", &[]).await?;
     let buffer = call(&file, "arrayBuffer", &[]).await?;
-    Ok(js_sys::Uint8Array::new(&buffer).to_vec())
+    bytes_of(&js_sys::Uint8Array::new(&buffer)).map_err(|why| format!("{path}: {why}"))
 }
 
 /// **Whether `path` holds what `data` does**, a browser's `File`: as long, and
@@ -541,7 +554,7 @@ pub(super) async fn holds_opfs(path: &str, data: &JsValue) -> Result<bool, Strin
                 .slice_with_f64_and_f64(at, end)
                 .map_err(|e| js_err("slice", e))?;
             let buffer = call(slice.as_ref(), "arrayBuffer", &[]).await?;
-            both.push(js_sys::Uint8Array::new(&buffer).to_vec());
+            both.push(bytes_of(&js_sys::Uint8Array::new(&buffer))?);
         }
         if both[0] != both[1] {
             return Ok(false);
@@ -560,7 +573,9 @@ pub(super) async fn write_opfs(path: &str, bytes: &[u8]) -> Result<(), String> {
 }
 
 /// [`write_opfs`], of what the browser writes as it is: a file it holds is
-/// copied without coming into this memory.
+/// copied without coming into this memory. **What was there stays until the
+/// bytes are whole**, and a write that fails -- the storage full -- leaves no
+/// file that was not there.
 pub(super) async fn write_blob(path: &str, data: JsValue) -> Result<(), String> {
     let mut segments = parts(path)?;
     let Some(name) = segments.pop() else {
@@ -570,16 +585,27 @@ pub(super) async fn write_blob(path: &str, data: JsValue) -> Result<(), String> 
     let create = js_sys::Object::new();
     Reflect::set(&create, &JsValue::from_str("create"), &JsValue::TRUE)
         .map_err(|e| js_err("create", e))?;
-    let file = call(
-        &dir,
-        "getFileHandle",
-        &[JsValue::from_str(&name), create.into()],
-    )
-    .await?;
-    let stream = call(&file, "createWritable", &[]).await?;
-    call(&stream, "write", &[data]).await?;
-    call(&stream, "close", &[]).await?;
-    Ok(())
+    let name = JsValue::from_str(&name);
+    let there = call(&dir, "getFileHandle", std::slice::from_ref(&name))
+        .await
+        .is_ok();
+    let file = call(&dir, "getFileHandle", &[name.clone(), create.into()]).await?;
+    let written = async {
+        let stream = call(&file, "createWritable", &[]).await?;
+        let written = match call(&stream, "write", &[data]).await {
+            Ok(_) => call(&stream, "close", &[]).await,
+            Err(why) => Err(why),
+        };
+        if written.is_err() {
+            let _ = call(&stream, "abort", &[]).await;
+        }
+        written
+    };
+    let written = written.await;
+    if written.is_err() && !there {
+        let _ = call(&dir, "removeEntry", &[name]).await;
+    }
+    written.map(|_| ()).map_err(|why| format!("{path}: {why}"))
 }
 
 /// Lists one directory and hands the answer back through the proxy, under

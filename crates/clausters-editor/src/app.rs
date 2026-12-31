@@ -49,6 +49,9 @@ pub enum Msg {
     Docs(Result<Docs, String>),
     /// Time to ask the dock again whether every pane has arrived.
     Arrange,
+    /// What the files would lose is handed to the host to keep
+    /// ([`App::keep`]).
+    Keep,
     /// The system's monospaced families, found.
     Fonts(Vec<MonoFamily>),
     /// A file read for a tab, or why it could not be.
@@ -187,6 +190,9 @@ fn form(win: i32) -> closing::Ids {
     }
 }
 
+/// How long after a change the files' unsaved text is kept, in milliseconds.
+const KEEP_AFTER_MS: u32 = 5000;
+
 /// One open file: a window of the dock holding a `code` element.
 struct File {
     win: i32,
@@ -208,6 +214,9 @@ struct File {
     /// file's code by the name it ran under, and a traceback names it, so
     /// two of them must not share one ([`Self::run_as`]).
     serial: u32,
+    /// **Its unsaved text as the host keeps it** ([`App::keep`]), `None` with
+    /// nothing of it kept.
+    kept: Option<String>,
 }
 
 /// Whether every line of `text` ends in `\r\n`.
@@ -353,6 +362,10 @@ pub struct App {
     queries: HashMap<u64, Query>,
     /// Text read back for a save, by the code element asked.
     saving: HashMap<i32, PathBuf>,
+    /// The code elements whose text is read back to be kept, and whether a
+    /// turn that reads them is coming.
+    keeping: HashSet<i32>,
+    keep_comes: bool,
     /// The text a save is writing, by its code element: what the file holds
     /// once it is written.
     writing: HashMap<i32, String>,
@@ -460,6 +473,8 @@ impl App {
             next_request: 1,
             queries: HashMap::new(),
             saving: HashMap::new(),
+            keeping: HashSet::new(),
+            keep_comes: false,
             writing: HashMap::new(),
             asking: None,
             after_save: HashMap::new(),
@@ -669,6 +684,7 @@ impl App {
                 }
             }
             Msg::Docs(Err(e)) => self.post("info", &format!("{e}\n")),
+            Msg::Keep => self.keep(),
             Msg::Arrange => self.dock(json!({"verb": "layout"}), DockFor::Arrange),
             Msg::Fonts(fonts) => {
                 self.fonts = fonts;
@@ -739,6 +755,7 @@ impl App {
                     self.apps.extend(i32::try_from(window).ok());
                 }
             }
+            Said::DockLeft(said) => self.left(&said["kept"]),
             Said::Info { id, props } => self.on_info(id, &props),
             Said::Other => {}
         }
@@ -839,6 +856,9 @@ impl App {
                 if let Some(f) = self.files.iter_mut().find(|f| f.win == win) {
                     f.dirty = dirty;
                     self.link.set(win, &f.tab());
+                }
+                if dirty {
+                    self.keep_soon();
                 }
                 self.declare();
             }
@@ -1010,6 +1030,20 @@ impl App {
 
     /// The text of a code element read back: what a save writes.
     fn on_info(&mut self, id: i32, props: &[(String, OscType)]) {
+        // the answers come in the order they were asked, and a text is never
+        // asked to be kept after it was asked to be saved
+        if self.keeping.remove(&id) {
+            let text = props.iter().find(|(k, _)| k == "text");
+            if let Some((_, OscType::String(text))) = text
+                && let Some(file) = self.files.iter_mut().find(|f| f.code() == id && f.dirty)
+            {
+                file.kept = Some(text.clone());
+            }
+            if self.keeping.is_empty() {
+                self.hand_kept();
+            }
+            return;
+        }
         // an answer with no text in it is not an empty text: nothing is
         // written over a file on the strength of it
         let Some(text) = props
@@ -1285,6 +1319,7 @@ impl App {
             dirty: false,
             crlf: is_crlf(&text),
             serial: 0,
+            kept: None,
         };
         let tree = self.file_tree(&file, &text);
         self.link.def(win, &tree);
@@ -1806,6 +1841,15 @@ impl App {
     /// changed: the files with changes that are not saved, each by the pane
     /// that shows it and its name.
     fn declare(&mut self) {
+        // what is saved, or closed without it, is not kept
+        let mut let_go = false;
+        for file in self.files.iter_mut().filter(|f| !f.dirty) {
+            let_go |= file.kept.take().is_some();
+        }
+        let gone = (self.declared.iter()).any(|(win, _)| self.files.iter().all(|f| f.win != *win));
+        if let_go || gone {
+            self.hand_kept();
+        }
         let unsaved: Vec<(i32, String)> = self
             .files
             .iter()
@@ -1821,6 +1865,119 @@ impl App {
                 .dock(&json!({"verb": "own_unsaved", "unsaved": listed}));
             self.declared = unsaved;
         }
+    }
+
+    /// **What a file would lose is kept a while after it changed**, once for
+    /// every change until then.
+    fn keep_soon(&mut self) {
+        if !std::mem::replace(&mut self.keep_comes, true) {
+            self.platform.later(KEEP_AFTER_MS, Msg::Keep);
+        }
+    }
+
+    /// **The text of every file with changes is read, to be kept by the host**
+    /// against an end nobody asked for. Each code element is told its text is
+    /// kept, so it says so when it changes again, and nothing is read until it
+    /// does.
+    fn keep(&mut self) {
+        self.keep_comes = false;
+        for file in self.files.iter().filter(|f| f.dirty) {
+            let id = file.code();
+            if self.saving.contains_key(&id) {
+                // its save is on the way, and says whether it was
+                self.keep_comes = true;
+            } else if self.keeping.insert(id) {
+                self.link.set(id, &[("kept", json!(1))]);
+                self.link.query(id);
+            }
+        }
+        if self.keep_comes {
+            self.platform.later(KEEP_AFTER_MS, Msg::Keep);
+        }
+    }
+
+    /// The host is handed every file's text that it keeps, in place of the
+    /// ones before; nothing when none is.
+    fn hand_kept(&mut self) {
+        let kept: Vec<Value> = self
+            .files
+            .iter()
+            .filter_map(|f| {
+                Some(json!({
+                    "path": f.path,
+                    "name": f.name,
+                    "text": f.kept.as_ref()?,
+                    "disk": f.disk,
+                    "crlf": f.crlf,
+                }))
+            })
+            .collect();
+        let kept = if kept.is_empty() {
+            Value::Null
+        } else {
+            json!(kept)
+        };
+        self.link.dock(&json!({"verb": "own_kept", "kept": kept}));
+    }
+
+    /// **What the editor kept in a run that ended without its end, open
+    /// again**: each file in its tab with the changes it had, not saved. A tab
+    /// open over the same file takes them as a step its undo takes back; one
+    /// whose file another program changed since asks before it is written
+    /// over, as any does.
+    fn left(&mut self, kept: &Value) {
+        let mut names = Vec::new();
+        for one in kept
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_array)
+            .flatten()
+        {
+            let Some(text) = one["text"].as_str() else {
+                continue;
+            };
+            let path = one["path"].as_str().map(PathBuf::from);
+            let name = one["name"].as_str().unwrap_or("untitled").to_string();
+            let open = path.as_deref().and_then(|p| self.file_at(p)).map(|f| f.win);
+            let win = match open {
+                Some(win) => {
+                    self.link.set(win + CODE, &[("read_again", json!(text))]);
+                    win
+                }
+                None => {
+                    let blank = self.blank_tab();
+                    self.open_window(path, name.clone(), text.to_string());
+                    if let Some(win) = blank {
+                        self.link.free(win);
+                        self.forget_file(win);
+                    }
+                    self.files.last().map_or(0, |f| f.win)
+                }
+            };
+            self.link
+                .set(win + CODE, &[("saved", json!(0)), ("kept", json!(1))]);
+            if let Some(file) = self.files.iter_mut().find(|f| f.win == win) {
+                file.disk = one["disk"].as_str().map(str::to_string);
+                file.crlf = one["crlf"] == true;
+                file.dirty = true;
+                file.kept = Some(text.to_string());
+                self.link.set(win, &file.tab());
+            }
+            names.push(name);
+        }
+        if names.is_empty() {
+            return;
+        }
+        self.opened = true;
+        self.hand_kept();
+        self.declare();
+        self.menus();
+        let says = format!(
+            "Opened again with the changes the last run did not save: {}\n",
+            names.join(", ")
+        );
+        self.post("info", &says);
     }
 
     /// **The file a quit saves now**: shown as it is written, one with no
@@ -3566,6 +3723,72 @@ mod tests {
         assert_eq!(said, [format!("Shadowed {own}: sum, min\n")]);
     }
 
+    /// **What the files would lose is handed to the host to keep**: read back
+    /// after a change, once until it changes again, and nothing of a file once
+    /// it is saved; and what a run that ended without its end kept opens again
+    /// as it was, not saved.
+    #[test]
+    fn unsaved_files_are_kept_and_opened_again() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        let sent = Rc::new(RefCell::new(
+            Vec::<clausters_core::wire::osc::OscMessage>::new(),
+        ));
+        let heard = sent.clone();
+        let app = || {
+            let heard = heard.clone();
+            let link = Link::new(
+                Box::new(move |msg| {
+                    heard.borrow_mut().push(msg);
+                    true
+                }),
+                Box::new(|| {}),
+            );
+            App::new(link, Box::new(Disk::default()), Settings::default())
+        };
+        let kept = || -> Vec<Value> {
+            (sent.borrow_mut().drain(..))
+                .filter(|m| m.addr == "/gui_dock")
+                .filter_map(|m| match &m.args[1] {
+                    OscType::String(call) => serde_json::from_str::<Value>(call).ok(),
+                    _ => None,
+                })
+                .filter(|call| call["verb"] == "own_kept")
+                .map(|call| call["kept"].clone())
+                .collect()
+        };
+        let mut one = app();
+        let path = PathBuf::from("/a.py");
+        one.open_window(Some(path), "a.py".into(), "x = 1\r\n".into());
+        let (win, code) = (one.files[0].win, one.files[0].code());
+        one.on_event(code, "dirty", &[OscType::Int(1)]);
+        assert!(one.keep_comes);
+        one.on(Msg::Keep);
+        let asked = sent
+            .borrow()
+            .iter()
+            .filter(|m| m.addr == "/gui_query")
+            .count();
+        assert_eq!(asked, 1);
+        let text = ("text".to_string(), OscType::String("x = 2\n".into()));
+        one.on_info(code, &[text]);
+        let file = json!({"path": "/a.py", "name": "a.py", "text": "x = 2\n",
+            "disk": "x = 1\r\n", "crlf": true});
+        let handed = kept();
+        assert_eq!(handed, [json!([file])]);
+        assert!(!one.keep_comes, "nothing is read at rest");
+        // opened again
+        let mut two = app();
+        two.left(&json!([handed[0]]));
+        assert_eq!(kept(), handed, "and its own to keep from then on");
+        let file = &two.files[0];
+        assert!(file.dirty && file.crlf && file.disk.as_deref() == Some("x = 1\r\n"));
+        // saved, it is let go of
+        one.on_written(PathBuf::from("/a.py"), code, Ok(()));
+        assert_eq!(kept(), [Value::Null]);
+        assert!(!one.files.iter().any(|f| f.win == win && f.dirty));
+    }
+
     /// **A quit saves the file it names**: shown as it is written, one with
     /// no place asked where, and the host told once it was written, or was
     /// not, with it in view.
@@ -3610,6 +3833,7 @@ mod tests {
                 disk: (n != 2).then(|| "as read".to_string()),
                 seen: None,
                 serial: 0,
+                kept: None,
             });
         }
         app.active = Some(wins[0]);
@@ -3690,6 +3914,7 @@ mod tests {
             disk: Some("as read".into()),
             seen: None,
             serial: 0,
+            kept: None,
         });
         let text = [("text".to_string(), OscType::String("mine".into()))];
         let theirs = || Ok("theirs".to_string());
@@ -3794,6 +4019,7 @@ mod tests {
             disk: None,
             seen: None,
             serial: 0,
+            kept: None,
         };
         let language = |app: &App, f: &File| {
             app.file_tree(f, "")["children"][0]["children"][0]["language"].clone()

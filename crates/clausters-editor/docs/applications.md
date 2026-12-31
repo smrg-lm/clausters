@@ -474,6 +474,21 @@ is closed: its page's close mark, File → Close, or the code editor's Quit, whi
 asks once for everything. A window over what a script holds hands its changes
 back to the script instead. [Files](files.md) says what else asks first.
 
+## After a crash
+
+The code editor keeps a copy of what is not saved, its own files and the
+applications' documents, a few seconds after each change. If it ends without
+closing (a crash, a power cut, a page reloaded), the next one opens them again as
+they were, marked as not saved, and says so on the status line and in the post
+window. Save them, or close them to let them go.
+
+- The history starts again: an undo does not go back past the crash.
+- A recording that was under way is not brought back.
+- A document whose file was changed since by another program opens with no file,
+  so its first Save asks where.
+- One that makes the editor crash as it opens is tried twice and then left where
+  it is, in the folder the log names.
+
 ## Long work
 
 A long process (a reverse, an applied gain curve) shows a progress panel over

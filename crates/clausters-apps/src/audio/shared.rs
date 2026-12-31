@@ -153,6 +153,14 @@ impl Shared {
         }
     }
 
+    /// **The file at `path` has the id `id`**, where that is not its path's
+    /// own: what a list written down before says of it.
+    pub(crate) fn named(&self, path: &str, id: SourceId) {
+        if self.id_of(path) != id {
+            self.held().names.insert(path.to_string(), id);
+        }
+    }
+
     /// Where the file `id` is, with its peaks, when a save moved it.
     pub(crate) fn place(&self, id: SourceId) -> Option<(String, String)> {
         self.held().moved.get(&id).cloned()

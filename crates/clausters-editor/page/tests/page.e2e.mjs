@@ -165,6 +165,15 @@ async function chrome() {
       await send("Input.dispatchKeyEvent", { type: "keyDown", key, code, text: key === " " ? " " : undefined });
       await send("Input.dispatchKeyEvent", { type: "keyUp", key, code });
     },
+    /** The page loaded again, and the browser's question of whether to leave
+     *  it answered that yes. */
+    reload: async () => {
+      await send("Page.enable");
+      send.on("Page.javascriptDialogOpening", () => {
+        send("Page.handleJavaScriptDialog", { accept: true }).catch(() => {});
+      });
+      await send("Page.reload");
+    },
     /** Lets the page's downloads land in `dir`. */
     downloadInto: (dir) => send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: dir }),
     /** Ctrl+V of the browser's own with `text` on its clipboard: Control
@@ -208,6 +217,9 @@ async function firefox() {
   };
   return {
     evaluate,
+    /** The page loaded again; the browser's question of whether to leave it is
+     *  answered yes by the driver's default. */
+    reload: () => send("browsingContext.reload", { context, wait: "complete" }),
     /** Ctrl+V of the browser's own with `text` on its clipboard: Control
      *  pressed and held, then V, which runs the browser's paste. */
     paste: async (text) => {
@@ -282,23 +294,25 @@ const TREE = IDS + 81;
 try {
   const page = BROWSER === "firefox" ? await firefox() : await chrome();
   const evaluate = page.evaluate;
-  // the page, loaded
-  for (let i = 0; i < 300; i++) {
-    const state = await evaluate("location.href + ' ' + document.readyState").catch(() => null);
-    if (state === `${PAGE} complete`) break;
-    await sleep(100);
-  }
-  // A client of the page's host, in the page: the protocol's GuiHost over a
-  // link of its own, as a session's worker has one.
-  await evaluate(`(async () => {
-    const until = Date.now() + 30000;
-    while (!document.querySelector("#dock canvas") && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
-    const c = await import("./clausters/dist/index.js");
-    const p = await import("./clausters/dist/page.js");
-    const gui = await p.guiHost();
-    globalThis.check = await new c.GuiHost({ connection: await p.portConnection(gui.link().port) }).attach({ adoptAmbient: false });
-    return true;
-  })()`);
+  /** The page, loaded, and a client of its host in it: the protocol's
+   *  GuiHost over a link of its own, as a session's worker has one. */
+  const attached = async () => {
+    for (let i = 0; i < 300; i++) {
+      const state = await evaluate("location.href + ' ' + document.readyState").catch(() => null);
+      if (state === `${PAGE} complete`) break;
+      await sleep(100);
+    }
+    await evaluate(`(async () => {
+      const until = Date.now() + 30000;
+      while (!document.querySelector("#dock canvas") && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
+      const c = await import("./clausters/dist/index.js");
+      const p = await import("./clausters/dist/page.js");
+      const gui = await p.guiHost();
+      globalThis.check = await new c.GuiHost({ connection: await p.portConnection(gui.link().port) }).attach({ adoptAmbient: false });
+      return true;
+    })()`);
+  };
+  await attached();
   /** Something the test's client does in the page, `host` its GuiHost. */
   const host = (body) => evaluate(`(async (host) => { ${body} })(globalThis.check)`);
   /** The post window's text: all of it selected, and the selection read. */
@@ -1008,6 +1022,42 @@ try {
     }
     check(after !== before, "Ctrl+V on a take's window pastes the take's copy");
     check((await evaluate("globalThis.__reads")) === 0, "and asks the browser for no read of its clipboard");
+  }
+
+  // A page left with work unsaved, as a crash or a reload leaves it: it opens
+  // again as it was, not saved, with nothing asked. Last, since it is another
+  // page.
+  {
+    // on whichever page: an application's is a page of its own, shown as it
+    // opens
+    const files = async () =>
+      (await host(`return (await host.dockCall({ verb: "layout" })).members`)).filter((id) => id >= FILE);
+    const unsaved = async () => (await host(`return (await host.dockCall({ verb: "unsaved" })).unsaved`));
+    const text = "// kept across a reload\n";
+    await host(`host.verb(${BAR}, "new_file"); return true`);
+    await sleep(800);
+    const tab = (await files()).pop();
+    await host(`host.set(${tab + 2}, { focus: 1, text: "" }); host.typeText(${tab}, ${JSON.stringify(text.trim())}); return true`);
+    check((await unsaved()).length === 1, "the take pasted into is unsaved");
+    // what a hand leaves for some seconds is kept
+    await sleep(12000);
+    await page.reload();
+    await sleep(500);
+    await attached();
+    let found = [];
+    let takes = [];
+    for (let i = 0; i < 100 && !(found.length && takes.length); i++) {
+      await sleep(200);
+      found = [];
+      for (const id of await files()) {
+        const { props } = await host(`return await host.query(${id + 2})`);
+        if (String(props.text ?? "").trim() === text.trim() && Number(props.dirty)) found.push(id);
+      }
+      takes = await unsaved();
+    }
+    check(found.length === 1, "an unsaved file opens again after a reload, not saved");
+    check(takes.length === 1, "and so does an application's document");
+    check((await post()).includes("Opened again with the changes the last run did not save"), "and the post window says so");
   }
 
   console.log(failures ? `${failures} failed` : "all passed");

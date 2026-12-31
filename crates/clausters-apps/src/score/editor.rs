@@ -331,6 +331,8 @@ struct Opened {
     empty: bool,
     /// Whether a hand may change the score ([`ScoreEditor::editable`]).
     editable: bool,
+    /// Whether what it opens with is in no file as it is: work to save.
+    unsaved: bool,
 }
 
 impl Default for Opened {
@@ -344,6 +346,7 @@ impl Default for Opened {
             chrome: true,
             asks_to_close: false,
             empty: false,
+            unsaved: false,
             editable: true,
         }
     }
@@ -3430,10 +3433,11 @@ impl Converse for ScoreEditor {
 }
 
 /// **A score editor from JSON**: `{"title", "w", "h", "value", "version",
-/// "chrome", "asksToClose"}` over `score`. `chrome`, `false`, opens the
+/// "chrome", "asksToClose", "unsaved"}` over `score`. `chrome`, `false`, opens the
 /// page alone ([`ScoreEditor::set_bare`]); left out, the window is the whole
 /// application's. `asksToClose`, `true`, says the window is the score's
 /// only holder ([`ScoreEditor::set_asks_to_close`]); no client says it.
+/// `unsaved`, `true`, says what it opens with is in no file as it is.
 pub fn new_json(score: Shared, request: &str) -> ScoreEditor {
     let opened: Opened = serde_json::from_str(request).unwrap_or_default();
     let empty = opened.empty;
@@ -3483,6 +3487,10 @@ fn dressed(mut editor: ScoreEditor, opened: Opened) -> ScoreEditor {
     editor.editable = opened.editable;
     if let Some(value) = opened.value.filter(Ratio::is_positive) {
         editor.value = value;
+    }
+    if opened.unsaved {
+        // no document is written as nothing, so the score differs from it
+        editor.set_saved(String::new());
     }
     editor
 }

@@ -179,6 +179,8 @@ struct AudioWindow {
     /// ([`GUI_APP_RELEASED`]): the opener still holds the window and hears
     /// it close, but is handed nothing with the close.
     released: bool,
+    /// It opens over what a program that is gone left unsaved, which it says.
+    left: bool,
 }
 
 /// **What an engine publishes, as the bus source a window reads**: the
@@ -888,6 +890,7 @@ impl Host {
                 asked_in: None,
                 last: None,
                 released: false,
+                left: false,
             },
         );
         let asked = audio.ask(ToApp::Open {
@@ -1036,6 +1039,48 @@ impl Host {
         }
     }
 
+    /// **What a program that is gone left unsaved, opened again** in a window
+    /// of its application's ([`super::recovery`]), from the folder it was
+    /// left in.
+    pub(super) fn open_kept(
+        &mut self,
+        kept: Value,
+        folder: super::workspace::Workspace,
+    ) -> Result<i32, String> {
+        use clausters_apps::recovery::{App, Kept};
+        let kept: Kept = serde_json::from_value(kept).map_err(|e| e.to_string())?;
+        let kind = match kept.app {
+            App::Audio => AppKind::Audio,
+            App::Multitrack => AppKind::Multitrack,
+            App::Notes => AppKind::Notes,
+            #[cfg(feature = "notation")]
+            App::Score => AppKind::Score,
+            #[cfg(not(feature = "notation"))]
+            App::Score => return Err("this host opens no score".into()),
+        };
+        let title = kept.title.clone();
+        let kept = Box::new(kept);
+        let data = super::audio_app::AppData::Kept { kept, folder };
+        let window = self.open_app_saving(kind, None, Some(data), &title, None, None)?;
+        self.app_window_mut(window, |held| held.left = true);
+        Ok(window)
+    }
+
+    /// Application window `window` changed by `with`, where there is one.
+    fn app_window_mut(&mut self, window: i32, with: impl FnOnce(&mut AudioWindow)) {
+        if let Some(held) = (self.audio.as_mut()).and_then(|a| a.windows.get_mut(&window)) {
+            with(held);
+        }
+    }
+
+    /// **The applications write down what they would lose**, or keep nothing
+    /// of it any longer.
+    pub(super) fn apps_keep(&mut self, on: bool) {
+        if let Some(audio) = self.audio.as_mut().filter(|a| a.to_app.is_some()) {
+            let _ = audio.ask(ToApp::Keep { on });
+        }
+    }
+
     /// **The windows over a project's files**, in the order they opened: an
     /// application's, but not a roll over a multitrack's box, which its
     /// multitrack opens.
@@ -1139,6 +1184,15 @@ impl Host {
             return;
         };
         let said: Vec<FromApp> = audio.from_app.try_iter().collect();
+        let moved = said.iter().any(|one| {
+            matches!(
+                one,
+                FromApp::Ran { .. }
+                    | FromApp::Moved { .. }
+                    | FromApp::Changed { .. }
+                    | FromApp::Unsaved(_)
+            )
+        });
         for one in said {
             match one {
                 FromApp::Lists(lists) => super::disk::receive(lists),
@@ -1319,6 +1373,9 @@ impl Host {
                 },
             }
         }
+        if moved && self.apps_would_lose() {
+            self.keep_soon();
+        }
     }
 
     /// **A document nobody waits on did not open**, for `why`: said in the
@@ -1459,6 +1516,18 @@ impl Host {
             self.sync_subscriptions();
         }
         diag::info!("audio: opened window {def_id}");
+        let mut left = false;
+        self.app_window_mut(def_id, |held| left = held.left);
+        if left {
+            let says = "Opened again with the changes the last run did not save";
+            let mut drawn = Vec::new();
+            self.say_late(
+                def_id,
+                status::Line::of_note("open", says.into()),
+                &mut drawn,
+            );
+            self.pending_effects.extend(drawn);
+        }
         // **the opener is answered once the window is there and its file
         // open**: the application publishes it in answer to the binding, so
         // the answer goes round its thread behind that, where it waits for

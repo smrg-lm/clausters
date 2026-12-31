@@ -3330,7 +3330,7 @@ over the opened file) carries over.
   user*: with a save that consolidates and a working folder that goes with
   the editor, a file that only keeps an edit in progress adds nothing. What
   a file of the editor's own would be for is in Future directions
-  ("Application crash recovery and persistent undo").
+  ("Persistent undo, and the peaks of a file kept across opens").
 - ✅ **X34 - The multitrack over the same modules.** *(Closed 2026-10-30
   with the user's by-ear and by-eye pass over `edit_multitrack` on the
   current tree.)* What `X29` asked
@@ -3486,19 +3486,15 @@ An entry that was done without becoming a milestone is ticked and moves whole
 to [`docs/history/plans/apps.md`](../../docs/history/plans/apps.md) ("Future directions: the entries that were done"), so this list
 holds what is open.
 
-- ⬜ **Application crash recovery and persistent undo** *(ownership audit,
-  2026-10-18; widened by the user, 2026-10-25, withdrawing the audio
-  editor's session file, `X33`)*. Define recovery checkpoints, ownership of
-  retained sample storage, cleanup after abnormal exit and format/version
-  compatibility before treating spill files or the edit log as a recovery
-  format. A successful file save and temporary history spill provide
-  neither durable workspace recovery nor a promise of undo after restart.
-  The audio editor's renders live in a working folder that goes when it
-  closes, so recovering an edit or undoing past a close means keeping them,
-  which that folder's rule does not. Decided with it, as the only reasons
-  the audio editor would keep a file of its own:
-  - **Recovery after a crash, and undo past a close**: the take's list, its
-    history and the renders they name, kept until the editor reopens.
+- ⬜ **Persistent undo, and the peaks of a file kept across opens** *(ownership
+  audit, 2026-10-18; widened by the user, 2026-10-25, withdrawing the audio
+  editor's session file, `X33`; the recovery after a crash done 2026-12-30,
+  `clausters_apps::recovery`)*. What is not saved opens again after a crash;
+  its history does not, and a close ends it as well. Keeping it means a form
+  of the edit log that a later version reads, and the renders it names kept
+  past the close, which the working folder's rule does not.
+  - **Undo past a close**: the take's list, its history and the renders they
+    name, kept until the editor reopens.
   - **State that is not in the audio**: an envelope not applied yet, the
     views and layers, the files open and in focus (kept since `X57`
     by the document's and the project's layers).
@@ -3506,6 +3502,10 @@ holds what is open.
     is not measured again: a cache of peaks, which needs no session, beside
     the file or in a tree of its own, and is what the multitrack's peaks
     ask too (`X29`, `X34`).
+  - **A recording under way when the program ends**: its file stays in the
+    working folder and no document names it, so the next run opens nothing
+    and its sweep removes it. To bring it back, the record of what is unsaved
+    names the file from its first write.
 
 - ⬜ **What a bare window leaves to its handle** *(left by the entry above,
   2026-10-06)*. The reason a verb was refused is on the status line and not on

@@ -104,14 +104,6 @@ number, so one coming or going moves none of the others.
   checked, or built, on the one the project runs on, and it is taken with the
   rest of that port rather than alone.
 
-## Fixes
-
-- ⬜ **A page that runs out of memory or of storage has no way back**
-  (`crates/clausters-gui/PLAN.md`, "Found by use"). The card's part is done;
-  the module's memory, the storage and what was not saved want one rule first.
-  **Related:** "Application crash recovery and persistent undo"
-  (`crates/clausters-apps/PLAN.md`, Future directions).
-
 ## Tests and reviews pending
 
 - ⬜ **What an exploration without a screen cannot reach**: what is heard (the
@@ -306,7 +298,7 @@ Named, not enumerated: each is written where it belongs and is read there.
     pile; a model of instruments; a document file that names the defs it plays
     and can carry them; and, among its open decisions, what a version means
     across a load;
-  - **the applications'**: crash recovery and persistent undo; the files a
+  - **the applications'**: persistent undo and the peaks of a file kept; the files a
     document uses, gathered into a folder; what a bare window leaves to its
     handle; the score editor's editing rules as modules; what a score editor's
     hand expects and this one has not; dynamics as a model of the instrument

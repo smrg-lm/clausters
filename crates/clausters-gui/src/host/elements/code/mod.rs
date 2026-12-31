@@ -117,6 +117,9 @@ pub struct CodeView {
     widest: Cell<Option<usize>>,
     /// Whether the text was dirty when last reported.
     was_dirty: bool,
+    /// Its owner has the text as it is now, and is told at the next change of
+    /// it whether it is dirty or was already.
+    kept: bool,
     /// Find and replace, and going to a line.
     bar: Bar,
     /// What a block is when nothing is selected and there are no cells.
@@ -169,6 +172,7 @@ impl CodeView {
             page: Cell::new(20),
             widest: Cell::new(None),
             was_dirty: false,
+            kept: false,
             bar: Bar::default(),
             block: Block::default(),
             flash: None,
@@ -324,7 +328,7 @@ impl CodeView {
         self.widest.set(None);
         self.reveal.set(true);
         let dirty = self.code.dirty();
-        if dirty == self.was_dirty {
+        if dirty == self.was_dirty && !std::mem::take(&mut self.kept) {
             return Events::none();
         }
         self.was_dirty = dirty;
@@ -1186,8 +1190,17 @@ impl Element for CodeView {
                 true
             }
             "saved" => {
-                self.code.mark_saved();
-                self.was_dirty = false;
+                let saved = v.as_f64().is_none_or(|v| v != 0.0);
+                if saved {
+                    self.code.mark_saved();
+                } else {
+                    self.code.mark_unsaved();
+                }
+                self.was_dirty = !saved;
+                true
+            }
+            "kept" => {
+                self.kept = true;
                 true
             }
             // the file read again after another program changed it: a step
@@ -1230,7 +1243,10 @@ impl Element for CodeView {
     /// What a set writes rather than keeps: the text marked saved, and the
     /// owner's answers to the help.
     fn writes(&self, key: &str) -> bool {
-        matches!(key, "saved" | "completions" | "signature" | "inspected")
+        matches!(
+            key,
+            "saved" | "kept" | "completions" | "signature" | "inspected"
+        )
     }
 
     fn draw(&self, d: &mut Draw, ctx: &Ctx) {

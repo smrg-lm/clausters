@@ -73,13 +73,18 @@ mod dropped;
 #[cfg(all(feature = "apps", feature = "notation"))]
 pub(crate) mod engraver;
 mod files;
+#[cfg(feature = "apps")]
+mod folder_check;
 mod front;
 // Which tab holds a project: a lock of the browser's.
 mod holder;
 mod input;
 #[cfg(feature = "midi")]
+mod locks;
 mod midi;
 mod recent;
+#[cfg(feature = "apps")]
+mod recovery;
 mod remember;
 mod serverleg;
 mod store;
@@ -244,7 +249,8 @@ enum WebEvent {
         index: u32,
         channels: u32,
         rate: f64,
-        samples: Vec<f32>,
+        /// Or why there is no memory for them.
+        samples: Result<Vec<f32>, String>,
     },
     /// Who hears the applications' engine ([`GuiBridge::on_engine`]).
     #[cfg(feature = "apps")]
@@ -255,6 +261,9 @@ enum WebEvent {
     /// The animation tick (a `setInterval` at ~30 fps while the window has live
     /// widgets): advance the scope histories and repaint.
     Tick,
+    /// What is unsaved is to be written down ([`WebApp::ensure_keep`]).
+    #[cfg(feature = "apps")]
+    KeepDue,
     /// The host did something on its own -- opened a window in answer to a
     /// gesture -- and its effects wait to be carried out ([`Host::take_effects`]).
     HostEffects,
@@ -263,7 +272,8 @@ enum WebEvent {
     BulkReady {
         def_id: i32,
         widget_id: i32,
-        data: Loaded,
+        /// Or why it was not read, which its window says.
+        data: Result<Loaded, String>,
     },
     /// The named GuiDefs the storage keeps have been read (`store`).
     StoreRead,
@@ -442,6 +452,9 @@ struct WebApp {
     /// timer set for its next change runs out ([`Host::caret_due`]).
     caret_drawn: Option<(i32, bool)>,
     blink_at: Option<f64>,
+    /// A timer is to wake the page when what is unsaved is written down.
+    #[cfg(feature = "apps")]
+    keep_waits: bool,
     /// **Frames are being drawn at rest**: a dock's capture draws its panes
     /// with what opens over them standing ([`crate::host::motion`]).
     still: bool,
@@ -547,6 +560,9 @@ impl WebApp {
         // and the project it is in is held by one tab at a time, as a native
         // program holds it on the disk
         host.hold_projects(Box::new(holder::PageHolders::new(id)));
+        // and what is unsaved is kept against a tab that goes
+        #[cfg(feature = "apps")]
+        host.keep_unsaved(Box::new(recovery::PageRecovery::new(id)));
         // Text crosses to the browser's clipboard and back (`clipboard`).
         let clipboard_text = clipboard::Text::default();
         host.clipboard
@@ -586,6 +602,8 @@ impl WebApp {
             stream_sync_pending: false,
             caret_drawn: None,
             blink_at: None,
+            #[cfg(feature = "apps")]
+            keep_waits: false,
             still: false,
             server_rate: 0.0,
             tick: None,
@@ -821,6 +839,25 @@ impl WebApp {
         {
             self.blink_at = Some(due);
         }
+    }
+
+    /// **What is unsaved is written down when it is time**, and one timer of
+    /// no repeat wakes the page for it: nothing ticks while nothing changed.
+    #[cfg(feature = "apps")]
+    fn ensure_keep(&mut self) {
+        let now = web_time::Instant::now();
+        let Some(due) = self.host.keep_due(now) else {
+            return;
+        };
+        let Some(window) = web_sys::window().filter(|_| !self.keep_waits) else {
+            return;
+        };
+        let host = self.id;
+        let callback = Closure::once_into_js(move || tell(host, WebEvent::KeepDue));
+        let wait = due.saturating_duration_since(now).as_millis() as i32 + 1;
+        self.keep_waits = window
+            .set_timeout_with_callback_and_timeout_and_arguments_0(callback.unchecked_ref(), wait)
+            .is_ok();
     }
 
     /// Sends whatever the current trees ask of the server that is not already
@@ -1304,6 +1341,8 @@ impl WebApp {
             WebEvent::ServerInbound(bytes) => self.on_server_inbound(&bytes),
             WebEvent::SyncStreams => self.sync_streams(),
             WebEvent::Blink => self.blink_at = None,
+            #[cfg(feature = "apps")]
+            WebEvent::KeepDue => self.keep_waits = false,
             WebEvent::Tick => self.on_tick(),
             WebEvent::StoreRead => {
                 for (from, effects) in self.host.store_read() {
@@ -1354,13 +1393,11 @@ impl WebApp {
                 rate,
                 samples,
             } => {
-                if let Err(e) = self.host.engine_samples(
-                    u64::from(token),
-                    index as usize,
-                    channels as usize,
-                    rate,
-                    samples,
-                ) {
+                let (index, channels) = (index as usize, channels as usize);
+                let taken = samples.and_then(|samples| {
+                    (self.host).engine_samples(u64::from(token), index, channels, rate, samples)
+                });
+                if let Err(e) = taken {
                     self.tell_engine("samples", token, &JsValue::from_str(&e));
                 }
             }
@@ -1370,7 +1407,16 @@ impl WebApp {
                 def_id,
                 widget_id,
                 data,
-            } => self.on_bulk_ready(def_id, widget_id, data),
+            } => match data {
+                Ok(data) => self.on_bulk_ready(def_id, widget_id, data),
+                Err(why) => {
+                    log(&why);
+                    let line = crate::host::status::Line::of_reason(Some(widget_id), &why);
+                    let mut effects = Vec::new();
+                    self.host.say_late(def_id, line, &mut effects);
+                    self.apply(event_loop, ClientId::Web(0), effects);
+                }
+            },
             WebEvent::DiskReply(bytes) => self.on_server_inbound(&bytes),
             WebEvent::Listed {
                 def_id,
@@ -1639,6 +1685,8 @@ impl WebHosts {
                     app.on_user_event(event_loop, event);
                     app.finish_captures();
                     app.ensure_blink();
+                    #[cfg(feature = "apps")]
+                    app.ensure_keep();
                 }
                 // A packet for an instance that was closed while it was in
                 // flight. Dropping it is the whole handling: the canvases it

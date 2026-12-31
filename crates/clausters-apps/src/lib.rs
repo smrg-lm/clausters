@@ -59,6 +59,7 @@ pub mod parameters;
 pub mod points;
 pub mod preferences;
 pub mod quitting;
+pub mod recovery;
 pub mod ruler;
 pub mod samples;
 #[cfg(feature = "notation")]

@@ -171,6 +171,13 @@ pub(super) enum AppData {
         over: Option<i32>,
         request: Value,
     },
+    /// **What a program that is gone left unsaved** ([`super::recovery`]), of
+    /// whichever application, with the folder it was left in, which the
+    /// window holds for as long as it is open.
+    Kept {
+        kept: Box<clausters_apps::recovery::Kept>,
+        folder: crate::host::workspace::Workspace,
+    },
 }
 
 /// **A symbolic score read by the engraver this build holds**, or why not.
@@ -311,6 +318,10 @@ pub(super) enum ToApp {
     /// the close mark): the application is told as its own close tells it,
     /// and says the window went, with what it left.
     Closed { def_id: i32 },
+    /// **What the windows would lose is written down** where it moved since,
+    /// or, with `on` false, nothing of it is kept any longer
+    /// ([`super::recovery`]).
+    Keep { on: bool },
     /// The window is gone: its renders are called off and its working
     /// folder removed.
     Forget { def_id: i32 },
@@ -512,6 +523,13 @@ struct Window {
     /// The folder its renders are written to, held while it lives and
     /// removed when it goes, however the process ends.
     workspace: crate::host::workspace::Workspace,
+    /// The folder what it opened over was left in by a program that is gone,
+    /// which holds the renders it reads.
+    left_in: Option<crate::host::workspace::Workspace>,
+    /// The context's version its unsaved work was last written down at.
+    kept_at: Option<i64>,
+    /// It has had something to lose since it was last saved.
+    risked: bool,
     /// The actions last said, so an unchanged set is not said again.
     actions: Option<Value>,
     /// **The title last set on it or published with its tree**, so an
@@ -530,6 +548,18 @@ struct Window {
     stood: Option<clausters_apps::history_list::Stands>,
     /// Whether it opened over no file.
     empty: bool,
+}
+
+impl Window {
+    /// Nothing of it is kept any longer, in its folder nor in the one what it
+    /// opened over was left in.
+    fn keep_none(&mut self) {
+        self.kept_at = None;
+        self.workspace.keep_none();
+        if let Some(left) = &self.left_in {
+            left.keep_none();
+        }
+    }
 }
 
 impl Window {
@@ -1049,6 +1079,7 @@ impl App {
                 chrome,
                 reply,
             } => {
+                let (path, data, save_to, folder) = self.opening_kept(path, data, save_to);
                 // **a document open in a window is not opened twice**: an open
                 // of it is that window's, or is refused
                 let asked = match (&kind, &data) {
@@ -1096,7 +1127,9 @@ impl App {
                     );
                 }
                 let outcome = match kind {
-                    AppKind::Audio => self.open(def_id, &key, &title, path.as_deref(), chrome),
+                    AppKind::Audio => {
+                        self.open(def_id, &key, &title, path.as_deref(), data, chrome)
+                    }
                     AppKind::Multitrack => {
                         self.open_multitrack(def_id, &key, &title, path, data, save_to, chrome)
                     }
@@ -1108,6 +1141,7 @@ impl App {
                     AppKind::Notes => self.open_notes(def_id, &key, &title, path, data, save_to),
                 };
                 if let Some(window) = self.windows.get_mut(&def_id) {
+                    window.left_in = folder;
                     window.client_owned = matches!(reply, Some(Reply::Client(..)));
                     window.keeps = matches!(reply, Some(Reply::Client(_, _, true)));
                 }
@@ -1212,6 +1246,12 @@ impl App {
                 self.said(def_id, ran, false);
             }
             ToApp::Forget { def_id } => self.forget(def_id),
+            ToApp::Keep { on: true } => self.keep(),
+            ToApp::Keep { on: false } => {
+                for window in self.windows.values_mut() {
+                    window.keep_none();
+                }
+            }
             ToApp::Adopt { def_id, keeps } => {
                 let Some(window) = self.windows.get_mut(&def_id) else {
                     return;
@@ -1351,7 +1391,50 @@ impl App {
         let work = self.editing.unsaved_work();
         if work != self.unsaved {
             self.unsaved.clone_from(&work);
+            self.keep_no_more();
             self.out.send(self.editing.said(), FromApp::Unsaved(work));
+        }
+    }
+
+    /// **What each window would lose is written down** in its working folder,
+    /// where it moved since it last was.
+    fn keep(&mut self) {
+        let version = self.editing.version();
+        let at_risk: std::collections::HashSet<i32> =
+            self.unsaved.iter().map(|u| u.window).collect();
+        for (id, window) in &mut self.windows {
+            if !at_risk.contains(id) || window.kept_at == Some(version) {
+                continue;
+            }
+            let Some(kept) = self.editing.kept(window.member) else {
+                continue;
+            };
+            let kept = serde_json::to_value(kept).unwrap_or(Value::Null);
+            match window.workspace.keep(&super::kept::record("app", kept)) {
+                Ok(()) => {
+                    window.kept_at = Some(version);
+                    // what it opened over is in its own folder's record now,
+                    // which names the one it was left in
+                    if let Some(left) = &window.left_in {
+                        left.keep_none();
+                    }
+                }
+                Err(e) => super::diag::warn!("the unsaved work is not kept: {e}"),
+            }
+        }
+    }
+
+    /// **What is not at risk any longer is not kept**: saved, or undone back
+    /// to its file.
+    fn keep_no_more(&mut self) {
+        let at_risk: std::collections::HashSet<i32> =
+            self.unsaved.iter().map(|u| u.window).collect();
+        for (id, window) in &mut self.windows {
+            if at_risk.contains(id) {
+                window.risked = true;
+            } else if std::mem::take(&mut window.risked) {
+                window.keep_none();
+            }
         }
     }
 
@@ -1370,6 +1453,7 @@ impl App {
         key: &str,
         title: &str,
         path: Option<&str>,
+        data: Option<AppData>,
         chrome: bool,
     ) -> Result<Vec<String>, String> {
         // On disk under the user's cache, never the temporary directory: a
@@ -1393,6 +1477,12 @@ impl App {
             }
             None => request["empty"] = json!(true),
         }
+        let kept = match data {
+            Some(AppData::Contents(files)) => Some(files),
+            _ => None,
+        };
+        let empty = path.is_none() && kept.is_none();
+        request["kept"] = json!(kept);
         let opened = self.app.call(&mut self.editing, &request);
         let member = opened["member"]
             .as_u64()
@@ -1418,16 +1508,84 @@ impl App {
                 ids: None,
                 widgets: Vec::new(),
                 workspace,
+                left_in: None,
+                kept_at: None,
+                risked: false,
                 actions: None,
                 told_title: None,
                 used: Default::default(),
                 told_status: None,
                 told_history: None,
                 stood: None,
-                empty: path.is_none(),
+                empty,
             },
         );
         Ok(dialogs)
+    }
+
+    /// **What was left unsaved, as its application opens any document**: the
+    /// file it still has, its contents, where it saves, and the folder it was
+    /// left in, held once its window is open. A file open in a window already
+    /// is that window's, and what was left opens with none: its first save
+    /// asks where. Anything else goes on as it came.
+    #[allow(clippy::type_complexity)] // an open's own fields, handed back
+    fn opening_kept(
+        &self,
+        path: Option<String>,
+        data: Option<AppData>,
+        save_to: Option<Option<String>>,
+    ) -> (
+        Option<String>,
+        Option<AppData>,
+        Option<Option<String>>,
+        Option<crate::host::workspace::Workspace>,
+    ) {
+        use clausters_apps::recovery::App;
+        let (kept, folder) = match data {
+            Some(AppData::Kept { kept, folder }) => (kept, folder),
+            data => return (path, data, save_to, None),
+        };
+        let file = (kept.standing())
+            .filter(|path| self.holding(path).is_none())
+            .map(str::to_string);
+        let mut request = kept.held;
+        request["unsaved"] = json!(true);
+        let data = match kept.app {
+            App::Audio => {
+                let files = request["files"].as_array_mut();
+                for one in files.into_iter().flatten() {
+                    let target = one["target"].as_str().unwrap_or_default();
+                    if self.editing.audio_file_holding(target).is_some() {
+                        // no file has this stamp, so the take opens with none
+                        one["stamp"] = json!(u64::MAX);
+                    }
+                }
+                Some(AppData::Contents(request["files"].take()))
+            }
+            App::Multitrack => {
+                request["snapshot"]["path"] = json!(file);
+                serde_json::from_value(request["snapshot"].take())
+                    .ok()
+                    .map(|snapshot| AppData::Snapshot(Box::new(snapshot)))
+            }
+            App::Notes => Some(AppData::Notes {
+                over: None,
+                request,
+            }),
+            #[cfg(feature = "notation")]
+            App::Score => Some(AppData::Score {
+                mei: request["mei"].as_str().map(str::to_string),
+                over: None,
+                request,
+            }),
+            #[cfg(not(feature = "notation"))]
+            App::Score => None,
+        };
+        let save_to = match kept.app {
+            App::Notes | App::Score => file.map(Some),
+            App::Audio | App::Multitrack => None,
+        };
+        (None, data, save_to, Some(folder))
     }
 
     /// **The multitrack opened**, in its working folder, over no file
@@ -1457,8 +1615,7 @@ impl App {
             Some(AppData::Snapshot(snapshot)) => (None, Some(snapshot)),
             #[cfg(feature = "notation")]
             Some(AppData::Score { .. }) => (None, None),
-            Some(AppData::Notes { .. }) => (None, None),
-            None => (None, None),
+            Some(AppData::Notes { .. } | AppData::Kept { .. }) | None => (None, None),
         };
         let empty = multitrack.is_none();
         let opened = self.app.call(
@@ -1488,6 +1645,9 @@ impl App {
                 ids: None,
                 widgets: Vec::new(),
                 workspace,
+                left_in: None,
+                kept_at: None,
+                risked: false,
                 actions: None,
                 told_title: None,
                 used: Default::default(),
@@ -1622,6 +1782,9 @@ impl App {
                 ids: None,
                 widgets: Vec::new(),
                 workspace,
+                left_in: None,
+                kept_at: None,
+                risked: false,
                 actions: None,
                 told_title: None,
                 used: Default::default(),
@@ -1768,6 +1931,9 @@ impl App {
                 ids: None,
                 widgets: Vec::new(),
                 workspace,
+                left_in: None,
+                kept_at: None,
+                risked: false,
                 actions: None,
                 told_title: None,
                 used: Default::default(),
@@ -1844,6 +2010,9 @@ impl App {
                 ids: None,
                 widgets: Vec::new(),
                 workspace,
+                left_in: None,
+                kept_at: None,
+                risked: false,
                 actions: None,
                 told_title: None,
                 used: Default::default(),
@@ -2843,7 +3012,13 @@ impl App {
                     Err(("runtime".to_string(), "the window closed".to_string())),
                 );
             }
+            // its close was asked about, or it had nothing to lose
+            window.workspace.keep_none();
             self.outlived.push(window.workspace);
+            if let Some(left) = window.left_in {
+                left.keep_none();
+                self.outlived.push(left);
+            }
         }
         // its openers answered: what they find is a window that closed
         self.opened(def_id);

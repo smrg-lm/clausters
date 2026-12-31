@@ -119,8 +119,10 @@ pub fn serve(
         // a client on UDP that stopped renewing lets go of its windows,
         // looked at again when the next hold runs out
         let now = web_time::Instant::now();
-        let lapse = host.lapse_holds(now).map(|t| (t - now).max(MIN_WAIT));
-        socket.set_read_timeout(lapse)?;
+        let lapse = host.lapse_holds(now);
+        // and what is unsaved is written down a while after it changed
+        let next = lapse.into_iter().chain(host.keep_due(now)).min();
+        socket.set_read_timeout(next.map(|t| (t - now).max(MIN_WAIT)))?;
         let (len, from) = match socket.recv_from(&mut buf) {
             Ok(ok) => ok,
             Err(e) if e.kind() == io::ErrorKind::WouldBlock => continue,

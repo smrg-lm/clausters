@@ -19,10 +19,18 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
+use clausters_core::platform::files;
+
+use super::kept::KEPT;
+
 /// **The file inside every working folder that says a tab made it**, the
 /// one thing a [`sweep`] reads to take a folder at all; the file worker
 /// (`clients/web/src/gui/apps-files.ts`) writes and reads it.
 pub const MARKER: &str = ".clausters-work";
+
+/// **What the lock a working folder is held by is named**, before the
+/// folder's own name; the file worker holds its folders by the same.
+pub(super) const TAB_LOCK: &str = "clausters-work:";
 
 /// **Where working folders are made in a page**: `clausters/work` in the
 /// cache folder, as on a desktop, which in a page is `/.cache` in its
@@ -50,34 +58,65 @@ impl Workspace {
 
     /// [`Workspace::create`] under `root`.
     pub fn create_in(root: &Path, name: &str) -> io::Result<Workspace> {
-        clausters_core::platform::files::create_dir_all(root)?;
+        files::create_dir_all(root)?;
         sweep(root);
-        let path = clausters_core::platform::files::hold_new(root, name)?;
+        let path = files::hold_new(root, name)?;
         Ok(Workspace {
             path: PathBuf::from(path),
         })
+    }
+
+    /// **The working folder at `path`, held by the page itself**: what a tab
+    /// that went left, whose lock the page's own thread took and keeps for as
+    /// long as the tab lives.
+    pub(super) fn taken(path: PathBuf) -> Workspace {
+        Workspace { path }
     }
 
     /// The folder.
     pub fn path(&self) -> &Path {
         &self.path
     }
+
+    /// **Keeps `kept` as what is unsaved in it** ([`super::kept`]), in
+    /// place of what it kept.
+    pub fn keep(&self, kept: &serde_json::Value) -> io::Result<()> {
+        super::kept::write(&self.path, kept)
+    }
+
+    /// **Nothing in it is unsaved any longer.**
+    pub fn keep_none(&self) {
+        let _ = files::remove_file(self.path.join(KEPT));
+    }
 }
 
 impl Drop for Workspace {
     fn drop(&mut self) {
+        // one with something unsaved in it is left as a tab that went leaves it
+        if files::exists(self.path.join(KEPT)) {
+            return;
+        }
         // nothing to report to: what could not go is swept later, once the
         // tab is gone and its lock with it
-        if clausters_core::platform::files::remove_dir_all(&self.path).is_ok()
-            || !clausters_core::platform::files::exists(&self.path)
-        {
-            let _ = clausters_core::platform::files::release(&self.path);
+        if files::remove_dir_all(&self.path).is_ok() || !files::exists(&self.path) {
+            let _ = files::release(&self.path);
         }
     }
 }
 
 /// **Removes every working folder under `root` no tab holds**, and only a
-/// working folder ([`MARKER`] inside); answers how many went.
+/// working folder ([`MARKER`] inside), sparing what a tab left unsaved and
+/// the folders it names ([`super::kept::spared`]); answers how many went.
 pub fn sweep(root: &Path) -> usize {
-    clausters_core::platform::files::sweep(root).unwrap_or(0)
+    let unheld: Vec<PathBuf> = files::unheld(root)
+        .unwrap_or_default()
+        .iter()
+        .map(|name| root.join(name))
+        .collect();
+    let stays = super::kept::spared(root, unheld.clone());
+    unheld
+        .iter()
+        .filter(|folder| !stays.contains(folder))
+        .filter(|folder| files::remove_dir_all(folder).is_ok())
+        .count()
 }

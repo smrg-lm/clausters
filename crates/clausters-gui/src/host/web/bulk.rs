@@ -85,14 +85,37 @@ pub(super) async fn fetch_bulk(host: HostId, def_id: i32, widget_id: i32, reques
     let Some(url) = request.resource().map(|p| p.to_string_lossy().into_owned()) else {
         return; // a server buffer: the client leg's, not a fetch
     };
-    let bytes = match read_bytes(&url).await {
-        Ok(bytes) => bytes,
-        Err(e) => return log(&format!("bulk fetch {url}: {e}")),
+    let data = read(&url, request).await;
+    if let Some(proxy) = web_proxy() {
+        let _ = proxy.send_event(HostEvent::To(
+            host,
+            WebEvent::BulkReady {
+                def_id,
+                widget_id,
+                data,
+            },
+        ));
+    }
+}
+
+/// The resource at `url`, decoded as `request` asks, or why not. **What it
+/// takes is asked for before it is made**: the samples, a copy a channel each
+/// and what is measured of them.
+async fn read(url: &str, request: Bulk) -> Result<Loaded, String> {
+    let bytes = read_bytes(url).await.map_err(|e| format!("{url}: {e}"))?;
+    let len = bytes.len() as u64;
+    let more = match &request {
+        Bulk::PeakCache(_) | Bulk::StftCache(_) | Bulk::Samples { .. } => len,
+        Bulk::Stft {
+            window_size, hop, ..
+        } => len * 2 + len / (*hop).max(1) as u64 * (*window_size as u64 / 2 + 1),
+        _ => len * 2,
     };
-    let data = match request {
+    clausters_core::platform::memory::room_for(more).map_err(|why| format!("{url}: {why}"))?;
+    Ok(match request {
         Bulk::PeakCache(_) => {
             let Some(multi) = MultiPyramid::from_bytes(&bytes) else {
-                return log(&format!("bulk fetch {url}: malformed peak pyramid"));
+                return Err(format!("{url}: malformed peak pyramid"));
             };
             log(&format!(
                 "waveform: fetched peak cache {url} ({} samples x {} channel(s), no raw data)",
@@ -106,7 +129,7 @@ pub(super) async fn fetch_bulk(host: HostId, def_id: i32, widget_id: i32, reques
             base_bucket,
             ..
         } => {
-            let flat = decode_f32(&bytes);
+            let flat = decode_f32(&bytes)?;
             log(&format!(
                 "waveform: fetched {} samples x {channels} channel(s) from {url} (pyramids built in wasm)",
                 flat.len() / channels.max(1)
@@ -119,7 +142,7 @@ pub(super) async fn fetch_bulk(host: HostId, def_id: i32, widget_id: i32, reques
         }
         Bulk::StftCache(_) => {
             let Some(stft) = Stft::from_bytes(&bytes) else {
-                return log(&format!("bulk fetch {url}: malformed STFT cache"));
+                return Err(format!("{url}: malformed STFT cache"));
             };
             log(&format!(
                 "spectrogram: fetched STFT cache {url} ({} frames x {} bins)",
@@ -136,7 +159,7 @@ pub(super) async fn fetch_bulk(host: HostId, def_id: i32, widget_id: i32, reques
             sample_rate,
             ..
         } => {
-            let flat = decode_f32(&bytes);
+            let flat = decode_f32(&bytes)?;
             let stfts = frame::stft_channels(
                 frame::deinterleave(&flat, channels),
                 (window_size, hop, wintype),
@@ -149,7 +172,7 @@ pub(super) async fn fetch_bulk(host: HostId, def_id: i32, widget_id: i32, reques
             Loaded::Stfts(stfts)
         }
         Bulk::Samples { channels, .. } => {
-            let mut flat = decode_f32(&bytes);
+            let mut flat = decode_f32(&bytes)?;
             let channels = channels.max(1);
             flat.truncate(flat.len() / channels * channels);
             log(&format!(
@@ -158,20 +181,10 @@ pub(super) async fn fetch_bulk(host: HostId, def_id: i32, widget_id: i32, reques
             ));
             Loaded::Samples(flat.into())
         }
-        // Resolved above: a buffer names no URL and never reaches the fetch,
-        // whether its samples are wanted or only its shape.
-        Bulk::Buffer(_) | Bulk::Recording { .. } => return,
-    };
-    if let Some(proxy) = web_proxy() {
-        let _ = proxy.send_event(HostEvent::To(
-            host,
-            WebEvent::BulkReady {
-                def_id,
-                widget_id,
-                data,
-            },
-        ));
-    }
+        // a buffer names no URL and never reaches the fetch, whether its
+        // samples are wanted or only its shape
+        Bulk::Buffer(_) | Bulk::Recording { .. } => return Err(format!("{url}: no file")),
+    })
 }
 
 /// The bytes a `path`/`cache` names: the file of that path in the page's
@@ -202,13 +215,15 @@ async fn fetch_bytes(url: &str) -> Result<Vec<u8>, String> {
     let buffer = JsFuture::from(response.array_buffer().map_err(|e| format!("{e:?}"))?)
         .await
         .map_err(|e| format!("{e:?}"))?;
-    Ok(js_sys::Uint8Array::new(&buffer).to_vec())
+    super::files::bytes_of(&js_sys::Uint8Array::new(&buffer))
 }
 
 /// Decodes raw little-endian `f32` bytes flat (interleaved as sent) -- the
 /// multichannel views de-interleave downstream.
-fn decode_f32(bytes: &[u8]) -> Vec<f32> {
-    clausters_core::wire::osc::blob_samples(bytes).collect()
+fn decode_f32(bytes: &[u8]) -> Result<Vec<f32>, String> {
+    let mut flat = clausters_core::platform::memory::vec_for::<f32>(bytes.len() / 4)?;
+    flat.extend(clausters_core::wire::osc::blob_samples(bytes));
+    Ok(flat)
 }
 
 impl WebApp {

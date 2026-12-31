@@ -237,6 +237,12 @@ def test_the_quit_hooks_answer_the_hosts_question():
     host.own_unsaved(declared)
     assert host._osc.sent[-1][0] == "/gui_dock"
     assert json.loads(host._osc.sent[-1][2]) == {"verb": "own_unsaved", "unsaved": declared}
+    host.own_kept({"text": "x = 1"})
+    assert json.loads(host._osc.sent[-1][2]) == {"verb": "own_kept", "kept": {"text": "x = 1"}}
+    left = []
+    host._on_left = left.append
+    assert host.dispatch("/gui_dock_left", ['{"kept": [{"text": "x = 1"}]}'])
+    assert left == [[{"text": "x = 1"}]]
     listed = [{"window": 7, "title": "Audio"}]
     assert host.dispatch("/gui_dock_unsaved", [json.dumps({"unsaved": listed})])
     assert told == [listed]

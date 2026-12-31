@@ -340,6 +340,12 @@ pub const GUI_DOCK_QUIT: &str = "/gui_dock_quit";
 /// so and whenever it changes: `{"unsaved": [{"window", "title"}...]}`, the
 /// documents whose window is their only holder and holds unsaved work.
 pub const GUI_DOCK_UNSAVED: &str = "/gui_dock_unsaved";
+/// `/gui_dock_left <json>`: **what the client that quits the application is
+/// handed back** of what it kept (`{"verb": "own_kept"}` on [`GUI_DOCK`]) in a
+/// run that ended without its end: `{"kept": [...]}`, each as it was handed
+/// over. Said once, after `own_quit`, when there is any; its next `own_kept`
+/// says what it keeps from then on.
+pub const GUI_DOCK_LEFT: &str = "/gui_dock_left";
 /// `/gui_server <host:port> [shm] [i/of]`: **points a running host at an
 /// audio server** -- its client leg, the shared segment it maps (an empty
 /// string for none) and its share of the server's ids -- what `--server`,

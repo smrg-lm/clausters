@@ -11,14 +11,13 @@
 //! A browser without the API holds nothing and refuses nothing.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use js_sys::{Array, Function, Object, Promise, Reflect};
+use js_sys::{Array, Function, Reflect};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 
-use super::{HostEvent, HostId, WebEvent, web_proxy};
+use super::{HostEvent, HostId, WebEvent, locks, web_proxy};
 use crate::host::holder::{Answer, Holders, elsewhere};
 
 /// The name every tab's channel is opened under.
@@ -32,9 +31,6 @@ struct Said {
 }
 
 thread_local! {
-    /// What lets go of each lock held, by its folder: the lock is held until
-    /// the promise its request was answered with settles.
-    static RELEASES: RefCell<HashMap<String, Function>> = RefCell::new(HashMap::new());
     /// The tab's channel, opened with its first hold.
     static OPENED: RefCell<Option<JsValue>> = const { RefCell::new(None) };
 }
@@ -55,11 +51,9 @@ impl PageHolders {
     }
 }
 
-/// The browser's lock manager, where it has one.
-fn locks() -> Option<JsValue> {
-    let navigator = Reflect::get(&js_sys::global(), &"navigator".into()).ok()?;
-    let locks = Reflect::get(&navigator, &"locks".into()).ok()?;
-    (!locks.is_undefined() && !locks.is_null()).then_some(locks)
+/// The lock the project of `folder` is held by.
+fn lock_of(folder: &str) -> String {
+    format!("clausters-project:{folder}")
 }
 
 /// **Wakes host `host`'s loop**, which takes what was said.
@@ -83,7 +77,7 @@ fn channel(host: HostId, said: &Arc<Mutex<Said>>) -> Option<JsValue> {
         let folder = Reflect::get(&event, &"data".into())
             .ok()
             .and_then(|d| d.as_string());
-        let held = folder.is_some_and(|f| RELEASES.with(|r| r.borrow().contains_key(&f)));
+        let held = folder.is_some_and(|f| locks::holds(&lock_of(&f)));
         if held {
             said.lock().unwrap_or_else(|e| e.into_inner()).asked = true;
             wake(host);
@@ -98,55 +92,33 @@ fn channel(host: HostId, said: &Arc<Mutex<Said>>) -> Option<JsValue> {
 
 impl Holders for PageHolders {
     fn hold(&mut self, folder: &str) -> Answer {
-        if RELEASES.with(|r| r.borrow().contains_key(folder)) {
+        if locks::holds(&lock_of(folder)) {
             return Answer::Held;
         }
-        let Some(locks) = locks() else {
-            return Answer::Held;
-        };
         let opened = channel(self.host, &self.said);
         let (host, said, name) = (self.host, self.said.clone(), folder.to_string());
-        let answer = Closure::once_into_js(move |lock: JsValue| -> JsValue {
-            if lock.is_null() {
+        let asked = locks::take(&lock_of(folder), move |held| {
+            let answer = if held {
+                Answer::Held
+            } else {
                 if let Some(opened) = &opened
                     && let Ok(post) = Reflect::get(opened, &"postMessage".into())
                     && let Ok(post) = post.dyn_into::<Function>()
                 {
                     let _ = post.call1(opened, &name.clone().into());
                 }
-                let why = elsewhere(&name, "another tab");
-                let mut said = said.lock().unwrap_or_else(|e| e.into_inner());
-                said.answered.push((name, Answer::Elsewhere(why)));
-                drop(said);
-                wake(host);
-                return JsValue::UNDEFINED;
-            }
-            // held until this settles, which letting go of it does
-            let kept = Promise::new(&mut |resolve, _reject| {
-                RELEASES.with(|r| r.borrow_mut().insert(name.clone(), resolve));
-            });
+                Answer::Elsewhere(elsewhere(&name, "another tab"))
+            };
             let mut said = said.lock().unwrap_or_else(|e| e.into_inner());
-            said.answered.push((name, Answer::Held));
+            said.answered.push((name, answer));
             drop(said);
             wake(host);
-            kept.into()
         });
-        let options = Object::new();
-        let _ = Reflect::set(&options, &"ifAvailable".into(), &true.into());
-        let request = Reflect::get(&locks, &"request".into())
-            .ok()
-            .and_then(|r| r.dyn_into::<Function>().ok());
-        let name: JsValue = format!("clausters-project:{folder}").into();
-        match request.map(|r| r.call3(&locks, &name, &options, &answer)) {
-            Some(Ok(_)) => Answer::Waiting,
-            _ => Answer::Held,
-        }
+        if asked { Answer::Waiting } else { Answer::Held }
     }
 
     fn release(&mut self, folder: &str) {
-        if let Some(resolve) = RELEASES.with(|r| r.borrow_mut().remove(folder)) {
-            let _ = resolve.call0(&JsValue::UNDEFINED);
-        }
+        locks::release(&lock_of(folder));
     }
 
     fn answered(&mut self) -> Vec<(String, Answer)> {

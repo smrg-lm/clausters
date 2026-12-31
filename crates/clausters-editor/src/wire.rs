@@ -148,6 +148,9 @@ pub enum Said {
     /// `/gui_dock_unsaved json`: what the host's applications would lose,
     /// as it changed: `{"unsaved": [{"window", "title"}...]}`.
     DockUnsaved(Value),
+    /// `/gui_dock_left json`: what the editor kept in a run that ended
+    /// without its end: `{"kept": [...]}`, each as it was handed over.
+    DockLeft(Value),
     /// `/gui_info id type key value ...`: what a widget is now.
     Info {
         id: i32,
@@ -209,6 +212,10 @@ impl Said {
                 _ => Value::Null,
             }),
             "/gui_dock_unsaved" => Said::DockUnsaved(match m.args.first() {
+                Some(OscType::String(s)) => serde_json::from_str(s).unwrap_or(Value::Null),
+                _ => Value::Null,
+            }),
+            "/gui_dock_left" => Said::DockLeft(match m.args.first() {
                 Some(OscType::String(s)) => serde_json::from_str(s).unwrap_or(Value::Null),
                 _ => Value::Null,
             }),

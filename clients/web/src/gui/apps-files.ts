@@ -129,6 +129,18 @@ function letGo(path: string): Open | undefined {
     return open;
 }
 
+/** The entries of a directory, each by its name. */
+function listing(dir: FileSystemDirectoryHandle): AsyncIterable<[string, FileSystemHandle]> {
+    return (dir as unknown as { entries(): AsyncIterable<[string, FileSystemHandle]> }).entries();
+}
+
+/** `lines` written into the request where they fit, and how long they are. */
+function listed(request: FileRequest, lines: string): number {
+    const encoded = new TextEncoder().encode(lines);
+    if (encoded.length <= request.u32(field.len)) request.buffer.set(encoded);
+    return encoded.length;
+}
+
 /** One request carried out: what goes in `result`, and the rest written. */
 async function carry(request: FileRequest): Promise<number> {
     const { op, path } = request;
@@ -232,15 +244,10 @@ async function carry(request: FileRequest): Promise<number> {
         case enumOp.readDir: {
             const dir = await directory(parts(path), false);
             let lines = "";
-            const listing = (dir as unknown as {
-                entries(): AsyncIterable<[string, FileSystemHandle]>;
-            }).entries();
-            for await (const [name, handle] of listing) {
+            for await (const [name, handle] of listing(dir)) {
                 lines += `${handle.kind === "directory" ? "d" : "f"} ${name}\n`;
             }
-            const encoded = new TextEncoder().encode(lines);
-            if (encoded.length <= request.u32(field.len)) request.buffer.set(encoded);
-            return encoded.length;
+            return listed(request, lines);
         }
         case enumOp.holdNew: {
             // a folder of this tab's, held by a lock the browser lets go of
@@ -268,9 +275,10 @@ async function carry(request: FileRequest): Promise<number> {
             releases.delete(folder);
             return 0;
         }
-        case enumOp.sweep: {
-            // every working folder no tab holds or waits for goes, and only a
-            // working folder: one with the marker a tab put in it
+        case enumOp.unheld: {
+            // every working folder no tab holds or waits for, and only a
+            // working folder: one with the marker a tab put in it. Which of
+            // them a sweep removes is the application's to say
             const state = await navigator.locks.query();
             const held = new Set([...(state.held ?? []), ...(state.pending ?? [])].map((l) => l.name));
             let dir: FileSystemDirectoryHandle;
@@ -279,25 +287,17 @@ async function carry(request: FileRequest): Promise<number> {
             } catch {
                 return 0;
             }
-            let gone = 0;
-            const listing = (dir as unknown as {
-                entries(): AsyncIterable<[string, FileSystemHandle]>;
-            }).entries();
-            const names: string[] = [];
-            for await (const [name, handle] of listing) {
+            let lines = "";
+            for await (const [name, handle] of listing(dir)) {
                 if (handle.kind !== "directory" || held.has(TAB_LOCK + name)) continue;
                 try {
                     await (handle as FileSystemDirectoryHandle).getFileHandle(MARKER);
-                    names.push(name);
+                    lines += `d ${name}\n`;
                 } catch {
                     // not a working folder: somebody else's, left alone
                 }
             }
-            for (const name of names) {
-                await dir.removeEntry(name, { recursive: true });
-                gone += 1;
-            }
-            return gone;
+            return listed(request, lines);
         }
         default:
             throw new Refused(FAILED, `no file call ${op}`);

@@ -3547,7 +3547,10 @@ export function progress(
  * Its text is reported by `query` (`text`, with `line`, `column`, `selected`,
  * `dirty`, the bar's query `find` and how many matches it has, `found`), and the event `"dirty"` with `1` or `0` says when the text
  * stops or starts again being the one last marked saved -- by
- * `set({ saved: 1 })`, or by a `set({ text })` that replaces it.
+ * `set({ saved: 1 })`, or by a `set({ text })` that replaces it;
+ * `set({ saved: 0 })` marks it as one no file holds. After
+ * `set({ kept: 1 })`, which says its owner holds the text as it is, the next
+ * change reports `"dirty"` again although it was dirty already.
  * `set({ read_again: text })` puts a file's text in as one step of the
  * history, so an undo takes it back to what the editor had, and marks it
  * saved: the file read again after another program changed it.

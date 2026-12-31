@@ -4446,3 +4446,51 @@ a line under that name.
 *The alternative, one entry that opens a submenu*, puts what the hand came for a
 step away: the pointer is on the line, which is a thing of its own beside the
 box.
+
+## What is unsaved is kept in the working folder and opens again with no question (2026-12-30)
+
+**Context.** A crash, a machine that goes and a page reloaded lost whatever was
+not saved. The renders an edit makes were on the disk, in the window's working
+folder, but nothing said what they were parts of, and the next program to start
+removed them.
+
+**Decision.** The host an application is quit through (`own_quit`) keeps what
+that quit would ask about, and no other host does: a script's windows are the
+script's, and a headless host has nobody to give it back to. It is one file in
+the working folder of each window, which holds the renders already and is held
+by a lock for as long as the program runs. So "a folder with that file in it
+which nobody holds" is all there is to know of a program that went, on every
+platform and in a page, and no list of sessions is kept beside it.
+
+**The next run asks nothing.** What was left opens in windows of its own,
+unsaved. A question at the start would be about documents the reader cannot see
+yet, and the only answer that cannot be taken back is the one that lets them go;
+closing the window asks the same question with the document in view.
+
+**It is written after a change and not at each one**, five seconds later at
+most, whole and in one write. Writing each edit as it is made, a log, was the
+alternative: it loses nothing, but it needs a form for every edit of every
+application that a later version still reads, where the document's own form
+already has that promise.
+
+**What is not covered:** a recording under way, whose file stays in the folder
+with no document naming it, and the history of edits, which starts again.
+
+## What does not fit is refused, and nothing open is let go of for it (2026-12-30)
+
+**Context.** An allocation that fails ends a program, and in a page it ends the
+module with everything open in it; a full storage failed each write in its own
+way.
+
+**Decision.** One rule for memory and storage: the thing asked for is refused,
+it says why where it was asked, and what is open stays as it was. What is as
+large as somebody asks takes its room first (`platform::memory`); small
+allocations do not, since a check of each would cost every one of them and the
+room that ends a program is taken by the large ones. A write leaves the file
+there was, or none.
+
+*The alternative, letting go of what is shown least to make room*, was not taken:
+what the module holds is what is open, so anything let go of would be a picture
+that comes back wrong or an undo that is gone, for a request that may not fit
+even so. The card is another matter: its pictures are made again from what the
+module holds, and are.

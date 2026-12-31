@@ -112,6 +112,14 @@ pub(crate) fn call_value(editing: &mut Editing, mut request: Value) -> Value {
         "openAudio" => match audio::new_json(&request.to_string()) {
             Ok(mut editor) => {
                 editor.prefer(&editing.preferences, &request);
+                // what a program that ended without its end left unsaved
+                if !request["kept"].is_null() {
+                    let kept = serde_json::from_value(get(&request, "kept")).unwrap_or_default();
+                    editor.share(editing.shared.clone());
+                    if editor.open_kept(kept) == 0 {
+                        return json!({"error": "what was kept of the files does not read"});
+                    }
+                }
                 // An audio file's history is its own unless the caller
                 // composes it into the context's shared order.
                 let editor = Member::Audio(Box::new(editor));

@@ -268,6 +268,7 @@ class GuiHost:
         # what is told when a hand moves what each window holds
         self._on_app_changed: dict = {}
         self._on_quit = None
+        self._on_left = None
         # the session snapshot each window let go of (`/gui_closed`'s third
         # argument, `/gui_app_released`'s second), until its handler takes it
         self._left_snapshot: dict = {}
@@ -1379,7 +1380,7 @@ class GuiHost:
         return self._app_request("/gui_dock", json.dumps(dict(call)), timeout=timeout,
                                  answers="/gui_dock_reply")
 
-    def on_quit(self, quit, save=None, unsaved=None, timeout: float = 5.0):
+    def on_quit(self, quit, save=None, unsaved=None, left=None, timeout: float = 5.0):
         """Makes this client **the one that quits the application**: the
         close of the dock's window, from then on, is one quit and not a close
         of each pane, and the host asks about it once -- one question
@@ -1402,11 +1403,21 @@ class GuiHost:
           applications would lose whenever that changes -- a list of
           ``{"window": id, "title": name}`` -- so a client knows at once
           (``dock_call({"verb": "unsaved"})`` asks the same).
+        - ``left(kept)``, when given, is called once with what this client
+          kept with `own_kept` in a run that ended without its end -- a crash,
+          the machine gone, a page reloaded -- a list with what each such run
+          kept last, as it was handed over. It is not called when there is
+          nothing.
+
+        From this call on, the host also keeps what its applications would
+        lose, and opens it again in a later run, not saved, when this one ends
+        without its end; a quit that went through the question leaves nothing.
 
         A close the client leaves unanswered is closed anyway at the second,
         so a script that stopped answering does not keep the dock open.
         """
         self._on_quit = (quit, save, unsaved)
+        self._on_left = left
         return self.dock_call({"verb": "own_quit"}, timeout)
 
     def own_unsaved(self, documents) -> None:
@@ -1418,6 +1429,16 @@ class GuiHost:
         waiting, so a handler may call it."""
         call = {"verb": "own_unsaved", "unsaved": list(documents)}
         self._send("/gui_dock", 0, json.dumps(call))
+
+    def own_kept(self, kept) -> None:
+        """Hands the host **what this client wants back if the program ends
+        without its end** -- anything JSON holds, such as the text of its
+        unsaved files -- in place of what it handed before; ``None`` once
+        there is nothing to lose. The next run's `on_quit` is told it by its
+        ``left`` hook, and says with its first `own_kept` what it keeps of it.
+        A host started ``--headless`` keeps nothing. Sent without waiting, so a
+        handler may call it."""
+        self._send("/gui_dock", 0, json.dumps({"verb": "own_kept", "kept": kept}))
 
     def dock_layout(self, timeout: float = 5.0) -> dict:
         """The dock's layout as data -- splits whose leaves are groups of
@@ -2034,6 +2055,11 @@ class GuiHost:
             if hooks is not None and hooks[2] is not None:
                 said = json.loads(str(args[0])) if args else {}
                 hooks[2](said.get("unsaved", []))
+                return True
+        elif addr == "/gui_dock_left":
+            if self._on_left is not None:
+                said = json.loads(str(args[0])) if args else {}
+                self._on_left(said.get("kept", []))
                 return True
         elif addr == "/gui_app_changed" and args:
             func = self._on_app_changed.get(int(args[0]))

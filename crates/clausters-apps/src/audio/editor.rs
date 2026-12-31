@@ -2110,7 +2110,12 @@ impl AudioEditor {
             .opened
             .and_then(|id| self.file.sources.get(&id).cloned());
         let silence = std::mem::take(&mut self.file.silence);
-        if let (Some(from), Some(file)) = (self.file.decoded_from.clone(), opened.as_ref()) {
+        // a file decoded once is not again: one opened from what a program
+        // left has its samples in the folder it left
+        let from = self.file.decoded_from.clone();
+        if let (Some(from), Some(file)) = (from, opened.as_ref())
+            && !clausters_core::platform::files::exists(&file.path)
+        {
             let out = renders::Output {
                 path: file.path.clone(),
                 peaks: file.peaks.clone(),
@@ -2665,6 +2670,7 @@ mod channels;
 mod door;
 mod envelope;
 mod in_hand;
+mod kept;
 mod level;
 mod listening;
 pub use alone::Use;

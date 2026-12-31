@@ -200,6 +200,14 @@ fn run(cli: Cli) -> Result<(), String> {
     {
         host.keep_preferences(Box::new(clausters_gui::host::remember::FileRecord(path)));
     }
+    // what is unsaved is kept while the editor runs, and what one that ended
+    // without its end left is opened again
+    if !cli.headless {
+        let root = clausters_gui::host::workspace::root();
+        host.keep_unsaved(Box::new(
+            clausters_gui::host::recovery::DiskRecovery::under(root),
+        ));
+    }
     // what each project was left as, among the user's data: the
     // applications' windows open over the one it starts in open again where
     // the files of the last run do
