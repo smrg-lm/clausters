@@ -403,7 +403,8 @@ code that keeps it lives.
   along the tracks' foot (`clausters_apps::panels::Panel::band`). A band
   takes no room: the work keeps its rectangle under it, and what it covers
   of the work is clipped away. It is as tall as what its tab in view shows
-  and never taller than the work, one page at a time, so choosing a tab
+  (or as its panel says, where what it shows fills what it is given:
+  `Panel::tall`) and never taller than the work, one page at a time, so choosing a tab
   moves nothing above it; it scrolls sideways, and down too where the work or
   a hand leaves it shorter than what it shows, so nothing it holds is out of
   reach; its inner edge is a divider a drag moves, kept with the layout and
@@ -422,11 +423,21 @@ code that keeps it lives.
   every strip, and pages side by side read as one panel. The band took its
   height from the work above it, which gave way to it, until 2026-12-13:
   the user said the work should never have given way.)*
-- **Every strip of the mixer has the same lines.** Each part (the input, the
-  instrument, the effects, the sends) takes in every strip as many lines as
-  the strip that needs most, the ones it does not fill left blank, so the
-  pans, the switches and the faders of all of them stand level, the master's
-  too. What a band made taller gives goes to the faders and to nothing else.
+- **A strip of the mixer is the same lines whatever its track holds.** What
+  a track has more or less of (what it is fed by, its effects, its sends) is
+  an icon with its count, and opens as a card over the strip's pan and fader,
+  one at a time, a page of the same place: nothing beside it moves, and the
+  mute, the solo, the level and the output stay in view. A list longer than its
+  card scrolls. So the pans, the switches and the faders of all the strips
+  stand level, the master's too, and no track makes the mixer taller. What a
+  band made taller gives goes to the faders and to nothing else, and so does
+  what a lower one takes, down to `fader_min_h`; only then does it scroll. The
+  master's four loudness readings stand in the lines where the other strips
+  have their switches and their output, so all of them are read at any height.
+  *(Found 2026-12-31, the user: a strip took in each part as many lines as the
+  strip that needed most, and the mixer covered the tracks.)* The parts are
+  told apart by what they stand on, a role of the theme (`ground`), and a card
+  has the ground of its strip and an edge, never a darker one of its own.
   In a strip only the signal and a switch that is on are colored: a fader's
   cap and a dial are neutral, and a track header's switches and dials are the
   mixer's own drawing.

@@ -93,6 +93,7 @@ pub(super) fn apply_kind(kind: &mut WidgetKind, key: &str, v: &Value) -> bool {
                 key,
                 "title"
                     | "frame"
+                    | "ground"
                     | "collapsed"
                     | "modal"
                     | "description"

@@ -425,6 +425,12 @@ test("a verb over regions is the window's event with its numbers", async () => {
     assert.deepEqual(sent(), ["comment_track", { track: 3, comment: "mic 2" }]);
     await editor.folderView(drums, "minimap");
     assert.deepEqual(sent(), ["folder_view", { track: 3, view: "minimap" }]);
+    // a chain is held by the track itself, and not by any object with an ident
+    const chain = editor.multitrack!.viewOf(Track, 3);
+    await editor.stripSection(chain, "effects");
+    assert.deepEqual(sent(), ["strip_section", { owner: { track: 3 }, section: "effects" }]);
+    await editor.stripSection("master");
+    assert.deepEqual(sent(), ["strip_section", { owner: "master" }]);
     // a chain is named by its owner, and a box's processes as the hand
     // chooses them in the effects' panel
     await editor.showEffects("master");
@@ -439,7 +445,6 @@ test("a verb over regions is the window's event with its numbers", async () => {
     assert.deepEqual(sent(), ["set_sidechain", { effect: 1, bus: 9, owner: "master" }]);
     await editor.setSidechain(1, { owner: "master" });
     assert.deepEqual(sent(), ["set_sidechain", { effect: 1, owner: "master" }]);
-    const chain = editor.multitrack!.viewOf(Track, 3);
     await editor.savePreset(1, "Big", { owner: chain });
     assert.deepEqual(sent(), ["save_preset", { effect: 1, preset: "Big", owner: { track: 3 } }]);
     await editor.loadPreset(1, "Big", { owner: chain });

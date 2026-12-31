@@ -773,6 +773,8 @@ fn draw_group(
         if group.title.is_none() {
             return;
         }
+    } else if group.ground.is_some() {
+        mesh.round_rect(p.rect, m.radius_md, th.panel);
     } else if !group.work {
         mesh.rect(p.rect, th.panel);
     }
@@ -789,7 +791,10 @@ fn draw_group(
         );
     }
     if group.frame && !in_card {
-        mesh.border(p.rect, m.divider_w, th.separator);
+        match group.ground {
+            Some(_) => mesh.round_border(p.rect, m.divider_w, m.radius_md, th.separator),
+            None => mesh.border(p.rect, m.divider_w, th.separator),
+        }
     }
 }
 

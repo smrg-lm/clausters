@@ -281,13 +281,14 @@ impl Widget {
             // instead, down to what its children cannot do without: a column
             // of palettes 204 wide lays its grids out inside that width,
             // where one as wide as its widest grid wanted stood far wider
-            // than it was given.
+            // than it was given. A maximum there says the same: it fills
+            // what it is given up to that, and asks for no more.
             WidgetKind::Scroll {
                 layout, flow, view, ..
             } if view.axis != super::Axis::Both => {
                 let given = match view.axis {
-                    super::Axis::X => self.place.h,
-                    _ => self.place.w,
+                    super::Axis::X => self.place.h.or(self.place.max_h),
+                    _ => self.place.w.or(self.place.max_w),
                 };
                 let flows = matches!(layout, Layout::Row | Layout::Col);
                 let (w, h) = if given.is_some() && flows {
@@ -1432,6 +1433,10 @@ mod tests {
             floor <= 120.0 && want.is_some_and(|w| w > 120.0),
             "{floor} {want:?}"
         );
+        // and so does one given a most, which fills what it is given
+        let mut most = column.clone();
+        most.place.max_w = most.place.w.take();
+        assert_eq!(most.min_size(&m, 1.0).0, floor);
         let (w, h) = wants(
             r#"{"type":"layout","flow":"row","hug":1,"margin":0,"children":[{"type":"plane","flow":"col",
                 "axis":"y","margin":0,"children":[{"type":"label","text":"a","w":40,"h":50}]}]}"#,

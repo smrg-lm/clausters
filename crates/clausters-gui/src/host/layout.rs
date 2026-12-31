@@ -860,7 +860,11 @@ pub fn scroll_content(widget: &Widget, area: Rect, metrics: &Metrics) -> (f32, f
     (
         view.content_w
             .or_else(|| free.then(|| extent(|p| p.x, |p| p.w)).flatten())
-            .or(along_w.map(|w| w + if layout == Layout::Row { under_y } else { 0.0 }))
+            // the bar down a strip that fits across leaves it no room to go
+            .or(along_w.map(|w| match (layout, flow_w) {
+                (Layout::Row, Some(flowed)) => (flowed + under_y).max(visible_w),
+                _ => w,
+            }))
             .unwrap_or(visible_w - under_y)
             .max(1.0),
         view.content_h

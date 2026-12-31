@@ -920,9 +920,10 @@ def node(type: str, *, children=None, id: int | None = None, **props) -> View:
 # the same nodes with a familiar name and the props of one common case.
 
 
-def _group(title, frame, collapsed, modal, split, pack=None, divide=None) -> dict:
+def _group(title, frame, collapsed, modal, split, pack=None, divide=None,
+           ground=None) -> dict:
     """The props a container shows of itself, as the wire takes them."""
-    out = _drop_none(title=title)
+    out = _drop_none(title=title, ground=ground)
     for key, flag in (("frame", frame), ("collapsed", collapsed), ("modal", modal),
                       ("split", split), ("pack", pack), ("divide", divide)):
         if flag is not None:
@@ -935,6 +936,7 @@ def layout(*children, flow: str | None = None, index: int | None = None,
            hug: bool | None = None, title: str | None = None, frame: bool | None = None,
            collapsed: bool | None = None, modal: bool | None = None,
            split: bool | None = None, pack: bool | None = None, divide: bool | None = None,
+           ground: str | None = None,
            theme: dict | None = None, color: str | None = None,
            id: int | None = None, **props) -> View:
     """A container with **no axes**, arranging its children by ``flow``.
@@ -973,12 +975,16 @@ def layout(*children, flow: str | None = None, index: int | None = None,
     ``divide``, on a ``col``, makes it a **list of rows**: a line between each
     two, every row at least a list row tall, and no gap of their own -- with
     ``frame``, the design system's bordered list.
+
+    ``ground`` is **what the group stands on**, with all it holds: a role of
+    the theme (``"field"``) or a color, its corners rounded, so a section
+    reads apart from what is beside it.
     """
     extra = _drop_none(flow=flow, index=index, margin=margin, gap=gap, cols=cols,
                        theme=theme, color=color)
     if hug is not None:
         extra["hug"] = 1 if hug else 0
-    extra.update(_group(title, frame, collapsed, modal, split, pack, divide))
+    extra.update(_group(title, frame, collapsed, modal, split, pack, divide, ground))
     return node("layout", id=id, children=children, **extra, **props)
 
 
@@ -1526,6 +1532,7 @@ def panel(*children, flow: str | None = None, layout: str | None = None,
           hug: bool | None = None, title: str | None = None, frame: bool | None = None,
           collapsed: bool | None = None, modal: bool | None = None,
           split: bool | None = None, pack: bool | None = None, divide: bool | None = None,
+          ground: str | None = None,
           theme: dict | None = None, color: str | None = None,
           id: int | None = None, **props) -> View:
     """A nestable ``panel`` container; ``layout`` is ``row``/``col``/``grid``/``free``.
@@ -1546,14 +1553,15 @@ def panel(*children, flow: str | None = None, layout: str | None = None,
     ``title``, ``frame``, ``collapsed``, ``split`` and ``modal`` are what the
     panel shows of itself -- a titled group, a section that folds, a strip whose
     gaps are dividers, a dialog -- ``pack`` sizes its children by their
-    content along the strip, and ``divide`` makes a column a list of rows;
+    content along the strip, ``divide`` makes a column a list of rows, and ``ground``
+    is what it stands on;
     see `layout`.
     """
     extra = _drop_none(flow=flow or layout, margin=margin, gap=gap, cols=cols,
                        theme=theme, color=color)
     if hug is not None:
         extra["hug"] = 1 if hug else 0
-    extra.update(_group(title, frame, collapsed, modal, split, pack, divide))
+    extra.update(_group(title, frame, collapsed, modal, split, pack, divide, ground))
     return node("layout", id=id, children=children, **extra, **props)
 
 

@@ -304,9 +304,14 @@ metrics_roles! {
     signature_w: grid,
     /// The width of a tool bar's grid button, its longest value's.
     grid_w: grid,
+    /// The height of a fader and of the meter beside it where nothing
+    /// stretches them.
+    fader_h: grid,
     /// The least height of a mixer's faders and of the meters beside them:
     /// they take what the panel has over it.
-    fader_h: grid,
+    fader_min_h: grid,
+    /// The height a mixer opens at.
+    mixer_h: grid,
     /// The width a panel beside the work opens at.
     panel_w: grid,
     /// The width one that holds a wide list opens at.
@@ -625,6 +630,8 @@ impl Metrics {
             signature_w: grid(36.0 * k),
             grid_w: grid(45.0 * k),
             fader_h: grid(150.0 * k),
+            fader_min_h: grid(57.0 * k),
+            mixer_h: grid(270.0 * k),
             panel_w: grid(264.0 * k),
             panel_wide_w: grid(345.0 * k),
             palette_w: grid(219.0 * k),
@@ -635,7 +642,7 @@ impl Metrics {
             slider_w: grid(120.0 * k),
             form_caption_w: grid(171.0 * k),
             caption_w: grid(117.0 * k),
-            strip_w: grid(84.0 * k),
+            strip_w: grid(108.0 * k),
             master_w: grid(120.0 * k),
             meter_w: grid(12.0 * k),
             header_meter_w: grid(6.0 * k),

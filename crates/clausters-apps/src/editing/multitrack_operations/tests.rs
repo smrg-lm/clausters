@@ -5568,7 +5568,10 @@ fn the_routing_is_edited_by_the_mixer_and_by_a_script() {
         ),
         (&json!("band"), &json!("bottom"), &json!("row"), &json!("x"))
     );
-    assert!(mixer.get("h").is_none(), "as tall as what it shows");
+    assert_eq!(
+        mixer["h"], "mixer_h",
+        "its strips fill whatever it is given"
+    );
     let routing = crate::panels::panel_in(&window, "routing").expect("the routing");
     assert_eq!(
         (&routing["panel"], &routing["shown"]),
@@ -5685,7 +5688,7 @@ fn the_routing_is_edited_by_the_mixer_and_by_a_script() {
     let send = find(&window, &|n| n["id"] == ids["mx:1:t0"]).expect("a send");
     assert_eq!(send["label"], "Reverb P", "before the fader");
     assert_eq!(send["menu"][1]["checked"], true);
-    f.gesture(ids["mx:1:t0"], 7, "menu", json!(["send_tap:2"]));
+    f.gesture(ids["mx:1:t0"], 7, "menu", json!(["tap:2"]));
     assert_eq!(tracks(&f)[1].sends[0].tap, Tap::PostFader);
     let window = f.editor().clone().window(40, 41);
     let send = find(&window, &|n| n["id"] == ids["mx:1:t0"]).expect("a send");
@@ -5725,7 +5728,7 @@ fn the_routing_is_edited_by_the_mixer_and_by_a_script() {
         json!([{"track": a.0, "tap": "pre_fader"}]),
     );
     assert_eq!(tracks(&f)[0].meter_tap, Tap::PreFader);
-    f.gesture(ids["mx:1:point"], 21, "0", json!([0]));
+    f.gesture(ids["mx:1:point"], 21, "menu", json!(["tap:0"]));
     assert_eq!(tracks(&f)[1].meter_tap, Tap::PreEffects);
     let refused = f.gesture(39, 22, "set_meter_tap", json!([{"track": a.0}]));
     assert!(json!(refused.effects).to_string().contains("names its tap"));
@@ -6127,6 +6130,150 @@ fn a_folder_is_filled_emptied_and_summed_by_the_hand_and_by_a_script() {
             .iter()
             .any(|t| t.id == folder.id && t.is_folder() && t.children.is_empty())
     );
+}
+
+/// **A strip is the same lines whatever its track holds**: its input, its
+/// effects and its sends are an icon each and open one at a time over its
+/// fader, by the hand and by a script, the window's state and no edit.
+#[test]
+fn a_strip_opens_a_section_over_its_fader() {
+    let mut f = Fixture::new();
+    let measured = f.open("sections", 1);
+    f.land(measured.run, Ok(()));
+    let ids = f.windowed(true);
+    let items = json!([{"source": 1, "seconds": 0.1}]);
+    for seq in [1, 2] {
+        let at = json!({"at": 0.0, "track": null});
+        f.drop(seq, "sources", items.clone(), at);
+    }
+    let a = f.editor().multitrack().tracks[0].id;
+    let owner = json!({"track": a.0});
+    f.gesture(39, 3, "toggle_panel:mixer", json!([]));
+    let mixer = |f: &Fixture| {
+        let window = f.editor().clone().window(40, 41);
+        crate::panels::panel_in(&window, "mixer")
+            .expect("the mixer")
+            .clone()
+    };
+    let shown = |f: &Fixture, name: &str| find(&mixer(f), &|n| n["id"] == ids[name]).cloned();
+    // a strip without what its icons and its cards hold: the lines it is
+    fn lines(strip: &Value) -> Value {
+        let mut strip = strip.clone();
+        let mut open = vec![&mut strip];
+        while let Some(node) = open.pop() {
+            let Some(node) = node.as_object_mut() else {
+                continue;
+            };
+            node.retain(|key, _| {
+                ["type", "flow", "children", "h", "weight", "margin", "gap"].contains(&key.as_str())
+            });
+            let stack = node.get("flow") == Some(&json!("stack"));
+            if let Some(Value::Array(children)) = node.get_mut("children") {
+                if stack {
+                    children.truncate(1);
+                }
+                open.extend(children);
+            }
+        }
+        strip
+    }
+    let strip = |f: &Fixture, n: usize| {
+        let mixer = mixer(f);
+        let row = find(&mixer, &|n| n["children"][0]["w"] == "master_w").expect("the strips");
+        // the master, then a line and a strip each
+        row["children"][2 + 2 * n].clone()
+    };
+    let bare = lines(&strip(&f, 1));
+    assert_eq!(shown(&f, "mx:0:icon_effects").unwrap()["opacity"], 0.5);
+
+    // more effects and sends than a strip had room for: counted, and no taller
+    for (k, def) in ["verb"; 9].iter().enumerate() {
+        let insert = json!([{"owner": owner, "def": def, "name": format!("e{k}")}]);
+        f.gesture(39, 10 + k as i64, "insert_effect", insert);
+    }
+    f.gesture(39, 20, "new_bus", json!([{"track": a.0, "name": "Reverb"}]));
+    assert_eq!(lines(&strip(&f, 0)), bare);
+    let icon = |f: &Fixture, of: &str| {
+        let icon = shown(f, &format!("mx:0:icon_{of}")).expect("an icon");
+        (
+            icon["label"].as_str().unwrap().to_string(),
+            icon["value"].clone(),
+        )
+    };
+    assert_eq!(icon(&f, "effects"), ("9".into(), json!(0)));
+    assert_eq!(icon(&f, "sends"), ("1".into(), json!(0)));
+    assert!(shown(&f, "mx:0:e8").is_some(), "each has its slot");
+    let feed = shown(&f, "mx:2:icon_input").unwrap();
+    assert_eq!(
+        (&feed["icon"], &feed["tip"]),
+        (&json!("log-in"), &json!("Input: Reverb"))
+    );
+
+    // **an icon pressed opens its card, another takes its place**, and its
+    // `x` shows the fader again: a page each, corrected and never recomposed
+    let page = |f: &Fixture| shown(f, "mx:0:pages").unwrap()["index"].clone();
+    let count = f.editor().multitrack().clone();
+    assert_eq!(page(&f), 0);
+    let opened = f.gesture(ids["mx:0:icon_effects"], 30, "1", json!([1]));
+    let told = json!(opened.effects);
+    assert!(find(&told, &|n| n["index"] == 2).is_some(), "{told}");
+    assert_eq!((page(&f), icon(&f, "effects").1), (json!(2), json!(1)));
+    f.gesture(ids["mx:0:icon_sends"], 31, "1", json!([1]));
+    assert_eq!((page(&f), icon(&f, "effects").1), (json!(3), json!(0)));
+    f.gesture(ids["mx:0:icon_sends"], 32, "0", json!([0]));
+    assert_eq!(page(&f), 0, "pressed again, it closes");
+    f.gesture(ids["mx:0:icon_input"], 33, "1", json!([1]));
+    f.click(ids["mx:0:close_input"], 34);
+    assert_eq!(page(&f), 0);
+
+    // the same by a script, the master's too, and what no strip has refused
+    let section = |f: &mut Fixture, seq, args: Value| {
+        json!(f.gesture(39, seq, "strip_section", json!([args])).effects).to_string()
+    };
+    section(
+        &mut f,
+        35,
+        json!({"owner": owner.clone(), "section": "effects"}),
+    );
+    section(&mut f, 36, json!({"owner": "master", "section": "effects"}));
+    assert_eq!(page(&f), 2);
+    assert_eq!(shown(&f, "mx:m:pages").unwrap()["index"], 1);
+    let refused = section(&mut f, 37, json!({"owner": "master", "section": "sends"}));
+    assert!(refused.contains("no such section"), "{refused}");
+    section(&mut f, 38, json!({"owner": "master"}));
+    assert_eq!(shown(&f, "mx:m:pages").unwrap()["index"], 0);
+    assert_eq!(*f.editor().multitrack(), count, "none of it an edit");
+
+    // **the secondary button's menus**: an effect's, its section's, a send's
+    f.gesture(ids["mx:0:e2"], 40, "menu", json!(["effect_bypass"]));
+    let chain = |f: &Fixture| f.editor().multitrack().tracks[0].effects.clone();
+    assert!(chain(&f)[2].bypass && !chain(&f)[1].bypass);
+    f.gesture(ids["mx:0:e2"], 41, "menu", json!(["effect_remove"]));
+    assert_eq!(chain(&f).len(), 8);
+    assert_eq!(page(&f), 2, "the card stays open over an edit");
+    f.gesture(ids["mx:0:menu_effects"], 42, "menu", json!(["fx_bypass"]));
+    assert!(chain(&f).iter().all(|e| e.bypass));
+    f.gesture(ids["mx:0:card_sends"], 43, "menu", json!(["send_to:0"]));
+    let sends = |f: &Fixture| f.editor().multitrack().tracks[0].sends.len();
+    assert_eq!(sends(&f), 2);
+    f.gesture(ids["mx:0:menu_sends"], 44, "menu", json!(["sends_remove"]));
+    assert_eq!(sends(&f), 0);
+    // a track with boxes is fed by no bus, and says so; an empty one is
+    let feeds = |f: &mut Fixture, n: usize, seq| {
+        let entry = json!(["input_to:1"]);
+        let ran = f.gesture(ids[&format!("mx:{n}:menu_input")], seq, "menu", entry);
+        json!(ran.effects).to_string()
+    };
+    assert!(feeds(&mut f, 1, 45).contains("holds boxes"));
+    f.gesture(39, 46, "add_track", json!([{"beside": a.0, "below": true}]));
+    feeds(&mut f, 1, 47);
+    let fed = f.editor().multitrack().tracks[1].feed.bus();
+    let bus = f.editor().multitrack().buses[0].id;
+    assert_eq!(fed, Some(bus));
+
+    // an effect pressed is the chain shown with it chosen
+    f.click(ids["mx:0:e5"], 48);
+    assert!(f.editor().effects_panel());
 }
 
 /// **Links and the VCA, by the hand and by a script**: a link of two

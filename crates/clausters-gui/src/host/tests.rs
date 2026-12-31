@@ -557,6 +557,32 @@ fn a_theme_the_host_is_handed_redraws_every_window() {
     );
 }
 
+/// **What a group stands on is the ground of all it holds**, a role that
+/// follows the theme: a stack inside it washes itself in the same, a set
+/// changes both, and with none they stand on the panel's role again.
+#[test]
+fn a_group_s_ground_is_the_ground_of_all_it_holds() {
+    let def = r#"{"type":"window","children":[
+        {"id":20,"type":"layout","ground":"field","children":[
+            {"id":21,"type":"layout","flow":"stack","children":[{"type":"label","text":"a"}]}]}]}"#;
+    let mut host = Host::new();
+    host.handle_packet(def_msg(1, def), from());
+    let grounds = |host: &Host| {
+        let tree = host.window_def(1).expect("the window");
+        [20, 21].map(|id| tree.find(id).unwrap().theme.as_ref().unwrap().panel)
+    };
+    let theme = host.theme.clone();
+    assert_ne!(theme.field, theme.panel);
+    assert_eq!(grounds(&host), [theme.field; 2]);
+    host.handle_packet(
+        set_msg(20, "ground", OscType::String("hover".into())),
+        from(),
+    );
+    assert_eq!(grounds(&host), [theme.hover; 2]);
+    host.handle_packet(set_msg(20, "ground", OscType::String("".into())), from());
+    assert_eq!(grounds(&host), [theme.panel; 2]);
+}
+
 /// **An application is drawn in its own tables**: a scope's colors and sizes
 /// hold in the windows that name it, a dialog put in one of them included,
 /// and a window that enters or leaves a scope is drawn again in what it is

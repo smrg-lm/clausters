@@ -42,19 +42,21 @@ from pathlib import Path
 # file-plus; its hidden files' switch, eye and
 # eye-off; the status bar's switch between light and dark, sun-moon; a
 # locked box's mark, lock, and a frozen track's, snowflake; a mixer's solo
-# safe, shield).
+# safe, shield, and its strips' sections: the input, audio-lines, keyboard-music or
+# log-in by what it is, the effects, sliders-vertical, and the sends,
+# corner-up-right).
 SUBSET = [
     "arrow-down-to-line", "arrow-left", "arrow-right", "arrow-right-to-line",
-    "audio-waveform", "brackets", "brush",
+    "audio-lines", "audio-waveform", "brackets", "brush",
     "chart-no-axes-column", "check", "chevron-down", "chevron-left", "chevron-right", "chevron-up",
-    "circle", "circle-dot", "clipboard-paste", "copy", "download", "ellipsis-vertical",
+    "circle", "circle-dot", "clipboard-paste", "copy", "corner-up-right", "download", "ellipsis-vertical",
     "eraser", "eye", "eye-off", "file-plus", "file-text",
     "fold-vertical", "folder", "folder-open", "folder-plus", "folder-up",
     "grip-vertical", "house",
-    "keyboard-music", "lasso", "layers", "list-video", "lock", "magnet", "menu", "metronome", "minus",
+    "keyboard-music", "lasso", "layers", "list-video", "lock", "log-in", "magnet", "menu", "metronome", "minus",
     "mouse-pointer-2", "music", "pause", "pencil", "play", "plus",
     "refresh-cw", "repeat", "rewind", "rotate-ccw", "rows-2", "scissors", "search", "shield", "skip-back",
-    "skip-forward", "sliders-horizontal", "snowflake", "square", "square-dashed", "sun-moon", "text-cursor", "timer", "trash", "unfold-horizontal",
+    "skip-forward", "sliders-horizontal", "sliders-vertical", "snowflake", "square", "square-dashed", "sun-moon", "text-cursor", "timer", "trash", "unfold-horizontal",
     "unfold-vertical", "upload", "x", "zoom-in", "zoom-out",
 ]
 

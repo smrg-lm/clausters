@@ -539,7 +539,9 @@ impl MultitrackEditor {
                 self.has_document().then(|| self.counted()).as_ref(),
             ),
             crate::history_list::panel(&self.dialogs.ids, self.history_panel),
-            Panel::band(MIXER_PANEL, "Mixer").showing(mixer),
+            Panel::band(MIXER_PANEL, "Mixer")
+                .tall("mixer_h")
+                .showing(mixer),
             Panel::band(ROUTING_PANEL, "Routing").showing(routing),
             Panel::band(LINKS_PANEL, "Links").showing(links),
         ];

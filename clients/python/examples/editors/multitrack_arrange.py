@@ -28,7 +28,7 @@ multitrack's time, and **View > Arrange** lists what it makes:
   played at the MIDI input, counted in, and kept to a span by the **punch**,
   which the ruler shows and a drag of either end moves.
 - The master's strip in the **mixer** shows its **loudness** in LUFS beside
-  its fader, the momentary and short-term readings.
+  its fader: momentary, short-term, integrated and range.
 
 The script renders two takes of a phrase, places them, collapses the two
 tracks into the lanes of one, promotes the second take's middle into the

@@ -1182,6 +1182,28 @@ class MultitrackEditor(Marking, HostedEditor, Counting):
         meter sets it (`clausters.document.Track.meter_tap`). One edit."""
         return self._mixer_verb("set_meter_tap", track, tap=tap)
 
+    def strip_section(self, owner, section: "str | None" = None) -> bool:
+        """**Open a section of the strip of** ``owner`` (``"master"`` or a
+        `clausters.document.Track`) in the mixer, over its pan and its fader:
+        ``"input"``, ``"effects"`` or ``"sends"``, as the icon of its first
+        line does. With no ``section``, the strip shows its fader again. The
+        window's state, so no edit; the master has its effects alone, and a
+        VCA none."""
+        args: dict = {"owner": _chain_owner(owner)}
+        if section is not None:
+            args["section"] = section
+        return self._region_verb("strip_section", None, **args)
+
+    @property
+    def strip_sections(self) -> list:
+        """**The sections open in the mixer**, each as ``(owner, section)``:
+        ``"master"`` or the `clausters.document.Track`, and the section's
+        word."""
+        tracks = {} if self.multitrack is None else {
+            int(t._id): t for t in self.multitrack.tracks}
+        return [("master" if owner == "master" else tracks.get(owner["track"]), section)
+                for owner, section in self._mixer().get("strip_sections", [])]
+
     def fold(self, folder=None, folded: "bool | None" = None) -> bool:
         """**Fold** ``folder`` **or unfold it**: the tracks it holds hidden
         from the stack, or shown again; the other state when ``folded`` is

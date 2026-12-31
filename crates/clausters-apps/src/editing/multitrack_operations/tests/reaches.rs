@@ -978,7 +978,15 @@ fn what_a_verb_changes_its_window_is_told() {
         // a widget a panel of other rows adds comes with the window composed
         // again, which the run asks for and this turn does not
         if f.editor().panels_layout() != composed {
-            whole.0.retain(|widget, _| window.0.contains_key(widget));
+            // and so does what says what a track is fed by, its regions or its
+            // notes, which is the row its instrument has
+            let fed: Vec<i64> = crate::multitrack::dialogs::names()
+                .iter()
+                .enumerate()
+                .filter(|(_, name)| name.starts_with("mx:") && name.ends_with("_input"))
+                .map(|(k, _)| 60 + k as i64)
+                .collect();
+            (whole.0).retain(|widget, _| window.0.contains_key(widget) && !fed.contains(widget));
         }
         for line in window.behind(&whole) {
             behind.push(format!(

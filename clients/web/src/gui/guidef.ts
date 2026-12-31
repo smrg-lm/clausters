@@ -894,6 +894,12 @@ export interface GroupOptions extends ContainerOptions {
      * design system's bordered list.
      */
     divide?: boolean;
+    /**
+     * **What the group stands on**, with all it holds: a role of the theme
+     * (`"field"`) or a color, its corners rounded, so a section reads apart
+     * from what is beside it.
+     */
+    ground?: string;
 }
 
 /**
@@ -1289,6 +1295,7 @@ function group(
     split: boolean | undefined,
     pack: boolean | undefined,
     divide?: boolean,
+    ground?: string,
 ): (readonly [string, unknown])[] {
     return [
         ["title", title],
@@ -1298,6 +1305,7 @@ function group(
         ["split", flag(split)],
         ["pack", flag(pack)],
         ["divide", flag(divide)],
+        ["ground", ground],
     ];
 }
 
@@ -1327,7 +1335,7 @@ export function layout(
 ): View {
     const {
         flow, index, layout: arrangement, margin, gap, cols, hug, theme,
-        title, frame, collapsed, modal, split, pack, divide, ...rest
+        title, frame, collapsed, modal, split, pack, divide, ground, ...rest
     } = options;
     return node("layout", {
         ...rest,
@@ -1339,7 +1347,7 @@ export function layout(
             ["cols", cols],
             ["theme", theme],
             ["hug", flag(hug)],
-            ...group(title, frame, collapsed, modal, split, pack, divide),
+            ...group(title, frame, collapsed, modal, split, pack, divide, ground),
         ]),
         children: [...(options.children ?? []), ...children],
     });
@@ -2040,7 +2048,7 @@ export function panel(
 ): View {
     const {
         flow, layout, margin, gap, cols, hug, theme,
-        title, frame, collapsed, modal, split, pack, divide, ...rest
+        title, frame, collapsed, modal, split, pack, divide, ground, ...rest
     } = options;
     return node("layout", {
         ...rest,
@@ -2051,7 +2059,7 @@ export function panel(
             ["cols", cols],
             ["theme", theme],
             ["hug", flag(hug)],
-            ...group(title, frame, collapsed, modal, split, pack, divide),
+            ...group(title, frame, collapsed, modal, split, pack, divide, ground),
         ]),
         children: [...(options.children ?? []), ...children],
     });

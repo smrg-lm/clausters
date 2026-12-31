@@ -569,6 +569,19 @@ fn resolve_style_under(
             t.panel = t.background;
             Arc::new(t)
         }
+        // **What a group stands on is the ground of all it holds**: a stack
+        // or a plane inside it washes its own area in the panel's role
+        WidgetKind::Panel {
+            group: Group {
+                ground: Some(ground),
+                ..
+            },
+            ..
+        } => {
+            let mut t = (*group).clone();
+            t.panel = ground.on(&t);
+            Arc::new(t)
+        }
         _ => group,
     };
     let own = match widget.color {

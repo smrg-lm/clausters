@@ -714,6 +714,12 @@ pub struct MultitrackEditor {
     routing_panel: bool,
     /// The page of tracks the mixer shows.
     mixer_page: usize,
+    /// **The section each strip has open** over its fader, by whose strip it
+    /// is: the window's state ([`mixer_panel::STRIP_SECTION_VERB`]).
+    strip_sections: std::collections::BTreeMap<
+        clausters_document::multitrack::ChainOwner,
+        mixer_panel::Section,
+    >,
     /// Whether the links' band is shown.
     links_panel: bool,
     /// **Whether a solo is exclusive**: the window's mode, which a solo
@@ -973,6 +979,7 @@ impl MultitrackEditor {
             mixer_panel: false,
             routing_panel: false,
             mixer_page: 0,
+            strip_sections: std::collections::BTreeMap::new(),
             links_panel: false,
             solo_exclusive: false,
             plays_chain: false,

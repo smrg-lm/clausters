@@ -359,7 +359,8 @@ impl Host {
                         {
                             declined.push(k.clone());
                         }
-                        styled |= fresh && style;
+                        // what a group stands on is the ground of all it holds
+                        styled |= fresh && (style || (applied && k == "ground"));
                         changed |= fresh && applied;
                     }
                 }

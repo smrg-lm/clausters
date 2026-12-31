@@ -339,6 +339,10 @@ def test_a_verb_over_regions_is_the_window_s_event_with_its_numbers():
     assert sent() == ("comment_track", {"track": 3, "comment": "mic 2"})
     editor.folder_view(drums, "minimap")
     assert sent() == ("folder_view", {"track": 3, "view": "minimap"})
+    editor.strip_section(drums, "effects")
+    assert sent() == ("strip_section", {"owner": {"track": 3}, "section": "effects"})
+    editor.strip_section("master")
+    assert sent() == ("strip_section", {"owner": "master"})
     # a chain is named by its owner, and a box's processes as the hand
     # chooses them in the effects' panel
     editor.show_effects("master")

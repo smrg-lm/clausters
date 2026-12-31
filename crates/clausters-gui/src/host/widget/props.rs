@@ -1327,6 +1327,10 @@ pub struct Group {
     pub title: Option<String>,
     /// The `frame` prop: a line around the group.
     pub frame: bool,
+    /// The `ground` prop: **what the group stands on**, and all it holds with
+    /// it -- a role of the theme, or a color -- its corners rounded, so a
+    /// section reads apart from what is beside it.
+    pub ground: Option<clausters_gui_draw::theme::Tint>,
     /// The `collapsed` prop. `None` is a plain group; `Some` makes it a
     /// **section** -- its title strip folds it and unfolds it -- and says which
     /// it is now.
@@ -1372,6 +1376,11 @@ pub struct Group {
     pub work: bool,
 }
 
+/// The color a `ground` names, `None` for anything that names none.
+fn ground(v: &Value) -> Option<clausters_gui_draw::theme::Tint> {
+    v.as_str().and_then(clausters_gui_draw::theme::Tint::parse)
+}
+
 impl Group {
     pub(crate) fn parse(props: &serde_json::Map<String, Value>) -> Group {
         Group {
@@ -1380,6 +1389,7 @@ impl Group {
                 .and_then(Value::as_str)
                 .map(str::to_string),
             frame: props.get("frame").and_then(truthy).unwrap_or(false),
+            ground: props.get("ground").and_then(ground),
             collapsed: props.get("collapsed").and_then(truthy),
             modal: props.get("modal").and_then(truthy).unwrap_or(false),
             description: props
@@ -1405,6 +1415,10 @@ impl Group {
                 true
             }
             "frame" => truthy(v).map(|b| self.frame = b).is_some(),
+            "ground" => {
+                self.ground = ground(v);
+                true
+            }
             "collapsed" => {
                 self.collapsed = truthy(v);
                 true

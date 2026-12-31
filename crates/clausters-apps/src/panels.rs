@@ -229,7 +229,8 @@ pub struct Panel {
     pub kind: Kind,
     pub edge: Edge,
     /// How long it is across its edge the first time, a size role: a `beside`
-    /// panel's width; a band is as tall as what it shows.
+    /// panel's width; a band is as tall as what it shows, unless it says
+    /// ([`Self::tall`]).
     pub length: Option<&'static str>,
     /// Whether it may fold to its bar.
     pub folds: bool,
@@ -275,6 +276,14 @@ impl Panel {
             shown: false,
             contents: Vec::new(),
         }
+    }
+
+    /// **A band that opens `height` tall**, a size role, where what it shows
+    /// fills whatever it is given.
+    #[must_use]
+    pub fn tall(mut self, height: &'static str) -> Self {
+        self.length = Some(height);
+        self
     }
 
     /// **The panel filling itself with what it shows**, which scrolls on

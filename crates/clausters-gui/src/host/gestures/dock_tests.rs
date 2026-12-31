@@ -701,6 +701,36 @@ fn a_band_of_faders_scrolls_down_to_their_foot() {
         Gestures::default().wheel(&mut host, &ctx, at.0, at.1, -1.0);
     }
     assert!(foot(&host) <= mixer.y + mixer.h, "{}", foot(&host));
+    // **and has one bar, down**: the room it takes makes nothing go across
+    // where the strips fit there
+    let (placed, plane) = (host.layout_window(1, 400, 300).unwrap(), 14);
+    let at = (placed.iter())
+        .find(|p| p.widget.id == Some(plane))
+        .expect("the band");
+    let bars = crate::host::chrome::bars(&placed, at, &host.metrics);
+    assert_eq!(bars.len(), 1);
+    assert!(bars[0].bar.track.h > bars[0].bar.track.w);
+}
+
+/// **A band that says how tall it opens is that tall**, where what it shows
+/// fills whatever it is given and would ask for the least of it.
+#[test]
+fn a_band_opens_as_tall_as_it_says() {
+    let tall = |h: &str| {
+        let host = banded(&format!(
+            r#"{{"type":"window","w":400,"h":300,"margin":0,"status":0,"children":[
+                {{"id":5,"type":"dock","children":[
+                  {{"id":10,"type":"label","text":"work"}},
+                  {{"id":14,"type":"plane","flow":"row","axis":"x","bars":1,"margin":6{h},
+                    "title":"Mixer","panel":"band","children":[
+                      {{"type":"layout","flow":"col","w":60,"children":[
+                        {{"type":"slider","weight":1,"min_h":40}}]}}]}}]}}]}}"#
+        ));
+        rect(&host, 14).unwrap().h
+    };
+    let (least, said) = (tall(""), tall(r#","h":150"#));
+    assert!(least < 100.0, "{least}");
+    assert!((said - 150.0).abs() <= 1.0, "{said}");
 }
 
 /// **A band hidden and shown again is as tall as a hand left it**, the

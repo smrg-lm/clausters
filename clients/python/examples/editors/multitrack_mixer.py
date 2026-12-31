@@ -21,18 +21,22 @@ tracks against the master and the buses.
 What to do in the window:
 
 - **The same session by hand**: File > New, place the two takes, and in the
-  first strip press the **+** under its sends and choose *New bus*; in the
-  bus's strip insert the reverb (the **+** of its effects opens its chain);
-  in the second strip add a send to the bus, and in the menu of the send's
-  name choose *Pre fader*, which puts a P after it. Print
+  first strip press the icon of its sends (the arrow), which opens them over
+  the fader, and the **+** there, and choose *New bus*; in the bus's strip
+  press the icon of its effects and the **+**, which opens its chain, and
+  insert the reverb; in the second strip add a send to the bus, and in the
+  menu of the send's name choose *Pre fader*, which puts a P after it. The
+  **x**, or the icon again, shows the fader. Print
   ``editor.multitrack.buses`` and the tracks' ``sends`` against this
   script's: the same routing.
 - **Solo** the first track: the bus stays heard, since the track reaches
   it; the second track is silent. Track > Exclusive solo makes a second
   solo let go of the first.
 - **Move a fader** in the mixer: the header's moves with it, and Ctrl+Z
-  takes it back. Down to nothing, the choice under the strip's meter set
+  takes it back. Down to nothing, the button under the strip's meter set
   to *Pre* still reads the take, and *Post* reads silence.
+- **Drag the mixer's top edge**: the faders and the meters take what it is
+  given, and the master's four loudness readings stay in view.
 - **A cell of the routing grid** adds a send to that bus, or takes it away.
 - **Master width**, the choice at its top: *Mono* folds the
   two tracks into one channel, heard in the middle, and *Stereo* puts them

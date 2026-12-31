@@ -164,7 +164,7 @@ the notation:
 | `knob` | `#252525` | `#f5f5f5` | A knob's disc. |
 | `knob_edge` | `#252525` | `#727272` | The rim around a knob's disc. |
 | `knob_mark` | `#4ade80` | `#16a34a` | The mark on a knob's disc that points at its value. |
-| `dial` | `#888888` | `#727272` | A dial in a line of controls: a mixer's pan and sends, a track header's dials. Neutral, as a fader's cap is, so that what is colored in a mixer is the signal and a switch that is on. |
+| `dial` | `#565656` | `#727272` | A dial in a line of controls: a mixer's pan and sends, a track header's dials. Neutral, as a fader's cap is, so that what is colored in a mixer is the signal and a switch that is on. |
 | `dial_mark` | `#fafafa` | `#f5f5f5` | The mark on that dial. |
 | `cap` | `#d4d4d4` | `#404040` | A fader's cap. |
 | `cap_line` | `#171717` | `#f5f5f5` | The line across a fader's cap, at the level it says. |
@@ -358,8 +358,10 @@ The roles, with the value each takes at `scale = 1.0`:
 | `tempo_w` | 66 | The width of the tempo beside the clock. |
 | `signature_w` | 36 | The width of the time signature beside the clock. |
 | `grid_w` | 45 | The width of a tool bar's grid button. |
-| `fader_h` | 150 | The least height of a mixer's faders and of the meters beside them, which take what the panel has over it. |
-| `strip_w` | 84 | The width of a strip of the mixer. |
+| `fader_h` | 150 | The height of a fader and of the meter beside it where nothing stretches them: an effect's. |
+| `fader_min_h` | 57 | The least height of a mixer's faders and of the meters beside them, which take what the panel has over it. |
+| `mixer_h` | 270 | The height the mixer opens at. |
+| `strip_w` | 108 | The width of a strip of the mixer. |
 | `master_w` | 120 | The width of the mixer's master strip. |
 | `meter_w` | 12 | The width of one channel's column of a meter. |
 | `header_meter_w` | 6 | The width of one channel's column of the meter in a track's header. |

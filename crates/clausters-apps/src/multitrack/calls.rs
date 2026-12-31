@@ -282,6 +282,7 @@ impl Call {
             }),
             Self::Mixer => json!({
                 "solo_exclusive": editor.solo_exclusive(),
+                "strip_sections": editor.strip_sections(),
                 "folded": editor.folded().iter().map(|id| id.0).collect::<Vec<_>>(),
                 "summed": editor.summed().iter().map(|id| id.0).collect::<Vec<_>>(),
                 "measured": editor.measured().iter().map(|id| id.0).collect::<Vec<_>>(),

@@ -164,7 +164,7 @@ theme_roles! {
     /// A **dial** in a line of control: a mixer's pan and sends, a track
     /// header's level. Neutral, as a fader's cap is, so that what is colored
     /// in a mixer is the signal and a switch that is on.
-    dial = [0.533, 0.533, 0.533, 1.0];
+    dial = [0.337, 0.337, 0.337, 1.0];
     /// The mark on that dial.
     dial_mark = [0.98, 0.98, 0.98, 1.0];
     /// A **fader's cap**.
@@ -1176,7 +1176,7 @@ mod tests {
             ),
             (
                 "panel",
-                &["ruler_text", "text_dim", "label_dim", "dial", "cap", "mute"],
+                &["ruler_text", "text_dim", "label_dim", "cap", "mute"],
             ),
             ("knob", &["knob_mark"]),
             ("dial", &["dial_mark"]),

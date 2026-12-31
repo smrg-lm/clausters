@@ -638,9 +638,15 @@ eight channels wide, as the choice in its strip does; on the structure it
 is the multitrack's `channels`, set like any edit.
 
 `set_meter_tap(track, tap)` (`setMeterTap`) says where a strip's meter
-reads it, `"post_fader"`, `"pre_fader"` or `"pre_effects"`, as the choice
+reads it, `"post_fader"`, `"pre_fader"` or `"pre_effects"`, as the button
 under the strip's meter does; on the structure it is the track's
 `meter_tap` (`meterTap`).
+
+`strip_section(owner, section)` (`stripSection`) opens a section of a strip
+over its fader, `"input"`, `"effects"` or `"sends"`, as its icon does, or shows
+the fader again with none; the owner is a track or `"master"`, whose strip has
+its effects alone. It is the window's state and no edit, and `strip_sections`
+(`stripSections()`) lists the ones open.
 
 `make_group(tracks, name=)` (`makeGroup`) makes a group over the tracks
 named, or over the tracks held, or an empty one with none held: it sums

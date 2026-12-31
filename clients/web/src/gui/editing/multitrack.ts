@@ -1462,6 +1462,33 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
     }
 
     /**
+     * **Open a section of the strip of** `owner` (`"master"` or a
+     * {@link Track}) in the mixer, over its pan and its fader: `"input"`,
+     * `"effects"` or `"sends"`, as the icon of its first line does. With no
+     * `section`, the strip shows its fader again. The window's state, so no
+     * edit; the master has its effects alone, and a VCA none.
+     */
+    stripSection(owner: "master" | Track, section?: StripSection): Promise<boolean> {
+        return this.effectsVerb("strip_section", owner, { section });
+    }
+
+    /**
+     * **The sections open in the mixer**, each as `[owner, section]`:
+     * `"master"` or the {@link Track}, and the section's word.
+     */
+    async stripSections(): Promise<["master" | Track | undefined, StripSection][]> {
+        const open = ((await this.mixer()).strip_sections ?? []) as [
+            "master" | { track: number },
+            StripSection,
+        ][];
+        const tracks: Track[] = [...(this.multitrack?.tracks ?? [])];
+        return open.map(([owner, section]) => [
+            owner === "master" ? owner : tracks.find((t) => t.ident === owner.track),
+            section,
+        ]);
+    }
+
+    /**
      * **Fold** `folder` **or unfold it**: the tracks it holds hidden from the
      * stack, or shown again; the other state when `folded` is not given. With
      * no `folder`, every folder is folded where any is open and unfolded
@@ -2242,6 +2269,9 @@ export function isMultitrack(structure: unknown): structure is Multitrack {
 
 /** **What holds a chain**: the master, a track or a region. */
 export type ChainOwner = "master" | Track | Region;
+
+/** A section of a strip of the mixer, behind an icon of its first line. */
+export type StripSection = "input" | "effects" | "sends";
 
 /** A chain's owner as the window names it. */
 function chainOwner(owner: ChainOwner): unknown {

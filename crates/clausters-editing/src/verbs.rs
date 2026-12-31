@@ -695,6 +695,8 @@ pub const MULTITRACK: &[Verb] = &[
     verb("folder_view", &[], "Sum/Minimap"),
     verb("measure_sum", &[], "Measure sum"),
     verb("fold", &[], "Fold/Unfold folders"),
+    // a strip's input, effects or sends open over its fader
+    verb("strip_section", &[], "Strip section"),
     // the tracks held by their headers, put in order, and out of sight
     verb("hold_tracks", &[], "Hold tracks"),
     verb("move_tracks", &[], "Move tracks"),

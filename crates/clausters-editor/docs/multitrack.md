@@ -600,40 +600,56 @@ what it makes of them is averaged back to one.
 of the tracks, the master's first, on the left. The mixer, the **Routing**
 and the **Links** are the tabs of one [band](applications.md#panels), each
 shown by its View entry, one at a time: the band stands over the tracks,
-which keep their size under it, as tall as the tab shown (never taller than
-the tracks), and scrolls sideways when the page is wider than the window.
-Where it is shorter than its strips, in a low window or with its edge dragged
-down, it scrolls down to their foot as well: the wheel goes down, and `Shift`
+which keep their size under it, never taller than the tracks, and scrolls sideways when the page is wider than the window.
+Drag its edge for more or less of it: the faders and the meters take what
+there is, and where the strips no longer fit the mixer scrolls down to their
+foot as well: the wheel goes down, and `Shift`
 with the wheel goes sideways.
 A strip is the track itself, never a copy:
 moving its fader moves the header's, in every window over the multitrack,
 and each change is one step of the history. A double click on a fader, a
 pan or a send's level puts it back at its default: unity, or the centre.
 
-- **Input**, at its top: what the track plays, its *Regions* or a **bus**.
+**A strip is as tall whatever its track holds.** Under the name, a line of
+icons says what the track is fed by, how many effects it has and how many
+sends; one with nothing behind it is dimmed. **Press an icon** and its section
+opens over the pan and the fader, leaving the mute, the solo, the level and the
+output in view; another icon takes its place, and the **×**, or the icon
+again, shows the fader. A section longer than the strip scrolls. The secondary
+button on an icon or in a section opens a menu of what it does, and on an
+effect or a send, what is done to that one.
+
+- **Input**, the first icon: a waveform for a track that plays its audio, a
+  keyboard for one that plays notes with an instrument, and an arrow going in
+  for one fed by a bus. In its section, what the track plays: its *Regions* or
+  a **bus**.
   A track fed by a bus is the **bus's track** (a return): it plays whatever
   the tracks sending to that bus give it. Deleted, it takes with it its bus
   and the sends to it, unless another track or an effect's sidechain listens
   to that bus, and a track whose output was that bus goes to its parent.
-- **Instrument**: what plays the track's notes; the button opens the effects
-  panel over the track with the instruments to choose from
-  ([Effects](#effects)). A track that holds only samples, and one fed by a
+- **Instrument**, in the same section: what plays the track's notes; the
+  button opens the effects panel over the track with the instruments to choose
+  from ([Effects](#effects)). A track that holds only samples, and one fed by a
   bus, have none.
-- **Effects**: a slot for each effect of the track's chain, in its order,
-  and a **+** under them; any of them opens the chain in the effects panel.
-  Of a chain longer than the slots, the last one says how many more there are.
+- **Effects**: each effect of the track's chain, in its order; pressed, it
+  opens the chain in the effects panel at that effect, and the **+** opens it
+  to add one. One that is bypassed is dimmed. Its menu has **Edit**,
+  **Bypass** and **Remove effect**, and the section's has **Add effect...** and
+  **Bypass effects**. A frozen track's icon is a snowflake.
 - **Sends**: each send carries the track to a bus at its own level, in one
   line: the dial of its level, which its tip and the status bar say, and the
   name of the bus. Pressed, the name opens the send's menu: its **tap**, *Pre
   effects*, *Pre fader* (heard whatever the fader says) or *Post fader*, and
   **Remove send**. A **P** after the name says that the send is taken
-  before the fader. The **+** under them adds one: to a bus there is, or to a
+  before the fader. The **+** adds one: to a bus there is, or to a
   **New bus**, which makes a bus, a track fed by it and the send to it in one
-  step.
-- **Pan**, its value beside its dial, and in one row **M** (mute), **S**
-  (solo) and the shield (**solo safe**: a solo elsewhere never silences it).
+  step. The section's menu has **Remove all sends** too.
+- In one row **M** (mute), **S** (solo) and the shield (**solo safe**: a solo
+  elsewhere never silences it), and under them the **pan**, its value beside
+  its dial.
 - The **fader** beside the **meter**, at one height in every strip and as tall
-  as the panel lets them: make the panel taller and they grow. The fader goes
+  as the panel lets them: make the panel taller and they grow, or lower and
+  they shrink, the numbers further apart. The fader goes
   from silence at its foot to 6 dB over unity, its levels marked at its
   groove, the longest mark at unity: around unity a decibel takes the same
   travel all along, and less the further down it is. The numbers beside it are
@@ -645,7 +661,7 @@ pan or a send's level puts it back at its default: unity, or the centre.
   where you take it, and a click beside it brings it there. A send's level, a
   header's volume dial and a volume lane go by the same scale and read in
   decibels too.
-  The choice under them is where the meter reads the track, at the taps a send reads at:
+  Beside it is where the meter reads the track, at the taps a send reads at:
   *Post* fader (the default, what the track gives the mix), *Pre* fader
   (what its fader is given, whatever the fader says) or *Pre FX*
   (what its regions or its bus give it). It changes what is read, never
@@ -657,7 +673,7 @@ pan or a send's level puts it back at its default: unity, or the centre.
   bus sends it there; and *None* sends it nowhere, so it is heard by its
   sends alone, or not at all. The master sums every output that reaches it,
   through its own effects, pan and fader.
-- **Master width**, the choice at its top: *Mono*, *Stereo*,
+- **Master width**, the choice at the top of the master: *Mono*, *Stereo*,
   *3.0*, *Quad*, *5.0*, *5.1*, *7 channels* or *7.1*. Every track's output
   is mixed into it (a stereo track into 5.1 by its pan, a 5.1 track into
   stereo by the standard downmix), and a render of the multitrack writes
@@ -665,7 +681,8 @@ pan or a send's level puts it back at its default: unity, or the centre.
   folded down to it by the same table, so a 5.1 mix is heard whole on two
   speakers; the render still writes all of its channels. One edit, which
   Ctrl+Z takes back.
-- **Loudness**, over the master's pan: how loud what it plays is, in LUFS, as
+- **Loudness**, in the lines where the other strips have their switches and
+  their output, so its four numbers are in view at any height: how loud what it plays is, in LUFS, as
   ITU-R BS.1770 and EBU R 128 measure it, a number each: **M**, the momentary
   reading (the last 400 ms); **S**, the short-term one (the last 3 s); **I**,
   the **integrated** one, the loudness of everything played since playback

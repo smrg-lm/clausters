@@ -109,7 +109,11 @@ impl Widget {
                 kind,
                 side,
                 length: Length::of(props, if side.row() { "w" } else { "h" }),
-                content: if side.row() { content_w } else { content_h },
+                // a band says how long it opens by its declared length, where
+                // what it shows fills whatever it is given
+                content: Length::of(props, if side.row() { "w" } else { "h" })
+                    .map(|length| length.px(&logical, 1.0))
+                    .or(if side.row() { content_w } else { content_h }),
                 fills: matches!(child.kind, WidgetKind::Panel { .. }),
                 folded: flag("dock_folded", false),
             });
