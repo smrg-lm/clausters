@@ -22,7 +22,7 @@ pub fn space_bar() -> Row {
     Row::choice(
         SPACE_BAR,
         "Space bar",
-        &[(PLAY_STOP, "Play or stop"), (PLAY_PAUSE, "Play or pause")],
+        &[(PLAY_STOP, "Play/Stop"), (PLAY_PAUSE, "Play/Pause")],
         PLAY_STOP,
     )
     .helped(
@@ -36,7 +36,7 @@ pub fn space_bar() -> Row {
 pub fn follow() -> Row {
     Row::choice(
         "follow",
-        "Follow the playing cursor",
+        "Follow play cursor",
         &crate::follow::VERBS
             .iter()
             .map(|(verb, follow)| (follow.prop(), word(verb)))
@@ -55,7 +55,7 @@ pub const CURSOR_IN_VIEW: &str = "cursor_in_view";
 /// it holds in every window at once and no window states it.
 #[must_use]
 pub fn cursor_in_view() -> Row {
-    Row::switch(CURSOR_IN_VIEW, "Scroll to the position cursor", true).helped(
+    Row::switch(CURSOR_IN_VIEW, "Scroll to position cursor", true).helped(
         "Where a button, a key, a time typed or a script puts the cursor out \
          of sight, the view goes to it at the zoom it has. A click never \
          moves the view.",
@@ -65,7 +65,7 @@ pub fn cursor_in_view() -> Row {
 /// **Whether a pass stops where the contents end**, `on` until chosen.
 #[must_use]
 pub fn stop_at_end(on: bool) -> Row {
-    Row::switch("stop_at_end", "Stop at the end of the contents", on)
+    Row::switch("stop_at_end", "Stop at end", on)
 }
 
 /// **What the time ruler counts in** ([`crate::ruler`]), `factory` until
@@ -109,7 +109,7 @@ pub fn grid() -> Row {
 /// **Whether they land on it.**
 #[must_use]
 pub fn snap() -> Row {
-    Row::switch("snap", "Snap to the grid", true)
+    Row::switch("snap", "Snap to grid", true)
 }
 
 /// Whether `request` names a value under any of `keys`, which a preference

@@ -25,7 +25,7 @@ What to do in the window:
   *mix*. It is heard as it moves, and Ctrl+Z takes it back.
 - **Bypass** the filter: the chord is bright again, with no click.
 - **Choose what the ducker listens to**: with *duck* chosen, *Sidechain* at
-  *Its own input* leaves the chord steady, and at *Track: ...* the pulses
+  *Own input* leaves the chord steady, and at *Track: ...* the pulses
   lower it again. Mute the pulses' track: the chord goes on being lowered.
   **Gain reduction** shows how much, in dB, down from the top.
 - **Drag a point of the equalizer's curve**: choose the pulses' track at the

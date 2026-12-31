@@ -76,7 +76,7 @@ level["level"].on_event(lambda *payload: print("level", *payload))
 
 # %%
 view(dock_edge="bottom", status_items=[
-    {"key": "look", "icon": "sun-moon", "verb": "theme_toggle", "tip": "Light or dark",
+    {"key": "look", "icon": "sun-moon", "verb": "theme_toggle", "tip": "Light/Dark theme",
      "side": "left"},
     {"key": "example", "text": "dock example", "dot": "success", "side": "left"},
 ]).open(host=host)

@@ -1530,15 +1530,12 @@ fn the_display_panel_sets_how_the_roll_draws_and_records_nothing() {
         tree.contains("\"slur_style\":\"arc\""),
         "drawn as the default"
     );
-    assert!(
-        !tree.contains("Pitch line between notes"),
-        "hidden at first"
-    );
+    assert!(!tree.contains("Pitch line"), "hidden at first");
     call_json(&mut e, r#"{"verb": "sync", "window": 39}"#);
     let out = e.event(&window_verb("toggle_panel:display"), 1);
     assert!(out.restructure && out.record.is_none());
     let tree = e.window(40).to_string();
-    assert!(tree.contains("Pitch line between notes"), "{tree}");
+    assert!(tree.contains("Pitch line"), "{tree}");
     let report = |id: i64, value: Value| Event {
         addr: "/gui_event".into(),
         args: vec![json!(id), json!(2), json!(1), value],
@@ -1687,7 +1684,7 @@ fn another_kind_of_file_is_a_copy_and_says_what_it_leaves_out() {
                 json!(1),
                 json!(0),
                 json!("chosen"),
-                json!("MIDI file, as it is played"),
+                json!("MIDI file"),
                 json!(path),
             ],
         };
@@ -1727,7 +1724,7 @@ fn another_kind_of_file_is_a_copy_and_says_what_it_leaves_out() {
     assert!(!out.close, "the copy is not the save it waited for");
 }
 
-/// **A save over a file another program changed asks first**: Save over it
+/// **A save over a file another program changed asks first**: Overwrite
 /// names the file for the holder to write, Save as asks for another name.
 #[test]
 fn a_save_over_a_file_another_program_changed_asks_first() {

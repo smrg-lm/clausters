@@ -886,8 +886,8 @@ class MultitrackEditor(Marking, HostedEditor, Counting):
 
     def add_notes(self, track=None, start: "float | None" = None,
                   end: "float | None" = None) -> int:
-        """**An empty box of notes**, to write a part into, as Track > Add box
-        of notes makes one: from ``start`` to ``end`` (seconds), a bar long
+        """**An empty box of notes**, to write a part into, as Track > Add notes
+        box makes one: from ``start`` to ``end`` (seconds), a bar long
         with no ``end``, and over the window's time range, or from its mark
         on, with neither. It goes on ``track`` (a `clausters.document.Track`;
         the track held when not given) and takes its name; with no track held
@@ -1153,8 +1153,8 @@ class MultitrackEditor(Marking, HostedEditor, Counting):
     def set_folder(self, tracks=None, folder=None) -> bool:
         """**Put** ``tracks`` **in** ``folder``, a group or a folder (the
         tracks held when none are given), after the tracks it holds, or take
-        each out of the one that holds it with no ``folder``, as Track > Take
-        out of the group does. A track whose group is among them goes with
+        each out of the one that holds it with no ``folder``, as Track > Remove
+        from group does. A track whose group is among them goes with
         it. One edit."""
         ids = None if tracks is None else [int(t._id) for t in tracks]
         return self._mixer_verb(
@@ -1186,8 +1186,8 @@ class MultitrackEditor(Marking, HostedEditor, Counting):
         """**Fold** ``folder`` **or unfold it**: the tracks it holds hidden
         from the stack, or shown again; the other state when ``folded`` is
         not given. With no ``folder``, every folder is folded where any is
-        open and unfolded where all are folded, as Track > Fold or unfold
-        the folders does. The window's state, so no edit; a track that is
+        open and unfolded where all are folded, as Track > Fold/Unfold
+        folders does. The window's state, so no edit; a track that is
         not a folder is refused."""
         return self._mixer_verb("fold", folder, folded=folded)
 
@@ -1267,7 +1267,7 @@ class MultitrackEditor(Marking, HostedEditor, Counting):
         return self._mixer_verb("hide_tracks", tracks=ids, hidden=hidden)
 
     def show_every_track(self) -> bool:
-        """**Show every track hidden**, as Track > Show every track does. One
+        """**Show every track hidden**, as Track > Show all tracks does. One
         edit."""
         return self._mixer_verb("show_every_track")
 
@@ -1640,7 +1640,7 @@ class MultitrackEditor(Marking, HostedEditor, Counting):
     def save_template(self, track, path, *, curves: bool = True) -> bool:
         """**``track`` saved as a template** at ``path``: its strip, effects,
         routing and, with ``curves``, its curves, with nothing placed. No
-        edit (Track > Save as a template...)."""
+        edit (Track > Save as template...)."""
         return self._timeline_verb("save_template", track=int(track._id),
                                    path=self._sent(path), curves=bool(curves))
 
@@ -1826,7 +1826,7 @@ class MultitrackEditor(Marking, HostedEditor, Counting):
         """**Show** ``track``'s **take lanes as rows under it, or hide them**;
         the other state when ``shown`` is not given. With no ``track``, the
         tracks of the boxes held, else every track that holds a lane it does
-        not play, as Track > Take lanes > Show or hide the take lanes does. A
+        not play, as Track > Take lanes > Show/Hide take lanes does. A
         link that shares its lanes shown brings its members. The window's
         state, so no edit; a track of one lane is refused."""
         return self._timeline_verb("show_lanes",

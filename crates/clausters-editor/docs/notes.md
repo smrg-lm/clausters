@@ -39,7 +39,7 @@ answer is kept in the sequence, as one step of its history, so it is asked once:
 | Key signature | the signs at the start of each staff, and how a note off them is spelled |
 | Shortest value | the finest plain value a note starts on: a note between two is written at the nearer one |
 | Tuplets | the tuplets a beat may be written in, where they fit its notes clearly better than the plain values, down to the shortest value: with `Sixteenth`, `Triplets` reads three eighths to a beat and six sixteenths |
-| Polyphony | two voices a staff, one, or one with ties |
+| Polyphony | two voices per staff, one, or one with ties |
 
 Tuplets is already chosen where the notes start on a triplet or a plain value,
 as they do when they were drawn on a triplet grid, and a page opened over the
@@ -144,7 +144,7 @@ too, and changes how it plays and not the marks written on the page.
 one line overlapping. A note lengthened or moved over the next shortens it, or
 removes it if it covers it whole, in the same step of the history.
 
-**Keep to the box** (Edit menu): a roll opened from a box of a multitrack edits
+**Keep to box** (Edit menu): a roll opened from a box of a multitrack edits
 the part of the sequence that box plays, such as one pass of a recording under a
 loop or one half of a box that was split. It opens there, with a line where the
 part starts and another where it ends. The notes that begin outside it are drawn
@@ -181,7 +181,7 @@ notes of different pitches.
 ## Notation menu
 
 **Notation mode** goes in and out of the mode. In it, the menu writes a page's
-marks over the selected notes, and they are heard at once: **Slur** (`S`), **Slur joined or attacked** (`Shift+S`), **Tie**
+marks over the selected notes, and they are heard at once: **Slur** (`S`), **Toggle slur attack** (`Shift+S`), **Tie**
 (`T`), **Staccato** (`.`), **Tenuto** (`-`), **Accent** (`>`), **Marcato**
 (`^`), **Breath** (`,`), **Pedal** (`P`), and a **Dynamic** from pp to ff. A
 mark already on every selected note is taken off. In events mode they are
@@ -259,7 +259,7 @@ its own file, and with what it has not saved in it.
 | MEI (`.mei`) | what is written: the page, its marks and its tempo | how each note was played, the curves, the markers, the defs |
 
 Where part of what this roll holds would be left out, a dialog says what before
-the copy is written: **Write the copy**, **Save as...** for another type, or
+the copy is written: **Save copy**, **Save as...** for another type, or
 Cancel.
 
 A Standard MIDI File opened brings its tempo, its meters, its key signature and

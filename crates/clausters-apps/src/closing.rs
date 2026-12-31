@@ -157,7 +157,7 @@ pub const UNSAVED: Question = Question {
 /// name keeps both ([`crate::on_disk`]).
 pub const OVER: Question = Question {
     title: "Save over this file?",
-    accept: "Save over it",
+    accept: "Overwrite",
     apart: Some("Save as..."),
     cancel: "Cancel",
     loses: Loses::Accept,
@@ -167,7 +167,7 @@ pub const OVER: Question = Question {
 /// for part of the document: another kind may.
 pub const LEFT_OUT: Question = Question {
     title: "Leave part of it out?",
-    accept: "Write the copy",
+    accept: "Save copy",
     apart: Some("Save as..."),
     cancel: "Cancel",
     loses: Loses::Neither,

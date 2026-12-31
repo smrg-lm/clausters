@@ -116,11 +116,11 @@ pub(super) fn context(
             &format!("{SPAN_EDIT}:{i}"),
         ));
         entries.push(Entry::action(
-            "Select the Section",
+            "Select Section",
             &format!("{SPAN_SELECT}:{i}"),
         ));
         entries.push(Entry::action(
-            "Move the Cursor to Its Start",
+            "Move Cursor to Start",
             &format!("{LOCATE}:{start}"),
         ));
         owners.clone_from(&editor.span_menu);
@@ -129,7 +129,7 @@ pub(super) fn context(
             entries.push(markers::entry(MARKER_ADD, &at.time.to_string()));
         }
         entries.push(Entry::action(
-            "Move the Cursor Here",
+            "Move Cursor Here",
             &format!("{LOCATE}:{}", at.time),
         ));
     }

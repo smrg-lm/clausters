@@ -3698,7 +3698,7 @@ fn a_held_lookup_asked_whole_writes_every_default() {
 
 /// **A save over a multitrack another program changed asks first**: the
 /// window's Save puts the question up, and a script's save that names no
-/// path is refused; Save as asks for another name, and Save over it writes.
+/// path is refused; Save as asks for another name, and Overwrite writes.
 #[test]
 fn a_save_over_a_multitrack_another_program_changed_asks_first() {
     let mut f = Fixture::new();
@@ -5509,7 +5509,7 @@ fn a_track_feeds_a_sidechain_by_a_send_of_one_edit() {
     f.gesture(39, 9, "toggle_panel:effects", json!([]));
     f.gesture(39, 10, "show_effects", json!([{"owner": owner}]));
     let window = f.editor().clone().window(40, 41).to_string();
-    let listed = r#""options":["Its own input","Sidechain sidechain-1","Track: sidechain-1"]"#;
+    let listed = r#""options":["Own input","Sidechain sidechain-1","Track: sidechain-1"]"#;
     assert!(window.contains(listed), "{window}");
     f.gesture(ids["fx:sidechain"], 11, "0", json!([0]));
     assert_eq!(effect(&held(&mut f)), None);
@@ -5604,7 +5604,7 @@ fn the_routing_is_edited_by_the_mixer_and_by_a_script() {
     let window = f.editor().clone().window(40, 41);
     let adds = find(&window, &|n| n["id"] == ids["mx:1:send"]).expect("the send's button");
     assert_eq!(adds["type"], "button");
-    assert_eq!(adds["tip"], "Add a send");
+    assert_eq!(adds["tip"], "Add send");
     let entries: Vec<&str> = adds["menu"]
         .as_array()
         .unwrap()
@@ -8158,10 +8158,7 @@ fn the_arrange_panel_s_buttons_are_the_timeline_s_verbs() {
     f.click(ids["arrange:play_lane"], 9);
     assert_eq!(mt(&f).tracks[0].active, 1);
     let window = f.editor().clone().window(40, 41).to_string();
-    assert!(
-        window.contains("Takes of the track held"),
-        "the held track's lanes"
-    );
+    assert!(window.contains("Takes"), "the held track's lanes");
 }
 
 /// **A track's take lanes shown as rows, and a span promoted from one**:

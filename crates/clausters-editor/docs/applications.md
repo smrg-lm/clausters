@@ -136,7 +136,7 @@ Transport menu the same entries:
 | Button or key | What it does |
 |---|---|
 | Go to start (`Home`) | puts the position cursor at the start, and the view goes there with it ([Preferences](#preferences)) |
-| Play or pause; `Space` plays or stops | plays what is selected, from its start to its end, and with nothing selected from the position cursor; a pause stays where it is, and play goes on from there |
+| Play/Pause; `Space` plays or stops | plays what is selected, from its start to its end, and with nothing selected from the position cursor; a pause stays where it is, and play goes on from there |
 | Stop | stops, and goes back to the position cursor |
 | Go to end (`End`) | puts the position cursor at the end, and the view goes there with it |
 | Loop (`L`) | repeats the selection, or everything when nothing is selected |
@@ -188,23 +188,23 @@ selects a time range; both are also typed, on the toolbar ([The clock and the
 selection's figures](#the-clock-and-the-selections-figures)). A click anywhere else lets go of the range.
 
 **Following the cursor.** **View → Follow** chooses what the views do while
-the transport plays: **No following** leaves them where they were, and the
-cursor walks off their edge; **A page at a time** turns a page when the cursor
+the transport plays: **Off** leaves them where they were, and the
+cursor walks off their edge; **By page** turns a page when the cursor
 reaches the right edge, the cursor at the start of the new page; and
-**Continuously** keeps the cursor still at the middle while the lanes, the
+**Continuous** keeps the cursor still at the middle while the lanes, the
 ruler and the take move under it. Zooming while they play keeps them
 following, with the play cursor where it stands on screen; pressing and
 dragging on the views holds them while the button is down, and they follow
 again when it comes up. Nothing else stops them: the mode ticked in the menu
 is what they do. Each window follows
-its own way, and none is the default but No following.
+its own way, and none is the default but **Off**.
 
 **The ruler's menu.** The secondary button over the ruler opens what is
 under it: over a marker, **Edit Marker...** (its card, as a double click
-opens it), **Remove Marker** and **Move the Cursor to the Marker**; over a
-section, **Edit Section...**, **Select the Section** and **Move the Cursor to
-Its Start**, then the multitrack's verbs over that section; anywhere else,
-**Add a Marker Here** and **Move the Cursor Here**. Every one of them ends
+opens it), **Remove Marker** and **Move Cursor to Marker**; over a
+section, **Edit Section...**, **Select Section** and **Move Cursor to
+Start**, then the multitrack's verbs over that section; anywhere else,
+**Add Marker Here** and **Move Cursor Here**. Every one of them ends
 with the units of View → Ruler, the Timecode submenu, Follow and Zoom to Fit.
 
 ### The markers as a list
@@ -244,10 +244,10 @@ otherwise.
 | **Tempo** | a tempo change at the position cursor, at the tempo there |
 | **Meter** | a meter change at the start of the cursor's bar, with the meter there |
 | **Remove** | takes the change chosen away: the one before it goes on |
-| **At** | the [time](#times) of the change chosen, which moves it. The first one stays where the timeline starts, and a place where another change of its kind stands is refused |
-| **Beats a minute** | its tempo, any figure: `123.45` is kept as typed, and the arrows step by a tenth |
-| **Ramp to the next tempo** | goes gradually to the next change rather than holding up to it; dimmed on the last tempo |
-| **Beats a bar**, **Beat's note value** | its meter: 7 and 8 are 7/8 |
+| **Position** | the [time](#times) of the change chosen, which moves it. The first one stays where the timeline starts, and a place where another change of its kind stands is refused |
+| **Tempo (BPM)** | its tempo, any figure: `123.45` is kept as typed, and the arrows step by a tenth |
+| **Ramp to next tempo** | goes gradually to the next change rather than holding up to it; dimmed on the last tempo |
+| **Beats per bar**, **Beat value** | its meter: 7 and 8 are 7/8 |
 
 Changing the fields of a dimmed row writes the first change, at the start. A beat
 is always a quarter, whatever the meter, so a bar of 7/8 is three and a half.
@@ -267,7 +267,7 @@ tag.
 
 **To ramp from one tempo to another**, write both: the first where the ramp
 starts, the second where it ends. Choose the first, by its row or its tag, and
-turn on **Ramp to the next tempo**. The tempo goes from the first figure to the
+turn on **Ramp to next tempo**. The tempo goes from the first figure to the
 second over the time between them, and holds the second from there on. To hold
 the first for a while before it moves, write it again where the ramp is to start.
 
@@ -366,7 +366,7 @@ its label instead, and what is chosen there is every one's.
 ### Zoom
 
 `R` (View → Zoom to fit) shows everything, and `Shift+R` (View →
-Zoom to the selection) the time selected. The wheel over the view zooms the
+Zoom to selection) the time selected. The wheel over the view zooms the
 time around the pointer, and `Shift` with a drag pans it.
 
 Both axes zoom by steps too, from the View menu, the last four buttons of the
@@ -517,9 +517,9 @@ something as it opens a window gets it.
 | Application | Sections and what they hold |
 |---|---|
 | Audio editor | *Playback*: the space bar, following the playing cursor, scrolling to the position cursor. *Display*: the view a file opens in (waveform, spectrogram or both), the RMS level inside the waveform, the time ruler's unit, the overview. *Spectrogram*: every setting of the spectrogram's panel |
-| Multitrack | *Playback*: the space bar, following the playing cursor, scrolling to the position cursor, stopping at the end of the contents, exclusive solo. *Editing*: the grid, snapping to it, a relative grid, how long a new multitrack's automatic fades are. *Display*: how boxes of samples are drawn, the time ruler's unit, the overview, the grid's lines |
+| Multitrack | *Playback*: the space bar, following the playing cursor, scrolling to the position cursor, stopping at the end of the contents, exclusive solo. *Editing*: the grid, snapping to it, a relative grid, how long a new multitrack's automatic fades are. *Display*: the view of the audio boxes, the time ruler's unit, the overview, the grid's lines |
 | Notes editor | *Playback*: the space bar, following the playing cursor, scrolling to the position cursor, stopping at the end of the contents. *Editing*: the grid, snapping to it. *Display*: the time ruler's unit, the overview, the grid's lines and every setting of the display panel |
-| Score editor | *Playback*: the space bar, scrolling to the position cursor, stopping at the end of the contents. *Display*: pages or one continuous system |
+| Score editor | *Playback*: the space bar, scrolling to the position cursor, stopping at the end of the contents. *Display*: pages or a continuous system |
 | Multitrack, notes and score editors | *MIDI*: the [ports of the applications](#midi-ports), on the desktop |
 | Every application | *Audio*: the [engine they all play on](#the-audio-engine) |
 
@@ -528,7 +528,7 @@ window of its application the menus, the tools'
 tips and the key sheet (`F1`) show the space beside the verb it performs. A
 key bound to `play` in `[gui.keys]` stands over it.
 
-**Scroll to the position cursor** (on by default) says whether the view goes
+**Scroll to position cursor** (on by default) says whether the view goes
 to the position cursor where something other than a click on the view puts it
 out of sight: Go to start and Go to end, their keys, a time typed in the
 clock, a marker chosen in the list, a script's `locate`. The view keeps its

@@ -350,7 +350,7 @@ impl App {
             .chain([json!({"label": "New Multitrack", "name": INTO_NEW})])
             .collect();
         json!([
-            {"label": "Open in the Roll", "name": IN_THE_ROLL, "filter": scores},
+            {"label": "Open in Roll", "name": IN_THE_ROLL, "filter": scores},
             {"label": "Open as Text", "name": AS_TEXT, "filter": texts},
             {"label": "Import into", "filter": extensions(&kinds::imported()), "menu": into},
         ])

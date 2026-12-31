@@ -73,8 +73,14 @@ pub trait Spec: Copy + PartialEq {
     /// What its dialog is titled.
     fn title(self) -> &'static str;
     /// Its fields, by name, each with what it is labelled; none for a file
-    /// request.
+    /// request. **A label is the option's name**, brief and exact: what the
+    /// option does, or how it is typed, is its [`tip`](Self::tip).
     fn fields(self) -> Vec<(&'static str, &'static str)>;
+    /// What the field `name` says under a resting pointer: how it is typed,
+    /// or what it does where its name leaves it open.
+    fn tip(self, _name: &str) -> Option<&'static str> {
+        None
+    }
     /// The caption a form that asks several questions corrects when it is
     /// shown (`prefix:label`), or `None` for a form whose captions stand.
     fn label(self) -> Option<&'static str> {
@@ -536,6 +542,9 @@ fn dialog<F: Spec>(form: F, ids: &Ids, around: Around, up: Option<&Open<F>>) -> 
             };
             if let Some(map) = field.as_object_mut() {
                 form.field(name, map);
+                if let Some(tip) = form.tip(name) {
+                    map.insert("tip".into(), json!(tip));
+                }
                 if up.is_some_and(|open| !open.asks(name)) {
                     map.insert("enabled".into(), json!(false));
                 }
@@ -874,6 +883,10 @@ impl<F: Spec> Open<F> {
                 };
                 if self.values.contains_key(KNOWN) || self.form.needs(name).is_some() {
                     props["enabled"] = json!(self.asks(name));
+                }
+                // one that serves several questions says how this one is typed
+                if self.form.label().is_some() {
+                    props["tip"] = json!(self.form.tip(name).unwrap_or_default());
                 }
                 Some((id, props))
             })
@@ -1317,5 +1330,61 @@ mod tests {
             Some(Said::Field("text".into(), "typed".into()))
         );
         assert_eq!(d.up().unwrap().value("text"), "typed");
+    }
+
+    /// **What a menu, a dialog or a preference is labelled is a name**: brief,
+    /// with no question, sentence, article or state in it. How it is typed or
+    /// what it does is its tip.
+    #[test]
+    fn a_label_is_the_name_of_its_option() {
+        fn asked<F: Spec>(forms: &[F], out: &mut Vec<String>) {
+            for form in forms.iter().filter(|form| form.question().is_none()) {
+                out.push(form.title().to_string());
+                out.push(form.accept().to_string());
+                for (name, label) in form.fields() {
+                    out.push(label.to_string());
+                    let options = form.options(name).unwrap_or_default();
+                    out.extend(options.iter().map(|o| (*o).to_string()));
+                }
+            }
+        }
+        use clausters_editing::verbs;
+        let tables = [
+            verbs::WINDOW,
+            verbs::AUDIO,
+            verbs::MULTITRACK,
+            verbs::NOTES,
+            verbs::EDITOR,
+            verbs::SCORE,
+        ];
+        let mut labels: Vec<String> = (tables.iter())
+            .flat_map(|table| table.iter().map(|verb| verb.label.to_string()))
+            .collect();
+        asked(crate::audio::dialogs::forms(), &mut labels);
+        asked(crate::multitrack::dialogs::forms(), &mut labels);
+        asked(crate::notes::dialogs::forms(), &mut labels);
+        #[cfg(feature = "notation")]
+        asked(crate::score::dialogs::forms(), &mut labels);
+        let sections = (crate::editing::preferences::table().iter()).flat_map(|(_, held)| held);
+        for row in sections.flat_map(|section| section.rows()) {
+            labels.push(row.label.clone());
+            if let crate::preferences::Kind::Choice(options) = &row.kind {
+                labels.extend(options.iter().map(|(_, words)| words.clone()));
+            }
+        }
+        let wrong: Vec<&String> = (labels.iter())
+            .filter(|label| {
+                let words: Vec<String> =
+                    (label.split_whitespace()).map(str::to_lowercase).collect();
+                let article = |word: &String| ["the", "a", "an"].contains(&word.as_str());
+                let asks = ["what", "where", "how", "which", "whether"];
+                label.contains('?')
+                    || label.contains("on or off")
+                    || words.iter().any(article)
+                    || words.first().is_some_and(|w| asks.contains(&w.as_str()))
+                    || words.len() > 6
+            })
+            .collect();
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
 }

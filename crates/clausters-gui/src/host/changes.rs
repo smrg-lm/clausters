@@ -39,7 +39,7 @@ pub(crate) fn menu(i: usize, change: &Change) -> Vec<Entry> {
         entries.push(Entry::action("Remove Change", &format!("{REMOVE}:{i}")));
     }
     entries.push(Entry::action(
-        "Move the Cursor to the Change",
+        "Move Cursor to Change",
         &format!("{}:{}", crate::host::markers::LOCATE, change.time),
     ));
     entries

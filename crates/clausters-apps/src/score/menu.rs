@@ -240,7 +240,7 @@ fn notation_verbs() -> Vec<Value> {
                 ("Join", "join"),
                 ("Break Before", "break"),
                 ("None", "none"),
-                ("By the Meter", "meter"),
+                ("By Meter", "meter"),
             ]
             .iter()
             .map(|(label, how)| act(label, json!({"action": "beam", "how": how})))

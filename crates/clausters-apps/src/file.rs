@@ -290,7 +290,7 @@ pub fn at_stake<W: FileWindow + ?Sized>(window: &W, path: &str) -> Option<String
     window.disk()?.at_stake(path, lost.as_deref())
 }
 
-/// **The question over a file answered with Save over it**: the document
+/// **The question over a file answered with Overwrite**: the document
 /// goes to its file all the same, and what waited goes once it is written.
 pub fn save_over<W: FileWindow>(window: &mut W, out: &mut W::Outcome) -> Option<String> {
     let path = window.own_file()?;

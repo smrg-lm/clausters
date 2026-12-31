@@ -118,61 +118,61 @@ pub const TIER: &str = "tier";
 /// The tiers, as the form words them, in the order of `Tier`'s kinds: as
 /// heard (the phase vocoder's real-time variant, or WSOLA, as the
 /// multitrack plays), or the phase vocoder's offline variant.
-pub const TIERS: &[&str] = &["As heard, in real time", "Phase vocoder, offline variant"];
+pub const TIERS: &[&str] = &["Real-time", "Offline"];
 /// What a render takes in, as the form words it, in the order of
 /// `clausters_document::multitrack::render::Scope`'s kinds.
 pub const SCOPES: &[&str] = &[
-    "Everything",
-    "The time range",
-    "The tracks held",
-    "The boxes held",
+    "Entire multitrack",
+    "Time range",
+    "Selected tracks",
+    "Selected boxes",
 ];
-/// Where the sound is taken, in the order of `render::Tap`.
+/// Where in its path the sound is taken, in the order of `render::Tap`.
 pub const TAPS: &[&str] = &[
-    "The sources, dry",
-    "The boxes, with their effects",
-    "The tracks, before the fader",
-    "The tracks, after the strip",
-    "The tracks, through the master",
-    "The master",
+    "Dry sources",
+    "Boxes with effects",
+    "Tracks pre-fader",
+    "Tracks post-fader",
+    "Tracks through master",
+    "Master",
 ];
 /// Where it goes, in the order of `render::Destination`.
 pub const DESTINATIONS: &[&str] = &[
-    "One file",
-    "A file per track",
-    "A file per box",
+    "Single file",
+    "File per track",
+    "File per box",
     "In place",
-    "A new track",
-    "A new take lane",
+    "New track",
+    "New take lane",
 ];
 /// The destinations that write files, whose format is asked.
 const TO_FILES: [&str; 3] = [DESTINATIONS[0], DESTINATIONS[1], DESTINATIONS[2]];
 /// What becomes of what it rendered, in the order of `render::Originals`.
-pub const ORIGINALS_KEPT: &[&str] = &["Kept", "Muted", "Removed"];
+pub const ORIGINALS_KEPT: &[&str] = &["Keep", "Mute", "Remove"];
 /// The audio options' field: where the files are read from.
 pub const FILES: &str = "files";
 /// Read where they are, the user's file never written.
-pub const REFERENCED: &str = "Read where they are";
+pub const REFERENCED: &str = "Reference in place";
 /// Copied into the multitrack's folder, which its file then names.
-pub const COPIED: &str = "Copied into the multitrack's folder";
+pub const COPIED: &str = "Copy to multitrack folder";
 /// The audio options' field: whether the files are placed.
 pub const PLACE: &str = "place";
 /// Placed on the tracks, at the mark: an import's default.
-pub const ON_TRACKS: &str = "On the tracks, at the mark";
+pub const ON_TRACKS: &str = "Tracks, at position cursor";
 /// Only the multitrack's sources, which its list shows to place later.
-pub const SOURCES_ONLY: &str = "In the sources only";
+pub const SOURCES_ONLY: &str = "Sources only";
 /// The MIDI options' field: how the file's tracks are placed.
 pub const TRACKS: &str = "tracks";
 /// Each MIDI track that holds notes on a track of its own.
-pub const SPLIT: &str = "A track for each MIDI track";
+pub const SPLIT: &str = "One track per MIDI track";
 /// The whole file, one box.
-pub const WHOLE: &str = "One box for the whole file";
+pub const WHOLE: &str = "Single box";
 /// The MIDI options' field: whose tempo map the ruler follows.
 pub const TEMPO: &str = "tempo";
 /// The multitrack's tempo map, as it is.
-pub const KEEP_TEMPO: &str = "The multitrack's own";
+pub const KEEP_TEMPO: &str = "Multitrack";
 /// The file's tempo map, taken into the multitrack.
-pub const FILE_TEMPO: &str = "The file's";
+pub const FILE_TEMPO: &str = "File";
 
 impl Spec for Form {
     fn prefix(self) -> &'static str {
@@ -206,49 +206,64 @@ impl Spec for Form {
             Form::Open => "Open",
             Form::ImportAudio | Form::AudioOptions => "Import audio files",
             Form::ImportMidi | Form::MidiOptions => "Import MIDI files",
-            Form::FindAudio | Form::FindNotes => "Find the missing file",
+            Form::FindAudio | Form::FindNotes => "Find missing file",
             Form::Over => crate::closing::OVER.title,
             Form::Changed => crate::on_disk::CHANGED.title,
             Form::Gone => crate::on_disk::GONE_FILES.title,
             Form::Repeat => "Repeat",
             Form::Strip => "Strip silence",
             Form::Render => "Render",
-            Form::RenderFile => "Render to a file",
-            Form::RenderFolder => "Render into a folder",
+            Form::RenderFile => "Render to file",
+            Form::RenderFolder => "Render to folder",
             Form::RenderOver => crate::closing::REPLACED.title,
             Form::RemoveSources => IN_USE.title,
             Form::RemoveUnused => UNUSED.title,
             Form::RecordInputs => "Record inputs",
-            Form::SaveTemplate => "Save the track as a template",
-            Form::OpenTemplate => "New track from a template",
+            Form::SaveTemplate => "Save track as template",
+            Form::OpenTemplate => "New track from template",
         }
     }
 
     fn fields(self) -> Vec<(&'static str, &'static str)> {
         match self {
-            Form::AudioOptions => vec![(FILES, "The files are"), (PLACE, "They go")],
-            Form::MidiOptions => vec![(TRACKS, "Its tracks"), (TEMPO, "The ruler follows")],
-            Form::Repeat => vec![(TIMES, "Times"), (COPIES, "The copies are")],
+            Form::AudioOptions => vec![(FILES, "Files"), (PLACE, "Placement")],
+            Form::MidiOptions => vec![(TRACKS, "MIDI tracks"), (TEMPO, "Tempo map")],
+            Form::Repeat => vec![(TIMES, "Repetitions"), (COPIES, "Copies")],
             Form::Strip => vec![
                 (THRESHOLD, "Threshold (dB)"),
-                (SHORTEST, "Shortest silence (ms)"),
+                (SHORTEST, "Minimum silence (ms)"),
                 (PAD, "Pad (ms)"),
             ],
-            Form::RecordInputs => vec![(INPUTS, "Inputs (from 1, by commas)")],
+            Form::RecordInputs => vec![(INPUTS, "Inputs")],
             Form::Render => vec![
-                (SCOPE, "What it takes in"),
-                (TAP, "Where the sound is taken"),
-                (DESTINATION, "Where it goes"),
-                (ORIGINALS, "What it rendered is"),
+                (SCOPE, "Range"),
+                (TAP, "Signal"),
+                (DESTINATION, "Destination"),
+                (ORIGINALS, "Originals"),
                 (TAIL, "Tail"),
                 (CONTAINER, "File type"),
                 (RATE, "Sample rate (Hz)"),
                 (FORMAT, "Bit depth"),
-                (DITHER, "Dither (16 and 8-bit)"),
-                (TIER, "Stretched boxes are read"),
+                (DITHER, "Dither"),
+                (TIER, "Stretch mode"),
             ],
             _ => Vec::new(),
         }
+    }
+
+    fn tip(self, name: &str) -> Option<&'static str> {
+        Some(match (self, name) {
+            (Form::RecordInputs, INPUTS) => "Numbered from 1, with commas between them",
+            (Form::Render, TAP) => "Where in the signal path the sound is taken",
+            (Form::Render, ORIGINALS) => "What becomes of what is rendered",
+            (Form::Render, TAIL) => "How long it goes on past the end",
+            (Form::Render, DITHER) => crate::kinds::DITHER_TIP,
+            (Form::Render, TIER) => {
+                "How stretched boxes are read: as they are heard, or by the \
+                 phase vocoder's offline variant"
+            }
+            _ => return None,
+        })
     }
 
     /// The multitrack to open is chosen in the host's file dialog, one file,
@@ -343,7 +358,7 @@ impl Spec for Form {
             Form::RenderFile | Form::RenderFolder => "Choose",
             Form::RecordInputs => "Set",
             Form::SaveTemplate => "Save",
-            Form::OpenTemplate => "Add the track",
+            Form::OpenTemplate => "Add track",
         }
     }
 }
@@ -364,8 +379,8 @@ pub fn of_notes() -> Vec<&'static str> {
 /// it go with it, or are held for the hand to see which they are.
 const IN_USE: crate::closing::Question = crate::closing::Question {
     title: "Remove sources in use?",
-    accept: "Remove with its boxes",
-    apart: Some("Select its boxes"),
+    accept: "Remove with boxes",
+    apart: Some("Select boxes"),
     cancel: "Cancel",
     loses: crate::closing::Loses::Accept,
 };
@@ -375,7 +390,7 @@ const IN_USE: crate::closing::Question = crate::closing::Question {
 const UNUSED: crate::closing::Question = crate::closing::Question {
     title: "Remove unused sources?",
     accept: "Remove",
-    apart: Some("Select in the list"),
+    apart: Some("Select in list"),
     cancel: "Cancel",
     loses: crate::closing::Loses::Accept,
 };

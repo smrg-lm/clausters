@@ -829,7 +829,7 @@ impl MultitrackEditor {
                     "button",
                     props(&[
                         ("label", json!(crate::effects::called(&instrument))),
-                        ("tip", json!("What plays the track's notes")),
+                        ("tip", json!("Instrument")),
                         ("variant", json!("outline")),
                     ]),
                 ));
@@ -844,7 +844,7 @@ impl MultitrackEditor {
                 "button",
                 props(&[
                     ("icon", json!("plus")),
-                    ("tip", json!("Add a send")),
+                    ("tip", json!("Add send")),
                     ("variant", json!("ghost")),
                     ("menu", json!(adds)),
                 ]),
@@ -880,7 +880,7 @@ impl MultitrackEditor {
                     })
                     .collect();
                 menu.push(json!({"separator": true}));
-                menu.push(json!({"label": "Remove the send", "verb": SEND_REMOVE}));
+                menu.push(json!({"label": "Remove send", "verb": SEND_REMOVE}));
                 let before = send.tap != Tap::PostFader;
                 out.push((
                     tap_name(n, k),

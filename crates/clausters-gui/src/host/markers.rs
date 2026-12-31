@@ -80,9 +80,9 @@ pub(crate) const MARKER_ADD: &str = "marker_add";
 const LABELS: [(&str, &str); 5] = [
     (MARKER_EDIT, "Edit Marker..."),
     (MARKER_REMOVE, "Remove Marker"),
-    (LOCATE, "Move the Cursor to the Marker"),
+    (LOCATE, "Move Cursor to Marker"),
     (REMOVE_LISTED, "Remove Markers"),
-    (MARKER_ADD, "Add a Marker Here"),
+    (MARKER_ADD, "Add Marker Here"),
 ];
 
 /// What `verb` is called, with or without what it is over after its name,

@@ -36,27 +36,23 @@ pub const PREFIX: &str = "display";
 pub const SLURS: &[(&str, &str)] = &[
     ("none", "None"),
     ("arc", "Arc"),
-    ("dashed", "Arc, dashed if attacked"),
+    ("dashed", "Dashed arc"),
     ("bracket", "Bracket"),
     ("band", "Band"),
 ];
 
 /// **How a note's articulations are laid out**: not drawn, stacked at its
 /// start, or in a row along its length.
-pub const MARK_LAYOUTS: &[(&str, &str)] = &[
-    ("none", "None"),
-    ("stacked", "Stacked at the start"),
-    ("row", "In a row along the note"),
-];
+pub const MARK_LAYOUTS: &[(&str, &str)] =
+    &[("none", "None"), ("stacked", "Stacked"), ("row", "Row")];
 
 /// **Where a note's articulations are drawn**: just above its box, or
 /// inside it.
-pub const MARK_PLACES: &[(&str, &str)] =
-    &[("above", "Above the note"), ("inside", "Inside the note")];
+pub const MARK_PLACES: &[(&str, &str)] = &[("above", "Above note"), ("inside", "Inside note")];
 
 /// **How the velocities are drawn in their lane**: a curve through each
 /// note's at its start, as every other lane is one, or a bar for each note.
-pub const VELOCITIES: &[(&str, &str)] = &[("curve", "Curve"), ("bars", "A bar for each note")];
+pub const VELOCITIES: &[(&str, &str)] = &[("curve", "Curve"), ("bars", "Bars")];
 
 /// The heights a lane takes, in logical pixels, 0 for its share of the roll.
 pub const LANE_HEIGHT: (f64, f64) = (0.0, 2000.0);
@@ -112,33 +108,31 @@ pub fn groups() -> Vec<Group> {
     vec![
         Group::new(
             "Slurs",
-            vec![Row::choice("slurs", "Drawn as", SLURS, d.slurs)],
+            vec![
+                Row::choice("slurs", "Style", SLURS, d.slurs)
+                    .helped("A dashed arc is dashed where its notes are attacked."),
+            ],
         ),
         Group::new(
             "Articulations",
             vec![
-                Row::choice("marks", "Laid out", MARK_LAYOUTS, d.marks),
-                Row::choice("marks_place", "Where", MARK_PLACES, d.marks_place),
+                Row::choice("marks", "Layout", MARK_LAYOUTS, d.marks),
+                Row::choice("marks_place", "Position", MARK_PLACES, d.marks_place),
             ],
         ),
         Group::new(
             "Lines and curves",
             vec![
-                Row::switch("pitch_line", "Pitch line between notes", d.pitch_line),
-                Row::switch("note_curves", "Notes' own curves", d.note_curves),
+                Row::switch("pitch_line", "Pitch line", d.pitch_line),
+                Row::switch("note_curves", "Note curves", d.note_curves),
             ],
         ),
         Group::new(
             "Lane",
             vec![
                 Row::choice("velocities", "Velocities", VELOCITIES, d.velocities),
-                Row::number(
-                    "lane_height",
-                    "Height (0: auto)",
-                    LANE_HEIGHT,
-                    10.0,
-                    d.lane_height,
-                ),
+                Row::number("lane_height", "Height", LANE_HEIGHT, 10.0, d.lane_height)
+                    .helped("0 for as much as the window gives it."),
             ],
         ),
     ]

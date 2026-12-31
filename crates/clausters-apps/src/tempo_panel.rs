@@ -471,7 +471,7 @@ impl TempoPanel {
         let list = node(
             LIST,
             json!({"type": "table", "name": LIST, "weight": 1, "lines": LINES,
-                "columns": [{"title": "At", "w": "fit"}, "Change"]}),
+                "columns": [{"title": "Position", "w": "fit"}, "Change"]}),
         );
         let button = |name, label: &str, tip: &str| {
             node(name, json!({"type": "button", "label": label, "tip": tip}))
@@ -496,17 +496,24 @@ impl TempoPanel {
             buttons,
             node(
                 AT,
-                json!({"type": "number", "stepper": true, "label": "At", "ruler": ruler}),
+                json!({"type": "number", "stepper": true, "label": "Position", "ruler": ruler}),
             ),
-            number(BPM, "Beats a minute", least, most, BPM_STEP, true),
+            number(BPM, "Tempo (BPM)", least, most, BPM_STEP, true),
             node(
                 RAMP,
-                json!({"type": "toggle", "label": "Ramp to the next tempo"}),
+                json!({"type": "toggle", "label": "Ramp to next tempo"}),
             ),
-            number(BEATS, "Beats a bar", 1.0, f64::from(MOST_BEATS), 1.0, false),
+            number(
+                BEATS,
+                "Beats per bar",
+                1.0,
+                f64::from(MOST_BEATS),
+                1.0,
+                false,
+            ),
             node(
                 UNIT,
-                json!({"type": "choice", "label": "Beat's note value",
+                json!({"type": "choice", "label": "Beat value",
                     "options": UNITS.map(|u| u.to_string())}),
             ),
         ];

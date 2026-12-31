@@ -106,25 +106,39 @@ pub enum Param {
 }
 
 impl Param {
-    /// What the field is labelled, which is the question it asks.
+    /// What the field is labelled: the name of what it asks.
     #[must_use]
     pub fn label(self) -> &'static str {
         match self {
             Param::Transpose => "Semitones",
-            Param::Repeat => "Times",
+            Param::Repeat => "Repetitions",
             Param::Stretch => "Factor",
-            Param::Tempo => "Tempo (words, then speed)",
+            Param::Tempo => "Tempo",
             Param::Direction | Param::Rehearsal => "Text",
             Param::Fingering => "Finger",
             Param::Harmony => "Chord",
-            Param::Lyric => "Syllable (2: for verse 2)",
-            Param::StaffName => "Name, short name",
+            Param::Lyric => "Syllable",
+            Param::StaffName => "Name, abbreviation",
             Param::Transposition => "Semitones",
             Param::Ending => "Passes",
-            Param::Tuplet => "Values (7, or 7:4 in the time of 4)",
+            Param::Tuplet => "Ratio",
             Param::Meter => "Meter",
-            Param::BeamGroups => "Groups (3+2, 3+3+2/8, meter or none)",
+            Param::BeamGroups => "Groups",
         }
+    }
+
+    /// How it is typed, where its name does not say it.
+    #[must_use]
+    pub fn tip(self) -> Option<&'static str> {
+        Some(match self {
+            Param::Stretch => "A number or a fraction, as 3/2",
+            Param::Tempo => "Words, then the speed",
+            Param::Lyric => "After 2: for the second verse",
+            Param::StaffName => "The name, a comma and its short form",
+            Param::Tuplet => "7, or 7:4 for seven in the time of four",
+            Param::BeamGroups => "3+2 or 3+3+2/8; meter for the meter's own, none for no beams",
+            _ => return None,
+        })
     }
 
     /// What the field opens holding.
@@ -392,6 +406,13 @@ impl Spec for Form {
         }
     }
 
+    fn tip(self, _name: &str) -> Option<&'static str> {
+        match self {
+            Form::Param(param) => param.tip(),
+            _ => None,
+        }
+    }
+
     fn question(self) -> Option<(crate::closing::Question<'static>, &'static str)> {
         match self {
             Form::Close => Some((crate::closing::UNSAVED, UNSAVED)),
@@ -625,7 +646,10 @@ mod tests {
             [("value".to_string(), "3/2".to_string())].into(),
         );
         let shown = open.shown(&ids);
-        assert!(shown.contains(&(ids["param:value"], json!({"value": "3/2"}))));
+        // the field says how this one is typed, since the dialog serves several
+        let tip = Param::Stretch.tip().unwrap();
+        let field = json!({"value": "3/2", "tip": tip});
+        assert!(shown.contains(&(ids["param:value"], field)));
         assert!(shown.contains(&(ids["param:label"], json!({"text": "Factor"}))));
         assert!(shown.contains(&(ids["param"], json!({"title": "Stretch"}))));
         assert_eq!(shown.last(), Some(&(ids["param"], json!({"open": 1}))));

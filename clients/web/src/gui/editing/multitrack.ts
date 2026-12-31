@@ -1020,8 +1020,8 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
     }
 
     /**
-     * **An empty box of notes**, to write a part into, as Track > Add box of
-     * notes makes one: from `start` to `end` (seconds), a bar long with no
+     * **An empty box of notes**, to write a part into, as Track > Add notes
+     * box makes one: from `start` to `end` (seconds), a bar long with no
      * `end`, and over the window's time range, or from its mark on, with
      * neither. It goes on `track` (the track held when not given) and takes its
      * name; with no track held either, on a new one at the end.
@@ -1423,7 +1423,7 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
     /**
      * **Put** `tracks` **in** `folder`, a group or a folder (the tracks held
      * when none are given), after the tracks it holds, or take each out of the
-     * one that holds it with no `folder`, as Track > Take out of the group
+     * one that holds it with no `folder`, as Track > Remove from group
      * does. A track whose group is among them goes with it. One edit.
      */
     setFolder(tracks?: Iterable<Track>, folder?: Track): Promise<boolean> {
@@ -1465,7 +1465,7 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
      * **Fold** `folder` **or unfold it**: the tracks it holds hidden from the
      * stack, or shown again; the other state when `folded` is not given. With
      * no `folder`, every folder is folded where any is open and unfolded
-     * where all are folded, as Track > Fold or unfold the folders does. The
+     * where all are folded, as Track > Fold/Unfold folders does. The
      * window's state, so no edit; a track that is not a folder is refused.
      */
     fold(folder?: Track, folded?: boolean): Promise<boolean> {
@@ -1567,7 +1567,7 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
         return this.mixerVerb("hide_tracks", undefined, { tracks: ids, hidden });
     }
 
-    /** **Show every track hidden**, as Track > Show every track does. One edit. */
+    /** **Show every track hidden**, as Track > Show all tracks does. One edit. */
     showEveryTrack(): Promise<boolean> {
         return this.mixerVerb("show_every_track", undefined);
     }
@@ -2187,7 +2187,7 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
      * **Show** `track`'s **take lanes as rows under it, or hide them**; the
      * other state when `shown` is not given. With no `track`, the tracks of
      * the boxes held, else every track that holds a lane it does not play,
-     * as Track > Take lanes > Show or hide the take lanes does. A link that
+     * as Track > Take lanes > Show/Hide take lanes does. A link that
      * shares its lanes shown brings its members. The window's state, so no
      * edit; a track of one lane is refused.
      */

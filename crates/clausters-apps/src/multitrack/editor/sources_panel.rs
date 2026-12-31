@@ -522,7 +522,7 @@ impl MultitrackEditor {
     }
 
     /// **Sound files let go over the list**: imported into the sources
-    /// only, on no track, as the import's *In the sources only* does.
+    /// only, on no track, as the import's *Sources only* does.
     pub(super) fn dropped_on_list(
         &mut self,
         values: &[Value],

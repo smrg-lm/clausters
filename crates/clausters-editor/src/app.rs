@@ -2423,7 +2423,7 @@ impl App {
         json!([
             // the look, from every page: the host's switch, at the far left
             {"key": "look", "icon": "sun-moon", "verb": "theme_toggle",
-                "tip": "Light or dark", "side": "left"},
+                "tip": "Light/Dark theme", "side": "left"},
             {"key": "session", "text": line, "dot": dot, "side": "left",
                 "tip": "Session"},
         ])
@@ -2958,7 +2958,7 @@ impl App {
             {"label": "Session", "menu": [
                 {"label": "Evaluate Line or Selection", "verb": "evaluate_line"},
                 {"label": "Evaluate Block", "verb": "evaluate_block"},
-                {"label": "Evaluate Contiguous Lines as a Block", "verb": "eval_paragraph",
+                {"label": "Evaluate Contiguous Lines", "verb": "eval_paragraph",
                     "checked": self.settings.eval_paragraph},
                 "-",
                 {"label": "Interrupt", "verb": "interrupt"},
@@ -3924,7 +3924,7 @@ mod tests {
 
     /// **A save over a file another program changed asks first**: Cancel
     /// calls off the quit that waited for it, Save as asks for another name,
-    /// and Save over it writes. A file as the editor wrote it asks nothing,
+    /// and Overwrite writes. A file as the editor wrote it asks nothing,
     /// and one that came back changed is said once.
     #[test]
     fn a_save_over_a_file_another_program_changed_asks_first() {

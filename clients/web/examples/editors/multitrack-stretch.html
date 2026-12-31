@@ -28,11 +28,11 @@ box <b>transposed</b> sounds higher or lower and lasts as long.
 <b>Ctrl and a drag on a box's edge</b> stretches it: what it plays fills its
 new length, at its pitch; the pointer's shape over an edge says which gesture
 a press makes there, a trim or a stretch with Ctrl. The inspector's
-<b>Pitch</b> transposes a box by semitones, and <b>Keep the formants</b> keeps
-the colour of a voice where it was; the Region menu's <b>Keep the pitch</b>
+<b>Pitch</b> transposes a box by semitones, and <b>Keep formants</b> keeps
+the colour of a voice where it was; the Region menu's <b>Keep pitch</b>
 turns the stretch on and off. While the multitrack plays, a stretched or
 transposed box is read from wherever the transport is by the algorithm the
-Region menu's <b>Stretch while playing</b> chooses for the whole multitrack:
+Region menu's <b>Real-time stretch</b> chooses for the whole multitrack:
 the <b>phase vocoder, real-time variant</b>, or <b>WSOLA</b>, a simpler
 algorithm, about half the cost and well below in quality. A <b>render</b> may
 read it with the <b>phase vocoder's offline variant</b> instead, the same
@@ -47,7 +47,7 @@ offline onto a new track below its own. Each act is one entry of the history.
 What to do in the window: <b>play</b>, and the first track pulses twice a
 second, the second slower at the same pitch, the third, the render, is the
 second read by the offline variant, and the last pulses as fast as the first,
-a fourth higher; <b>Region &gt; Stretch while playing &gt; WSOLA</b>, and
+a fourth higher; <b>Region &gt; Real-time stretch &gt; WSOLA</b>, and
 play again: the second and the last tracks roughen, the render does not;
 <b>Ctrl</b> and a drag on the end of a box stretches it as the hand pulls,
 and without Ctrl the same drag trims it. Ctrl+Z takes back each.</div>

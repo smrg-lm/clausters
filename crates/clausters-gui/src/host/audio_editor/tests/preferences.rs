@@ -71,12 +71,7 @@ fn a_window_shows_its_application_s_preferences_and_a_choice_is_kept() {
     let mut labels = Vec::new();
     texts(&dialog, &mut labels);
     // the audio editor's sections, and no other application's
-    for said in [
-        "Playback",
-        "Display",
-        "Spectrogram",
-        "RMS level in the waveform",
-    ] {
+    for said in ["Playback", "Display", "Spectrogram", "RMS level"] {
         assert!(labels.iter().any(|l| l == said), "{said}: {labels:?}");
     }
     assert!(!labels.iter().any(|l| l == "Exclusive solo"));
@@ -147,7 +142,7 @@ fn the_space_bar_pauses_where_the_reader_chose_it() {
         .flat_map(|s| s.rows)
         .find(|(_, keys)| keys == "Space")
         .map(|(what, _)| what);
-    assert_eq!(sheet.as_deref(), Some("Play or pause"));
+    assert_eq!(sheet.as_deref(), Some("Play/Pause"));
     // in a window of no application it is the host's play still
     assert!(host.preferring(def_id + 10_000).is_none());
     host.keys.bind("play", &["Space"]);

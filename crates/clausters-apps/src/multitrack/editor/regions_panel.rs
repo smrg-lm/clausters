@@ -36,8 +36,8 @@ const SWITCHES: [(Field, &str); 6] = [
     (Field::FadeInShape, "Fade in shape"),
     (Field::FadeOutShape, "Fade out shape"),
     (Field::Mute, "Mute"),
-    (Field::KeepPitch, "Keep the pitch"),
-    (Field::Formants, "Keep the formants"),
+    (Field::KeepPitch, "Keep pitch"),
+    (Field::Formants, "Keep formants"),
     (Field::Color, "Color"),
 ];
 

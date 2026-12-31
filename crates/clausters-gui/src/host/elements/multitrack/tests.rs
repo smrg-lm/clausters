@@ -5551,7 +5551,7 @@ fn a_folder_with_no_strip_holds_its_tracks_and_its_menu_moves_them() {
         [
             "Rename",
             "New Track",
-            "New Track of Notes",
+            "New Notes Track",
             "New Group",
             "New Folder"
         ]
@@ -5578,7 +5578,7 @@ fn a_folder_with_no_strip_holds_its_tracks_and_its_menu_moves_them() {
         labels(&mt.context_at(under, &inp)),
         [
             "New Track",
-            "New Track of Notes",
+            "New Notes Track",
             "New Group",
             "New Folder",
             "",
@@ -6068,7 +6068,7 @@ fn a_context_menu_holds_its_item_and_offers_its_kinds_menu() {
     );
     mt.set(
         "track_menu",
-        &serde_json::json!([{"label": "Add a Bus", "verb": "add_bus"}]),
+        &serde_json::json!([{"label": "Add Bus", "verb": "add_bus"}]),
     );
     mt.set("tell_marks", &Value::from(true));
     let inp = input(&m, rect, len);

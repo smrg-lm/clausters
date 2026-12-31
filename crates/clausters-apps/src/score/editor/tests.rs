@@ -2402,7 +2402,7 @@ fn a_save_names_the_scores_file_and_asks_for_one_where_it_has_none() {
 /// window comes back: with nothing unsaved the window opens it again; with
 /// unsaved work it asks which to keep -- Read again opens it, Save as asks
 /// for another name, Cancel keeps the work, and a save then asks first:
-/// Save over it names the file, Save as asks for another.
+/// Overwrite names the file, Save as asks for another.
 #[test]
 fn a_save_over_a_file_another_program_changed_asks_first() {
     let dir = std::env::temp_dir().join(format!("clausters-score-over-{}", std::process::id()));

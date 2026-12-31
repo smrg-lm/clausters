@@ -14,7 +14,7 @@ use clausters_document::NodeId;
 /// The arrangement's panel, View > Arrange.
 pub const ARRANGE_PANEL: &str = "arrange";
 
-/// Whether the transport plays the chain, Track > Sections > Play the chain.
+/// Whether the transport plays the chain, Track > Sections > Play chain.
 pub const PLAY_CHAIN_VERB: &str = "play_chain";
 
 /// The prefix of the panel's widgets.
@@ -177,7 +177,7 @@ impl MultitrackEditor {
                 chain_rows,
                 usize::MAX,
             ),
-            json!({"type": "toggle", "id": id(PLAY_CHAIN), "label": "Play the chain",
+            json!({"type": "toggle", "id": id(PLAY_CHAIN), "label": "Play chain",
                    "value": u8::from(self.plays_chain),
                    "enabled": self.plays_chain || !m.chain.is_empty()}),
             crate::forms::buttons(&[
@@ -209,7 +209,7 @@ impl MultitrackEditor {
             ("Sections", sections),
             ("Chain", chain),
             ("Snapshots", snapshots),
-            ("Takes of the track held", takes),
+            ("Takes", takes),
         ])
     }
 

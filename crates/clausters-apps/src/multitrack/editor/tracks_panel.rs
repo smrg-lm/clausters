@@ -55,7 +55,7 @@ impl MultitrackEditor {
                     "columns": ["Track", {"title": "Kind", "w": "fit"}]});
                 merged(&mut list, self.tracks_listed());
                 let button = json!({"type": "button", "id": ids.get(SHOW_EVERY),
-                    "label": "Show every track", "enabled": self.any_track_hidden()});
+                    "label": "Show all tracks", "enabled": self.any_track_hidden()});
                 let mut foot = crate::forms::buttons(&[button]);
                 foot["margin"] = json!(FOOT);
                 vec![list, foot]

@@ -351,8 +351,9 @@ impl Row {
 
     /// **Its control, showing `value`**, numbered `id`: a switch, a choice
     /// of the options, a figure with its steps, a field, or the path.
-    /// `labelled` writes its name on it, as a panel beside the work does;
-    /// without, a form writes the name over it.
+    /// `labelled` writes its name on it, as a panel beside the work does, and
+    /// its help is the tip; without, a form writes the name over it and the
+    /// help under it.
     #[must_use]
     pub fn widget(&self, id: i32, value: &Value, labelled: bool) -> Value {
         let mut widget = match &self.kind {
@@ -371,6 +372,9 @@ impl Row {
             map.insert("id".into(), json!(id));
             if labelled {
                 map.insert("label".into(), json!(self.label));
+                if !self.help.is_empty() {
+                    map.insert("tip".into(), json!(self.help));
+                }
             }
             map.extend(self.showing(value));
         }

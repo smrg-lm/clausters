@@ -46,20 +46,20 @@ What to do in the window:
   the track as a click does: each of its curves, to show or hide one at a
   time -- the `A` shows or hides them all -- a track added above or below it,
   then the **Track** menu of the bar. Over a box, it holds the box and lists
-  **the box's own curves**, then the **Region** menu: pick *Lock > Lock the
+  **the box's own curves**, then the **Region** menu: pick *Lock > Lock
   Position* and a padlock comes before the box's name. Below the curves, the
   menu offers **a curve over each port** the track or the box has none over:
   *Add Volume Curve*, *Add Pan Curve*, *Add Width Curve*, *Add Mute Curve*. A
   mute's curve only steps: a point dragged lands on off or on. Under the last
   track, the menu adds a track and sets the rows' heights as a whole: **Reset
   track heights** takes every zoom back, **Compact tracks** fits the stack.
-- **The secondary button over the ruler** opens the ruler's menu: *Add a
-  Marker Here*, the cursor placed there, and the ruler's units -- pick
+- **The secondary button over the ruler** opens the ruler's menu: *Add Marker
+  Here*, the cursor placed there, and the ruler's units -- pick
   *Timecode > Timecode, 25 fps* and it counts `HH:MM:SS:FF`. Over a marker it
   edits or removes it. **Shift and a drag on the ruler** sweeps a time range;
-  the secondary button inside it opens the range's menu: *Zoom to the
-  Selection*, *Delete Time*, *Section From the Selection* -- and over that
-  section on the ruler, *Delete the Section* deletes it.
+  the secondary button inside it opens the range's menu: *Zoom to
+  Selection*, *Delete Time*, *Section From Selection* -- and over that
+  section on the ruler, *Delete Section* deletes it.
 - **The menu bar** names every verb of the window -- File, Edit, View,
   Transport, Track, Help -- with its key beside it, and the **toolbar** under
   it holds the transport and Split, Join and Quantize. A tool acts on what the
@@ -155,7 +155,7 @@ history, over the box named rather than the boxes held.
 its first note an octave up: Ctrl+Z in either window takes it back. Split the
 keys box in the multitrack and double-click either half: the roll goes to what
 that half plays, with a line at each end of it and the other half's notes
-faint, until Edit > Keep to the box is turned off.
+faint, until Edit > Keep to box is turned off.
 
 The multitrack is written to ``clients/python/examples/out/``, so
 ``clausters-gui --multitrack clients/python/examples/out/edit_multitrack.clmt``

@@ -32,7 +32,7 @@ open the last session's files and project at startup.
 What an evaluation defines stays in the session, and the next one sees it.
 `Shift+Enter` evaluates the line, `Ctrl+Enter` the block the cursor is in.
 
-Session → Evaluate Contiguous Lines as a Block makes `Ctrl+Enter` take the lines
+Session → Evaluate Contiguous Lines makes `Ctrl+Enter` take the lines
 around the cursor that no blank line separates, as one block.
 
 A file with **cells** -- lines starting with `# %%` in Python and `// %%` in

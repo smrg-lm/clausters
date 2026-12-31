@@ -36,7 +36,7 @@ greeting("world")
   ended go to the post window; so does an error nothing catches.
 - **Restart** starts a new worker and clears every name.
 
-With Session → Evaluate Contiguous Lines as a Block, `Ctrl+Enter` takes the
+With Session → Evaluate Contiguous Lines, `Ctrl+Enter` takes the
 lines around the cursor that no blank line separates, as one block:
 
 ```javascript

@@ -100,14 +100,14 @@ impl Spec for Form {
             Form::Depth => vec![
                 ("rate", "Sample rate (Hz)"),
                 ("format", "Bit depth"),
-                (DITHER, "Dither (16 and 8-bit)"),
+                (DITHER, "Dither"),
             ],
             Form::Convert => {
-                vec![("format", "Bit depth"), (DITHER, "Dither (16 and 8-bit)")]
+                vec![("format", "Bit depth"), (DITHER, "Dither")]
             }
             Form::Resample => vec![("rate", "Sample rate (Hz)")],
-            Form::Gain => vec![(DB, "Gain (dB), below 0 to lower")],
-            Form::Normalize => vec![(DB, "Peak (dB), 0 for full scale")],
+            Form::Gain => vec![(DB, "Gain (dB)")],
+            Form::Normalize => vec![(DB, "Peak (dBFS)")],
             Form::SaveAs
             | Form::Open
             | Form::Close
@@ -138,6 +138,15 @@ impl Spec for Form {
 
     /// A file's bit depth is chosen among those a file is written in, as
     /// it is made and as it is saved as another.
+    fn tip(self, name: &str) -> Option<&'static str> {
+        match (self, name) {
+            (Form::Gain, DB) => Some("Below 0 to lower"),
+            (Form::Normalize, DB) => Some("0 for full scale"),
+            (_, DITHER) => Some(crate::kinds::DITHER_TIP),
+            _ => None,
+        }
+    }
+
     fn options(self, name: &str) -> Option<&'static [&'static str]> {
         match (self, name) {
             (Form::New | Form::Depth | Form::Convert, "format") => Some(&FORMAT_NAMES),

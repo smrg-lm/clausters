@@ -116,7 +116,7 @@ in the application's own form.
   file, and with what it has not saved in it. Where the format has no place for
   part of the document, a dialog says what is left out before it is written.
 - **A Save that would lose something asks first**, with "Save over this
-  file?": Save as..., Cancel (the default) or Save over it. Something would be
+  file?": Save as..., Cancel (the default) or Overwrite. Something would be
   lost when another program changed the file since the window read it, or when
   the file holds things the window does not write back: a MIDI file's other
   tracks and events, elements of a score the editor does not read, chunks of a

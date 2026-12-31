@@ -818,7 +818,7 @@ impl AudioEditor {
             return !asks();
         }
         // the close form's Save of a file not written yet asks where first,
-        // a Save as writes once its depth is chosen, and Save over it writes
+        // a Save as writes once its depth is chosen, and Overwrite writes
         let writes = |open: &&forms::Open<Form>| match open.form {
             Form::Depth => true,
             Form::Close => !asks(),
@@ -1062,7 +1062,7 @@ impl AudioEditor {
             }
             return (None, forms::corrections(self.window_state.dialogs.hide()));
         }
-        // **Save over it**, or another name, which keeps both
+        // **Overwrite**, or another name, which keeps both
         if open.form == Form::Over {
             match said {
                 Said::Accept => {

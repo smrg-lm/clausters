@@ -728,7 +728,7 @@ mod tests {
         let mut map = Keymap::default();
         let verbs = serde_json::json!({
             "score": {
-                "entry": {"keys": "N", "label": "Note entry on or off"},
+                "entry": {"keys": "N", "label": "Note entry"},
                 "delete": ["Delete", "Backspace"],
                 "deselect": "Escape",
                 "select_left": {"keys": "Left", "label": "Select previous item"},

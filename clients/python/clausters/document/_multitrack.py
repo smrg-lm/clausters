@@ -2734,7 +2734,7 @@ class Multitrack:
         with it too; one read offline reads with the phase vocoder's offline
         variant whatever this says. The vocoder unless set; set like any
         edit -- recorded, and heard by every window over it (the Region
-        menu's Stretch while playing)."""
+        menu's Real-time stretch)."""
         return str(self._whole()["defaults"]["real_time_stretch"])
 
     @real_time_stretch.setter

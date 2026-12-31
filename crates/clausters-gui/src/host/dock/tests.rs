@@ -760,7 +760,7 @@ fn a_floating_panel_has_a_bar_and_a_way_back() {
     ws.released();
     answer_menu(&mut ws, Vec::new());
     let menu = ws.menu().expect("open").clone();
-    assert_eq!(menu.stack.levels[0].entries[0].label, "Back into the Dock");
+    assert_eq!(menu.stack.levels[0].entries[0].label, "Return to Dock");
     ws.close_menu();
     ws.picked(super::bar::Target::Pane(7), "dock");
     assert_eq!(ws.take_dirty().back, [7]);
@@ -1475,9 +1475,9 @@ fn a_panel_that_stays_is_moved_to_no_page_or_window() {
             .collect::<Vec<_>>()
             .join(" ")
     };
-    assert!(labels(&ws, 1).contains("Move to Its Own Window"));
+    assert!(labels(&ws, 1).contains("Move to New Window"));
     let stays = labels(&ws, 2);
-    assert!(!stays.contains("Move to Its Own Window") && !stays.contains("Move to Page"));
+    assert!(!stays.contains("Move to New Window") && !stays.contains("Move to Page"));
     let page = ws.page;
     ws.move_to_page(2, ws.page_names().len());
     assert_eq!(ws.page, page, "no new page for it");

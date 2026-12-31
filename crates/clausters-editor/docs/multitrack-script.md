@@ -155,7 +155,7 @@ kick.remove();                          // deleted
   pitch is not its speed is heard while the multitrack plays: `"vocoder"`,
   the phase vocoder's real-time variant, or `"wsola"`, WSOLA, a simpler
   algorithm at about half the cost and well below in quality. It is the
-  Region menu's Stretch while playing, a default of the multitrack set like
+  Region menu's Real-time stretch, a default of the multitrack set like
   any edit; a render read offline uses the phase vocoder's offline variant
   whatever it says.
 - `multitrack.group(regions)`, `ungroup`, `link` and `unique` relate boxes
@@ -907,7 +907,7 @@ Beside the members every application shares
 | `open_roll(region)` | `openRoll(region)` | a box of notes in the notes editor |
 | `analyze(source)`, `file_info(source)` | `analyze`, `fileInfo` | the list of sources |
 | `open_source(source)`, `select_source_boxes(sources)`, `remove_sources(sources, boxes=...)` | `openSource`, `selectSourceBoxes`, `removeSources(sources, { boxes })` | the menu of a source in that list |
-| `find_source(source, path)` | `findSource` | Find the missing file… in that menu |
+| `find_source(source, path)` | `findSource` | Find missing file… in that menu |
 | `select_unused_sources()`, `remove_unused_sources()` | `selectUnusedSources`, `removeUnusedSources` | the menu of the list |
 | `panels`, `show_panel(name)`, `hide_panel(name)`, `toggle_panel(name)` | `panels()`, `showPanel(name)`, ... | the panels, by name: `tracks`, `tempo`, `sources`, `inspector`, `effects`, `arrange`, `markers`, `mixer`, `routing` |
 | `set_tempo`, `remove_tempo`, `set_meter`, `remove_meter` | `setTempo`, ... | View → Tempo and Meter |

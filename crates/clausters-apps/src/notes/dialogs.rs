@@ -64,8 +64,8 @@ const DIVISIONS: [(&str, i64); 4] = [
 
 /// How the polyphony is written, each with the writing every part takes.
 const WRITINGS: [(&str, Polyphony, u8); 3] = [
-    ("Two voices a staff", Polyphony::Voices, 2),
-    ("One voice a staff", Polyphony::Voices, 1),
+    ("Two voices per staff", Polyphony::Voices, 2),
+    ("One voice per staff", Polyphony::Voices, 1),
     ("One voice, with ties", Polyphony::Ties, 1),
 ];
 
@@ -477,7 +477,7 @@ mod tests {
         );
         assert_eq!(held[forms::KNOWN], "", "nothing is said");
         assert_eq!(held["division"], "Sixteenth");
-        assert_eq!(held["writing"], "Two voices a staff");
+        assert_eq!(held["writing"], "Two voices per staff");
         let mut stated = EventSequence::default();
         stated
             .edit(clausters_document::events::EventsIntent::SetReading {

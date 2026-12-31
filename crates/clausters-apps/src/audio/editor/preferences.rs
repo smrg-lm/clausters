@@ -53,7 +53,7 @@ pub fn sections() -> Vec<Section> {
             titles::DISPLAY,
             vec![
                 Row::choice("view", "View", VIEWS, "wave").helped("The picture a file opens with."),
-                Row::switch("rms", "RMS level in the waveform", true)
+                Row::switch("rms", "RMS level", true)
                     .helped("The level the signal held, drawn inside its peaks."),
                 preferences::ruler(Unit::Time, false),
                 Row::choice("amplitude", "Amplitude ruler", &units, "norm")

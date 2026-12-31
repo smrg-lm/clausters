@@ -22,7 +22,7 @@ pub const WORKERS: &str = "workers";
 
 /// The rates offered.
 const RATES: &[(u32, &str)] = &[
-    (0, "The device's own"),
+    (0, "Device default"),
     (44_100, "44.1 kHz"),
     (48_000, "48 kHz"),
     (88_200, "88.2 kHz"),
@@ -33,7 +33,7 @@ const RATES: &[(u32, &str)] = &[
 
 /// The periods offered, in frames.
 const PERIODS: &[(u32, &str)] = &[
-    (0, "The device's own"),
+    (0, "Device default"),
     (64, "64 frames"),
     (128, "128 frames"),
     (256, "256 frames"),

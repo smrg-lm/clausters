@@ -364,7 +364,7 @@ def for_a_cd(wide):
 # region selected quieter or louder, erases it or fills it from around it.
 # Process -> Spectral edit is its panel. ``region()`` opens a tone with a
 # whistle over it, selects the whistle, says its level and plays it alone:
-# Process -> Hear region alone is that switch. ``take_out(whistled)`` hears the
+# Process -> Solo region is that switch. ``take_out(whistled)`` hears the
 # take again and cuts the whistle, which leaves the tone and puts the whistle on
 # the clipboard: Ctrl+Shift+V at the region's start mixes it back where it was.
 # Draw around it with the lasso, or pass the brush over it: a circle, whose

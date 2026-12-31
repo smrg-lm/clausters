@@ -286,7 +286,7 @@ pub const WINDOW: &[Verb] = &[
     verb("redo", &["Ctrl+Shift+Z", "Ctrl+Y"], "Redo"),
     // to any state of the history in one step, `go_to_state:<entries>`: how
     // many of its entries are done there. What a row of its list asks
-    verb("go_to_state", &[], "Go to a state of the history"),
+    verb("go_to_state", &[], "Go to history state"),
     // **the window's file**, one set of words in every application: what
     // has none refuses them as absent
     verb("new_file", &["Ctrl+N"], "New"),
@@ -299,19 +299,19 @@ pub const WINDOW: &[Verb] = &[
     verb("preferences", &["Ctrl+,"], "Preferences..."),
     verb("close", &[], "Close"),
     verb("view_all", &["R"], "Zoom to fit"),
-    verb("view_selection", &["Shift+R"], "Zoom to the selection"),
+    verb("view_selection", &["Shift+R"], "Zoom to selection"),
     // **both axes by a step**: Ctrl for the time, Alt for the vertical (the
     // tracks' heights, an amplitude, the pitches)
     verb("zoom_time_in", &["Ctrl++", "Ctrl+="], "Zoom in"),
     verb("zoom_time_out", &["Ctrl+-"], "Zoom out"),
     verb("zoom_height_in", &["Alt++", "Alt+="], "Vertical zoom in"),
     verb("zoom_height_out", &["Alt+-"], "Vertical zoom out"),
-    verb("play", &["Space"], "Play or stop"),
+    verb("play", &["Space"], "Play/Stop"),
     // **the transport's two buttons**: play or pause where it stands, and
     // stop, which goes back to the position cursor
-    verb("pause", &[], "Play or pause"),
+    verb("pause", &[], "Play/Pause"),
     verb("stop", &[], "Stop"),
-    toggle("loop", &["L"], "Loop, on or off"),
+    toggle("loop", &["L"], "Loop"),
     verb("to_start", &["Home"], "Go to start"),
     verb("to_end", &["End"], "Go to end"),
     verb("cursor_back", &["Left"], "Move cursor back"),
@@ -331,7 +331,7 @@ pub const WINDOW: &[Verb] = &[
     verb("join", &["J"], "Join"),
     // the snap-to-grid switch: a drag, a paste, a split and step entry land
     // on the grid while it is on, where the hand puts them while it is off
-    toggle("snap", &["G"], "Snap to grid, on or off"),
+    toggle("snap", &["G"], "Snap to grid"),
     // the grid they land on, the window's own
     choice("grid", "grid_whole", &[], "Whole note"),
     choice("grid", "grid_half", &[], "Half note"),
@@ -358,7 +358,7 @@ pub const WINDOW: &[Verb] = &[
     choice("theme", "theme_light", &[], "Light"),
     choice("theme", "theme_dark", &[], "Dark"),
     choice("theme", "theme_system", &[], "System"),
-    verb("theme_toggle", &[], "Light or dark"),
+    verb("theme_toggle", &[], "Light/Dark theme"),
     // what the window's time ruler counts in, the window's own
     choice("ruler", "ruler_beats", &[], "Bars and beats"),
     choice("ruler", "ruler_time", &[], "Minutes and seconds"),
@@ -389,9 +389,9 @@ pub const WINDOW: &[Verb] = &[
     ),
     choice("ruler", "ruler_timecode_60", &[], "Timecode, 60 fps"),
     // how the views follow the playing cursor, the window's own
-    choice("follow", "follow_off", &[], "No following"),
-    choice("follow", "follow_page", &[], "A page at a time"),
-    choice("follow", "follow_continuous", &[], "Continuously"),
+    choice("follow", "follow_off", &[], "Off"),
+    choice("follow", "follow_page", &[], "By page"),
+    choice("follow", "follow_continuous", &[], "Continuous"),
     // the strip with everything on the time axis, the window's own
     toggle("overview", &[], "Overview"),
     // the lines of the grid down the views, the window's own
@@ -406,11 +406,11 @@ pub const AUDIO_SCOPE: &str = "audio";
 /// `toggle_panel:<name>`, a script's call reaching the window as its key or
 /// its menu entry would. A panel's own entry is the last with its name, a
 /// row of its scope with its label and its keys (`toggle_panel:mixer`).
-pub const SHOW_PANEL: Verb = verb("show_panel", &[], "Show a panel");
+pub const SHOW_PANEL: Verb = verb("show_panel", &[], "Show panel");
 /// A panel hidden, by its name ([`SHOW_PANEL`]).
-pub const HIDE_PANEL: Verb = verb("hide_panel", &[], "Hide a panel");
+pub const HIDE_PANEL: Verb = verb("hide_panel", &[], "Hide panel");
 /// A panel shown or hidden, by its name ([`SHOW_PANEL`]).
-pub const TOGGLE_PANEL: Verb = toggle("toggle_panel", &[], "Show or hide a panel");
+pub const TOGGLE_PANEL: Verb = toggle("toggle_panel", &[], "Show/Hide panel");
 
 /// Audio view presets; menu commands share the application's JSON verbs.
 pub const AUDIO: &[Verb] = &[
@@ -447,7 +447,7 @@ pub const AUDIO: &[Verb] = &[
     // the statistics of the take as it is, in the inspector under the list
     verb("analyze", &[], "Analyze statistics"),
     // the open files with nothing to save, all at once
-    verb("close_unchanged_files", &[], "Close the unchanged files"),
+    verb("close_unchanged_files", &[], "Close unchanged files"),
     choice("views", "view_spectrogram", &["S"], "Spectrogram"),
     choice("views", "view_both", &["B"], "Waveform and spectrogram"),
     // the three in turn, a button's: its icon is the one shown
@@ -463,10 +463,10 @@ pub const AUDIO: &[Verb] = &[
     verb("spectral_attenuate", &[], "Attenuate region"),
     verb("spectral_boost", &[], "Boost region"),
     verb("spectral_erase", &[], "Erase region"),
-    verb("spectral_fill", &[], "Fill region from around it"),
+    verb("spectral_fill", &[], "Fill region"),
     toggle("toggle_panel:spectral_edit", &[], "Spectral edit"),
     // the region alone: heard as the take plays, and measured
-    toggle("hear_region", &[], "Hear region alone"),
+    toggle("hear_region", &[], "Solo region"),
     verb("measure_region", &[], "Measure region"),
     // the level inside the waveform's peaks
     toggle("view_rms", &[], "RMS level"),
@@ -502,7 +502,7 @@ pub const SETTINGS_DEFAULT: Verb = verb("settings_default", &[], "Use as default
 /// can roll on past its contents has it -- the multitrack's regions, a
 /// roll's notes, a page's score -- where a take always ends with its last
 /// frame.
-pub const STOP_AT_END: Verb = toggle("stop_at_end", &["Shift+L"], "Stop at end, on or off");
+pub const STOP_AT_END: Verb = toggle("stop_at_end", &["Shift+L"], "Stop at end");
 
 /// The MIDI output the notes go out of, by its port's name.
 pub const MIDI_OUTPUT: Verb = verb("midi_output", &[], "MIDI output");
@@ -530,12 +530,12 @@ pub const MULTITRACK: &[Verb] = &[
     // a recording on the armed tracks, the bars counted or played before it
     // and the span it is kept to
     RECORD,
-    toggle("count_in", &[], "Count in before recording"),
-    toggle("pre_roll", &[], "Pre-roll before recording"),
-    toggle("punch", &[], "Punch in over the selection"),
+    toggle("count_in", &[], "Count-in"),
+    toggle("pre_roll", &[], "Pre-roll"),
+    toggle("punch", &[], "Punch in"),
     verb("arm", &["Alt+A"], "Arm for recording"),
     verb("record_safe", &[], "Record safe"),
-    verb("monitor", &[], "Next way to monitor the input"),
+    verb("monitor", &[], "Input monitoring"),
     // over the time range and the rows a sweep left
     verb("delete_time", &[], "Delete time"),
     verb("insert_time", &[], "Insert time"),
@@ -547,14 +547,14 @@ pub const MULTITRACK: &[Verb] = &[
     // what a box placed over another does to it: layers and a crossfade
     // are the multitrack's default, a replace the window's
     choice("overlap", "overlap_layer", &[], "Layer"),
-    choice("overlap", "overlap_replace", &[], "Replace what is behind"),
+    choice("overlap", "overlap_replace", &[], "Replace"),
     choice("overlap", "overlap_crossfade", &[], "Crossfade"),
     // a box with no fade of its own takes the multitrack's default
-    toggle("auto_fades", &[], "Automatic fades, on or off"),
+    toggle("auto_fades", &[], "Automatic fades"),
     // the track's curves under a box go where it goes
-    toggle("follows", &[], "Automation follows edits, on or off"),
+    toggle("follows", &[], "Automation follows edits"),
     // a box moves by whole grid steps, keeping how far off a line it sat
-    toggle("grid_relative", &[], "Relative grid, on or off"),
+    toggle("grid_relative", &[], "Relative grid"),
     // what the tracks' headers show, in the order they are laid out
     toggle("header_gain", &[], "Volume"),
     toggle("header_mute", &[], "Mute"),
@@ -575,31 +575,27 @@ pub const MULTITRACK: &[Verb] = &[
     // what holds them, what they show and read, and what they are related to
     verb("nudge_earlier", &["Alt+Left"], "Nudge earlier"),
     verb("nudge_later", &["Alt+Right"], "Nudge later"),
-    verb("spot", &[], "Spot to the cursor"),
-    verb("spot_stamp", &[], "Spot to the original time"),
+    verb("spot", &[], "Spot to cursor"),
+    verb("spot_stamp", &[], "Spot to original time"),
     verb("duplicate", &["Ctrl+D"], "Duplicate"),
     verb("repeat", &[], "Repeat..."),
-    verb("fill", &[], "Fill the range"),
-    verb("mute_regions", &["M"], "Mute or unmute"),
-    verb("lock_position", &[], "Lock the position"),
-    verb("lock_length", &[], "Lock the length"),
-    verb("lock_all", &[], "Lock everything"),
+    verb("fill", &[], "Fill range"),
+    verb("mute_regions", &["M"], "Mute"),
+    verb("lock_position", &[], "Lock position"),
+    verb("lock_length", &[], "Lock length"),
+    verb("lock_all", &[], "Lock all"),
     verb("unlock", &[], "Unlock"),
-    verb("trim_to_range", &[], "Trim to the range"),
-    verb("trim_start", &[], "Trim the start to the cursor"),
-    verb("trim_end", &[], "Trim the end to the cursor"),
-    verb(
-        "slip_earlier",
-        &["Alt+Shift+Left"],
-        "Slip the content earlier",
-    ),
-    verb("slip_later", &["Alt+Shift+Right"], "Slip the content later"),
-    verb("align_start", &[], "Align the starts to the cursor"),
-    verb("align_end", &[], "Align the ends to the cursor"),
-    verb("align_snap", &[], "Align the snap points to the cursor"),
-    verb("snap_point", &[], "Set the snap point at the cursor"),
-    verb("split_grid", &[], "Split at the grid"),
-    verb("split_transients", &[], "Split at the transients"),
+    verb("trim_to_range", &[], "Trim to range"),
+    verb("trim_start", &[], "Trim start to cursor"),
+    verb("trim_end", &[], "Trim end to cursor"),
+    verb("slip_earlier", &["Alt+Shift+Left"], "Slip content earlier"),
+    verb("slip_later", &["Alt+Shift+Right"], "Slip content later"),
+    verb("align_start", &[], "Align starts to cursor"),
+    verb("align_end", &[], "Align ends to cursor"),
+    verb("align_snap", &[], "Align snap points to cursor"),
+    verb("snap_point", &[], "Set snap point at cursor"),
+    verb("split_grid", &[], "Split at grid"),
+    verb("split_transients", &[], "Split at transients"),
     verb("strip_silence", &[], "Strip silence..."),
     // the shape of the fades of the boxes held, from silence and to it
     choice("fade_in", "fade_in_equal_power", &[], "Equal power"),
@@ -613,46 +609,36 @@ pub const MULTITRACK: &[Verb] = &[
     choice("fade_out", "fade_out_squared", &[], "Squared"),
     choice("fade_out", "fade_out_cubed", &[], "Cubed"),
     verb("reverse", &[], "Reverse"),
-    verb("keep_pitch", &[], "Keep the pitch"),
-    verb("keep_formants", &[], "Keep the formants"),
+    verb("keep_pitch", &[], "Keep pitch"),
+    verb("keep_formants", &[], "Keep formants"),
     // how a box kept at its pitch is read while the multitrack plays, the
     // multitrack's default: the phase vocoder's real-time variant, or WSOLA,
     // a simpler algorithm
-    choice(
-        "real_time_stretch",
-        "stretch_vocoder",
-        &[],
-        "Phase vocoder, real-time variant",
-    ),
-    choice(
-        "real_time_stretch",
-        "stretch_wsola",
-        &[],
-        "WSOLA, simpler and lighter",
-    ),
+    choice("real_time_stretch", "stretch_vocoder", &[], "Phase vocoder"),
+    choice("real_time_stretch", "stretch_wsola", &[], "WSOLA"),
     verb("channels_normal", &[], "Channels as recorded"),
-    verb("channels_swap", &[], "Swap the channels"),
+    verb("channels_swap", &[], "Swap channels"),
     verb("channels_mono", &[], "Mono"),
     verb("channels_left", &[], "Left only"),
     verb("channels_right", &[], "Right only"),
-    verb("polarity", &[], "Invert the polarity"),
+    verb("polarity", &[], "Invert polarity"),
     verb("region_midi_output", &[], "MIDI output"),
     verb("normalize", &[], "Normalize"),
     verb("paste_attributes", &[], "Paste attributes"),
-    verb("propagate", &[], "Propagate to the same source"),
-    verb("replace_source", &[], "Replace the source"),
-    verb("replace_source_all", &[], "Replace the source everywhere"),
+    verb("propagate", &[], "Propagate to same source"),
+    verb("replace_source", &[], "Replace source"),
+    verb("replace_source_all", &[], "Replace source everywhere"),
     verb("group", &["Ctrl+G"], "Group"),
     verb("ungroup", &["Ctrl+Shift+G"], "Ungroup"),
     verb("regroup", &[], "Regroup"),
-    verb("link", &[], "Link the copies"),
+    verb("link", &[], "Link copies"),
     verb("unique", &[], "Make unique"),
     verb("timebase_time", &[], "Fixed in time"),
-    verb("timebase_beats", &[], "Fixed on the beats"),
-    verb("timebase_stretched", &[], "Fixed on the beats, stretched"),
+    verb("timebase_beats", &[], "Fixed on beats"),
+    verb("timebase_stretched", &[], "Fixed on beats, stretched"),
     verb("add_track", &[], "Add track"),
-    verb("add_notes_track", &[], "Add track of notes"),
-    verb("add_notes", &[], "Add box of notes"),
+    verb("add_notes_track", &[], "Add notes track"),
+    verb("add_notes", &[], "Add notes box"),
     // files brought in as sources and placed at the mark, File > Import:
     // each asks which files, then what to do with them
     verb("import_audio", &["Ctrl+Shift+I"], "Audio file..."),
@@ -678,10 +664,10 @@ pub const MULTITRACK: &[Verb] = &[
     toggle("toggle_panel:markers", &[], "Markers"),
     // the changes of the tempo and the meter, and the verbs over them
     toggle("toggle_panel:tempo", &[], "Tempo and meter"),
-    verb("set_tempo", &[], "Tempo change here"),
-    verb("remove_tempo", &[], "Remove the tempo change"),
-    verb("set_meter", &[], "Meter change here"),
-    verb("remove_meter", &[], "Remove the meter change"),
+    verb("set_tempo", &[], "Add tempo change"),
+    verb("remove_tempo", &[], "Remove tempo change"),
+    verb("set_meter", &[], "Add meter change"),
+    verb("remove_meter", &[], "Remove meter change"),
     // the entries of the history, as a list beside the work
     toggle("toggle_panel:history", &[], "History"),
     // the two boxes that cross at the one held, each over its own row
@@ -693,47 +679,47 @@ pub const MULTITRACK: &[Verb] = &[
     // a track soloed lets go of every other solo
     toggle("solo_exclusive", &[], "Exclusive solo"),
     // the routing: buses, outputs, inputs, sends, groups and folders
-    verb("add_bus", &[], "Add a bus"),
-    verb("set_output", &[], "Set the output"),
-    verb("set_input", &[], "Set the input"),
-    verb("add_send", &[], "Add a send"),
-    verb("set_send", &[], "Set a send"),
-    verb("remove_send", &[], "Remove a send"),
-    verb("new_bus", &[], "New bus from a send"),
+    verb("add_bus", &[], "Add bus"),
+    verb("set_output", &[], "Set output"),
+    verb("set_input", &[], "Set input"),
+    verb("add_send", &[], "Add send"),
+    verb("set_send", &[], "Set send"),
+    verb("remove_send", &[], "Remove send"),
+    verb("new_bus", &[], "New bus from send"),
     verb("make_group", &[], "New group"),
-    verb("rename_track", &[], "Rename the track"),
-    verb("comment_track", &[], "Comment on the track"),
+    verb("rename_track", &[], "Rename track"),
+    verb("comment_track", &[], "Track comment"),
     verb("make_folder", &[], "New folder"),
-    verb("set_folder", &[], "Take out of the group"),
-    verb("folder_sum", &[], "Convert between group and folder"),
-    verb("folder_view", &[], "Show the sum or the minimap"),
-    verb("measure_sum", &[], "Measure the sum"),
-    verb("fold", &[], "Fold or unfold the folders"),
+    verb("set_folder", &[], "Remove from group"),
+    verb("folder_sum", &[], "Convert group/folder"),
+    verb("folder_view", &[], "Sum/Minimap"),
+    verb("measure_sum", &[], "Measure sum"),
+    verb("fold", &[], "Fold/Unfold folders"),
     // the tracks held by their headers, put in order, and out of sight
     verb("hold_tracks", &[], "Hold tracks"),
     verb("move_tracks", &[], "Move tracks"),
-    verb("hide_tracks", &[], "Hide the tracks held"),
-    verb("show_every_track", &[], "Show every track"),
+    verb("hide_tracks", &[], "Hide selected tracks"),
+    verb("show_every_track", &[], "Show all tracks"),
     verb("solo_safe", &[], "Solo safe"),
-    verb("set_meter_tap", &[], "Where the meter reads"),
-    verb("set_master_width", &[], "The master's width"),
+    verb("set_meter_tap", &[], "Meter point"),
+    verb("set_master_width", &[], "Master width"),
     // link sets: links sharing edits and mix, VCAs, and the window's
     // quick link over the tracks held
-    verb("make_link", &[], "Link the held tracks"),
-    verb("set_link", &[], "Set a link"),
-    verb("remove_link", &[], "Remove a link"),
-    verb("make_vca", &[], "VCA over the held tracks"),
+    verb("make_link", &[], "Link selected tracks"),
+    verb("set_link", &[], "Set link"),
+    verb("remove_link", &[], "Remove link"),
+    verb("make_vca", &[], "VCA for selected tracks"),
     toggle("quick_link", &["Alt+L"], "Quick link"),
     verb("analyze", &[], "Analyze statistics"),
     // what is done with the sources chosen in that list, and with the ones
     // no box reads: the list's two menus and File > Sources
-    verb("place_sources", &[], "Place at the cursor"),
-    verb("open_source", &[], "Open the source"),
-    verb("select_source_boxes", &[], "Select its boxes"),
-    verb("find_source", &[], "Find the missing file..."),
-    verb("remove_sources", &[], "Remove from the multitrack..."),
-    verb("select_unused_sources", &[], "Select the unused"),
-    verb("remove_unused_sources", &[], "Remove the unused..."),
+    verb("place_sources", &[], "Place at cursor"),
+    verb("open_source", &[], "Open source"),
+    verb("select_source_boxes", &[], "Select boxes"),
+    verb("find_source", &[], "Find missing file..."),
+    verb("remove_sources", &[], "Remove from multitrack..."),
+    verb("select_unused_sources", &[], "Select unused"),
+    verb("remove_unused_sources", &[], "Remove unused..."),
     // **renders**: a form over the axes, its two presets for files and the
     // one that lands in place, the boxes held glued, a track frozen, and
     // a box's processes forgotten over the render they left
@@ -742,18 +728,18 @@ pub const MULTITRACK: &[Verb] = &[
     verb("stems", &[], "Stems..."),
     verb("render_in_place", &[], "Render in place..."),
     verb("glue", &[], "Glue"),
-    verb("freeze", &[], "Freeze the track"),
-    verb("unfreeze", &[], "Unfreeze the track"),
-    verb("clear_processes", &[], "Clear the processes"),
+    verb("freeze", &[], "Freeze track"),
+    verb("unfreeze", &[], "Unfreeze track"),
+    verb("clear_processes", &[], "Clear processes"),
     // **the multitrack's time and takes**: a track's axis, inputs and
     // automation mode, templates, mix snapshots, sections and the chain,
     // trim curves, curve regions and comping
     verb("track_timebase_time", &[], "Track fixed in time"),
-    verb("track_timebase_beats", &[], "Track fixed on the beats"),
+    verb("track_timebase_beats", &[], "Track fixed on beats"),
     verb(
         "track_timebase_stretched",
         &[],
-        "Track fixed on the beats, stretched",
+        "Track fixed on beats, stretched",
     ),
     verb("record_inputs", &[], "Record inputs..."),
     // which of the MIDI inputs is heard and recorded, chosen from their list
@@ -768,40 +754,36 @@ pub const MULTITRACK: &[Verb] = &[
     verb("automation_latch", &[], "Latch"),
     verb("automation_write", &[], "Write"),
     verb("automation_trim", &[], "Trim"),
-    verb("save_template", &[], "Save as a template..."),
-    verb("add_from_template", &[], "New track from a template..."),
-    verb("take_snapshot", &[], "Take a snapshot"),
-    verb("recall_snapshot", &[], "Recall the last snapshot"),
-    verb("remove_snapshot", &[], "Remove a snapshot"),
-    verb("add_section", &[], "Section from the selection"),
-    verb("copy_section", &[], "Copy the section to the cursor"),
-    verb("delete_section", &[], "Delete the section"),
-    verb("set_chain", &[], "Set the chain"),
-    toggle("play_chain", &[], "Play the chain"),
-    verb("flatten_chain", &[], "Flatten the chain"),
-    verb("curve_enable", &[], "Turn curves on or off"),
-    verb("curve_arm", &[], "Arm curves to write"),
+    verb("save_template", &[], "Save as template..."),
+    verb("add_from_template", &[], "New track from template..."),
+    verb("take_snapshot", &[], "Take snapshot"),
+    verb("recall_snapshot", &[], "Recall last snapshot"),
+    verb("remove_snapshot", &[], "Remove snapshot"),
+    verb("add_section", &[], "Section from selection"),
+    verb("copy_section", &[], "Copy section to cursor"),
+    verb("delete_section", &[], "Delete section"),
+    verb("set_chain", &[], "Set chain"),
+    toggle("play_chain", &[], "Play chain"),
+    verb("flatten_chain", &[], "Flatten chain"),
+    verb("curve_enable", &[], "Enable/Disable curves"),
+    verb("curve_arm", &[], "Arm curves"),
     verb("curve_remove", &[], "Remove curves"),
-    verb("add_trim", &[], "Add a trim curve"),
-    verb("coalesce_trims", &[], "Coalesce the trims"),
-    verb("make_curve_region", &[], "Curve region from the selection"),
-    verb(
-        "copy_curve_regions",
-        &[],
-        "Copy curve regions to the cursor",
-    ),
+    verb("add_trim", &[], "Add trim curve"),
+    verb("coalesce_trims", &[], "Coalesce trims"),
+    verb("make_curve_region", &[], "Curve region from selection"),
+    verb("copy_curve_regions", &[], "Copy curve regions to cursor"),
     verb("link_curve_regions", &[], "Link curve regions"),
     verb("unlink_curve_regions", &[], "Unlink curve regions"),
     verb("dissolve_curve_regions", &[], "Dissolve curve regions"),
-    verb("promote", &[], "Promote to the comp"),
-    verb("move_seam", &[], "Move a seam"),
-    verb("play_lane", &[], "Play the next take lane"),
+    verb("promote", &[], "Promote to comp"),
+    verb("move_seam", &[], "Move seam"),
+    verb("play_lane", &[], "Play next take lane"),
     // the box held of the comp read from the next take over its span
     verb("next_alternate", &["Alt+T"], "Next alternate"),
     verb("explode_lanes", &[], "Explode take lanes"),
     verb("collapse_tracks", &[], "Collapse tracks into lanes"),
-    verb("crop_to_comp", &[], "Crop to the comp"),
-    verb("show_lanes", &[], "Show or hide the take lanes"),
+    verb("crop_to_comp", &[], "Crop to comp"),
+    verb("show_lanes", &[], "Show/Hide take lanes"),
     // a box of samples is the audio editor's view of its take, and is drawn
     // as either of that view's pictures
     choice("views", "view_wave", &["W"], "Waveform"),
@@ -830,9 +812,9 @@ pub const NOTES: &[Verb] = &[
     HIDE_PANEL,
     TOGGLE_PANEL,
     // one note at a time in a line: a gesture shortens what it covers
-    toggle("monophonic", &["M"], "Edit monophonically, on or off"),
+    toggle("monophonic", &["M"], "Monophonic editing"),
     // the part of the sequence the box it was opened from plays, or all of it
-    toggle("keep_to_box", &[], "Keep to the box"),
+    toggle("keep_to_box", &[], "Keep to box"),
     // the inspector of the selected notes and the list of the events,
     // beside the roll
     toggle("toggle_panel:events", &[], "Events and inspector"),
@@ -843,10 +825,10 @@ pub const NOTES: &[Verb] = &[
     toggle("toggle_panel:markers", &[], "Markers"),
     // the changes of the tempo and the meter, and the verbs over them
     toggle("toggle_panel:tempo", &[], "Tempo and meter"),
-    verb("set_tempo", &[], "Tempo change here"),
-    verb("remove_tempo", &[], "Remove the tempo change"),
-    verb("set_meter", &[], "Meter change here"),
-    verb("remove_meter", &[], "Remove the meter change"),
+    verb("set_tempo", &[], "Add tempo change"),
+    verb("remove_tempo", &[], "Remove tempo change"),
+    verb("set_meter", &[], "Add meter change"),
+    verb("remove_meter", &[], "Remove meter change"),
     // the entries of the history, as a list beside the work
     toggle("toggle_panel:history", &[], "History"),
     verb("unjoin", &["Shift+J"], "Unjoin"),
@@ -917,11 +899,11 @@ pub const NOTES: &[Verb] = &[
     choice("color", "color_staff", &[], "Color by staff"),
     choice("color", "color_part", &[], "Color by part"),
     // how a part writes its polyphony: the same music, written two ways
-    choice("writing", "write_voices", &[], "Write polyphony in voices"),
-    choice("writing", "write_ties", &[], "Write polyphony with ties"),
+    choice("writing", "write_voices", &[], "Polyphony in voices"),
+    choice("writing", "write_ties", &[], "Polyphony with ties"),
     // the marks a page writes over the selected notes
     verb("slur", &["S"], "Slur"),
-    verb("slur_join", &["Shift+S"], "Slur joined or attacked"),
+    verb("slur_join", &["Shift+S"], "Toggle slur attack"),
     verb("tie", &["T"], "Tie"),
     verb("staccato", &["."], "Staccato"),
     verb("tenuto", &["-"], "Tenuto"),
@@ -957,11 +939,7 @@ pub const EDITOR: &[Verb] = &[
         "Evaluate line or selection",
     ),
     verb("evaluate_block", &["Ctrl+Enter"], "Evaluate block"),
-    toggle(
-        "eval_paragraph",
-        &[],
-        "Evaluate contiguous lines as one block",
-    ),
+    toggle("eval_paragraph", &[], "Evaluate contiguous lines"),
     verb("interrupt", &["Ctrl+."], "Interrupt"),
     verb("restart", &[], "Restart session"),
     verb("environments", &[], "Python environments..."),
@@ -995,15 +973,11 @@ pub const SCORE: &[Verb] = &[
     toggle("toggle_panel:history", &[], "History"),
     STOP_AT_END,
     METRONOME,
-    toggle("entry", &["N"], "Note entry on or off"),
+    toggle("entry", &["N"], "Note entry"),
     // over the selection: what note entry's own rows, read first while the
     // window is in it, give the cursor and the note written
-    verb(
-        "delete",
-        &["Delete", "Backspace"],
-        "Delete what is selected",
-    ),
-    verb("deselect", &["Escape"], "Select nothing"),
+    verb("delete", &["Delete", "Backspace"], "Delete"),
+    verb("deselect", &["Escape"], "Deselect all"),
     verb("select_left", &["Left"], "Select previous item"),
     verb("select_right", &["Right"], "Select next item"),
     verb("step_up", &["Up"], "Step up"),
@@ -1034,7 +1008,7 @@ pub const SCORE: &[Verb] = &[
 /// **Note entry's keys**: the letters write, and the window's digits choose
 /// the value.
 pub const NOTE_ENTRY: &[Verb] = &[
-    toggle("entry", &["N"], "Note entry on or off"),
+    toggle("entry", &["N"], "Note entry"),
     verb("entry_off", &["Escape"], "Leave note entry"),
     verb("pitch_a", &["A"], "Write A"),
     verb("pitch_b", &["B"], "Write B"),
@@ -1208,7 +1182,7 @@ mod tests {
             ("Open file...", "Open File..."),
             ("Up an octave", "Up an Octave"),
             ("Go to start", "Go to Start"),
-            ("Snap to grid, on or off", "Snap to Grid, On or Off"),
+            ("Snap to grid", "Snap to Grid"),
             ("Sixty-fourth note", "Sixty-Fourth Note"),
             ("Convert to MIDI 2.0", "Convert to MIDI 2.0"),
             ("Evaluate line or selection", "Evaluate Line or Selection"),
@@ -1259,7 +1233,7 @@ mod tests {
             assert!(find(WINDOW, v.name).is_none(), "{} is the window's", v.name);
         }
         assert_eq!(label(MULTITRACK, "view_all"), "Zoom to fit");
-        assert_eq!(label(MULTITRACK, "stop_at_end"), "Stop at end, on or off");
+        assert_eq!(label(MULTITRACK, "stop_at_end"), "Stop at end");
         assert_eq!(label(MULTITRACK, "make_coffee"), "Make coffee");
     }
 

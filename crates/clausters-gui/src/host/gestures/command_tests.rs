@@ -485,7 +485,7 @@ fn a_track_s_context_menu_shows_its_curves_one_at_a_time() {
         [
             "Rename",
             "New Track",
-            "New Track of Notes",
+            "New Notes Track",
             "New Group",
             "New Folder",
             "",

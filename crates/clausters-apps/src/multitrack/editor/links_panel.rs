@@ -168,12 +168,12 @@ impl MultitrackEditor {
             (
                 LINK_HELD.into(),
                 "button",
-                props(&[("label", json!("Link the held tracks"))]),
+                props(&[("label", json!("Link selected tracks"))]),
             ),
             (
                 VCA.into(),
                 "button",
-                props(&[("label", json!("VCA over the held tracks"))]),
+                props(&[("label", json!("VCA for selected tracks"))]),
             ),
             (
                 QUICK.into(),

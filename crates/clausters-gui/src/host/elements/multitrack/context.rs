@@ -369,10 +369,7 @@ impl Multitrack {
             Item::Stack => {
                 return vec![
                     Entry::action("New Track", &format!("{ADD_TRACK}:{}", self.tracks.len())),
-                    Entry::action(
-                        "New Track of Notes",
-                        &format!("{BESIDE}:{ADD_NOTES_TRACK}::1"),
-                    ),
+                    Entry::action("New Notes Track", &format!("{BESIDE}:{ADD_NOTES_TRACK}::1")),
                     Entry::action("New Group", MAKE_GROUP),
                     Entry::action("New Folder", MAKE_FOLDER),
                     Entry::separator(),
@@ -404,7 +401,7 @@ impl Multitrack {
         // **a new row above or below it**, at its level
         let mut out: Vec<Entry> = [
             ("New Track", "add_track"),
-            ("New Track of Notes", ADD_NOTES_TRACK),
+            ("New Notes Track", ADD_NOTES_TRACK),
             ("New Group", MAKE_GROUP),
             ("New Folder", MAKE_FOLDER),
         ]
@@ -563,7 +560,7 @@ impl Multitrack {
                 };
                 out.push(Entry::action(view, &format!("{FOLDER_VIEW}:{track}")));
                 out.push(Entry::action(
-                    "Measure the Sum",
+                    "Measure Sum",
                     &format!("{MEASURE_SUM}:{track}"),
                 ));
             }

@@ -86,10 +86,10 @@ pub const PAE: FileType = FileType::new("Plaine & Easie", &["pae"]);
 /// **What a roll is saved as**, each kind named with what it keeps: the
 /// sequence's own file first, then the ones a copy is written in.
 pub const SEQUENCE_SAVES: &[FileType] = &[
-    FileType::new("Sequence, all of it", EVENTS.extensions),
-    FileType::new("MIDI file, as it is played", SMF.extensions),
-    FileType::new("MIDI 2.0 clip, as it is played", CLIP.extensions),
-    FileType::new("MEI, as it is written", MEI.extensions),
+    FileType::new("Sequence", EVENTS.extensions),
+    FileType::new("MIDI file", SMF.extensions),
+    FileType::new("MIDI 2.0 clip", CLIP.extensions),
+    FileType::new("MEI", MEI.extensions),
 ];
 /// The same for a roll of a MIDI file, saved as one.
 pub const SMF_SAVES: &[FileType] = &[
@@ -216,6 +216,8 @@ pub const DITHERS: [(&str, Dither); 3] = [
     ("Triangular", Dither::Triangular),
     ("Noise shaped", Dither::Shaped),
 ];
+/// What a dither's field says under the pointer: it waits for these depths.
+pub const DITHER_TIP: &str = "For 16 and 8 bits";
 /// The words of [`DITHERS`].
 pub const DITHER_WORDS: [&str; 3] = [DITHERS[0].0, DITHERS[1].0, DITHERS[2].0];
 

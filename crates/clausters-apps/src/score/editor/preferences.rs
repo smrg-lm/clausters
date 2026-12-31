@@ -25,7 +25,7 @@ pub fn sections() -> Vec<Section> {
                 "Layout",
                 &[
                     (View::Page.word(), "Pages"),
-                    (View::Continuous.word(), "One continuous system"),
+                    (View::Continuous.word(), "Continuous"),
                 ],
                 View::Page.word(),
             )],

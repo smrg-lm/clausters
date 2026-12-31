@@ -181,7 +181,7 @@ The Process menu edits the region and leaves the rest of the sound as it is:
   past it. No time is removed. In a dense passage
   what is around it is loud, and little goes: to take a region out whatever is
   around it, attenuate it by 60 dB.
-- **Fill region from around it** forgets what the region held and carries on
+- **Fill region** forgets what the region held and carries on
   the sound on both sides of it: for a click, a cough or a dropout. It is the
   slowest of them, and is for short stretches; a longer one than it can do is
   refused with the length it can. On a time selection select what is damaged,
@@ -200,7 +200,7 @@ width. Each edit is one step of the history, on the channels chosen.
 
 A region is also a sound of its own:
 
-- **Hear region alone** plays the take with everything else silent. It stays on
+- **Solo region** plays the take with everything else silent. It stays on
   until you turn it off, and each region you select is heard in its turn; with
   no region selected, the switch still on, the take is heard whole. The
   play button, the loop and the cursor work as always.

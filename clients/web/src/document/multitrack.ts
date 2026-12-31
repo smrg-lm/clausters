@@ -3202,8 +3202,8 @@ export class Multitrack implements CurveHolder {
      * below in quality. A render that reads as heard reads with it too; one
      * read offline reads with the phase vocoder's offline variant whatever
      * this says. The vocoder unless set; set like any edit -- recorded, and
-     * heard by every window over it (the Region menu's Stretch while
-     * playing).
+     * heard by every window over it (the Region menu's Real-time
+     * stretch).
      */
     get realTimeStretch(): "vocoder" | "wsola" {
         const chosen = (this.#whole().defaults as Extra).real_time_stretch;

@@ -1948,7 +1948,7 @@ code that keeps it lives.
   on the screen, since the next one to show was gone too.)*
 
 - **A Save over a file that would lose something asks first** (`Save over
-  this file?`: Save as..., Cancel, Save over it, with Cancel the default).
+  this file?`: Save as..., Cancel, Overwrite, with Cancel the default).
   Something is lost when another program changed the file since the window
   read it, or when the file holds what the window does not write: a MIDI
   file's tracks and everything in it that is not a note where the merge
@@ -2137,6 +2137,18 @@ code that keeps it lives.
   its strip, a roll's black-key rows on its white ones. A row of tools ends in
   a line, as the menu bar over it does. A color of a view is a role of the
   theme, checked in the two looks.
+- **A label is the name of its option.** An entry of a menu, a field of a
+  dialog or a panel, a value of either and a preference say what the option
+  *is*, brief and exact, as a noun or a verb with its object ("Range",
+  "Destination", "Tracks pre-fader", "Zoom to selection"): never a question,
+  a sentence, an article, "on or off", or how the field is typed. A switch is
+  named by what it turns on. What the option does or how it is typed, where
+  the name leaves it open, is its tip (`forms::Spec::tip`, `Row::helped`,
+  which a panel shows as a tip and the preferences under the row), and the
+  rest is the manual's. Only an alert dialog asks, in its title. A label of a
+  new application is held to it by
+  `forms::tests::a_label_is_the_name_of_its_option`, which walks the verb
+  table, the dialogs and the preferences.
 - **A dialog keeps its title and its buttons in a window too short for it.**
   Its fields scroll between them (a `plane` that hugs, `forms::dialog`), and
   Tab brings the field it reaches into view.
@@ -2644,7 +2656,7 @@ code that keeps it lives.
   A note selected that stops being taken, by the part, the channel or the voice
   edited, is let go, so no verb acts on a note drawn faint.
   The part follows the box as it is trimmed, slipped, stretched or walked by the
-  history. The switch (Edit > Keep to the box) is the window's, on as it opens,
+  history. The switch (Edit > Keep to box) is the window's, on as it opens,
   recorded nowhere and refused by a roll of no box. Checked by
   `a_roll_keeps_to_the_part_its_box_plays` and
   `a_roll_of_a_part_edits_the_notes_that_begin_in_it`.
@@ -2841,7 +2853,7 @@ code that keeps it lives.
 - **A region alone is one sound, whatever is done with it.** It is what a cut of
   the region takes out, rendered into a file: the take with the region cut and
   the region alone add up to the take. It sounds up to one analysis window past
-  the region on each side. Hearing it alone (Process > Hear region alone) is the
+  the region on each side. Hearing it alone (Process > Solo region) is the
   window's switch and no edit: the transport, the loop and the cursor do what
   they do over the take, the rest of which is silent, and a region selected while
   it is on is rendered as the hand lets go, the one before heard until then: what
@@ -2911,9 +2923,9 @@ code that keeps it lives.
   | Add a curve: a channel's (CC 1, CC 11, bend, pressure) or the selected notes' (bend, pressure, timbre); remove the curve shown | one entry, one point at the parameter's resting value; a channel's on the channel edited, else the first selected note's | the same | | what the format cannot say, with why (under MPE a channel's bend); a note that has one of the kind; no curve shown | `under_mpe_a_notes_timbre_is_added_and_a_channel_bend_refused`, `a_curve_is_removed_by_its_name_and_not_added_twice`, `a_channel_curve_goes_on_the_channel_edited` |
   | The channel edited: all, or 1 to 16 (the Edit menu's Channel) | what a press, a selection and the velocity lane take, and what a note drawn or pasted and a channel's curve added land on; the window's, recorded nowhere; every channel at first | refused: a page is edited a voice at a time | | under MPE, where a channel is one note's | `a_roll_in_midi_mode_edits_the_channel_chosen`, `the_midi_mode_edits_the_channel_chosen` |
 | Show system, part or staff; edit the staff above or below; voices 1 to 4 | refused: switch to notation mode first | what is shown and the voice edited, the window's, recorded nowhere | | past the top or the bottom staff | `the_notation_mode_shows_a_staff_and_edits_a_voice_of_it` |
-  | Write polyphony in voices or with ties | refused | every part written so, one entry; nothing heard changes | | | `a_note_in_notation_mode_is_written_and_its_sound_derived` |
+  | Polyphony in voices or with ties | refused | every part written so, one entry; nothing heard changes | | | `a_note_in_notation_mode_is_written_and_its_sound_derived` |
   | The panel: the inspector and the list of events (View menu) | the selected notes' time, length, pitch, velocity and channel; every event, its time as bar and beat | the same, a row with its written value, staff and voice; a value typed lands as the mode writes it | as Draw, for a value typed | no note selected, for a value typed | `the_panel_follows_the_roll_and_edits_through_it`, `the_inspector_shows_what_the_selection_shares_and_a_change_of_what_it_does_not`, `a_change_moves_every_note_by_the_same`, `a_value_typed_is_reported_on_every_selected_note`, `a_roll_that_tells_its_marks_says_each_change_once` |
-  | Keep to the box (the Edit menu) | the notes that begin in what the box plays, or the whole sequence; the window's, recorded nowhere | the same | the notes out of the part are left as they are | a roll opened from no box | `the_box_switch_is_the_window_s_and_a_roll_of_no_box_refuses_it` |
+  | Keep to box (the Edit menu) | the notes that begin in what the box plays, or the whole sequence; the window's, recorded nowhere | the same | the notes out of the part are left as they are | a roll opened from no box | `the_box_switch_is_the_window_s_and_a_roll_of_no_box_refuses_it` |
   | Notation mode (the Notation menu's first entry) | asks what the page needs and the sequence does not say, and shows the page; no note changes | back to events mode | | a sequence written for MIDI; while it records; a meter that is not one | `the_notation_mode_shows_a_take_as_its_page_and_leaves_it`, `an_edit_in_notation_mode_leaves_the_rest_of_the_take_as_played`, `midi_has_no_notation_mode`, `the_notation_mode_asks_once_for_what_is_not_said`, `a_script_turns_the_notation_mode_on_with_what_it_says`, `a_meter_that_is_not_one_is_refused_in_the_dialog`, `a_roll_asks_what_its_page_needs_before_the_notation_mode` |
   | Convert to sequence, to MIDI 1.0, to MPE, to MIDI 2.0 (the File menu) | a copy, in a roll of its own; the sequence unchanged | the same | | what the roll edits already; a curve the spec cannot say | `midi_converts_to_a_sequence_and_a_sequence_is_one`, `converting_a_page_to_midi_opens_a_copy_and_leaves_the_page` |
 - **A freed list leaves no pending picture request.** Closing or rebinding

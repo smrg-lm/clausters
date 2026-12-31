@@ -23,7 +23,7 @@ greeting("world")
 After evaluating it, `greeting` stays defined in the session: type
 `greeting("again")` in the editor and press `Shift+Enter`.
 
-With Session → Evaluate Contiguous Lines as a Block, `Ctrl+Enter` takes the
+With Session → Evaluate Contiguous Lines, `Ctrl+Enter` takes the
 lines around the cursor that no blank line separates, as one block:
 
 ```python

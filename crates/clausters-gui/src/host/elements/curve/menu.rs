@@ -86,7 +86,7 @@ impl Curve {
     pub(crate) fn entries_at(&self, name: &str, at: (f64, f64), input: &Input) -> Vec<Entry> {
         let mut out = Vec::new();
         if let Some(i) = self.point_under(at, input) {
-            let entry = Entry::action("Remove the Point", &format!("{REMOVE}:{name}:{i}"));
+            let entry = Entry::action("Remove Point", &format!("{REMOVE}:{name}:{i}"));
             out.push(if self.points.len() > points::LEAST_POINTS {
                 entry
             } else {

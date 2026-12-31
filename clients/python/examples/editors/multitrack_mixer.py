@@ -34,7 +34,7 @@ What to do in the window:
   takes it back. Down to nothing, the choice under the strip's meter set
   to *Pre* still reads the take, and *Post* reads silence.
 - **A cell of the routing grid** adds a send to that bus, or takes it away.
-- **The master's width**, the choice at its top: *Mono* folds the
+- **Master width**, the choice at its top: *Mono* folds the
   two tracks into one channel, heard in the middle, and *Stereo* puts them
   back; Ctrl+Z takes it back too.
 - **A folder**: press the first track's header, Ctrl+press the second's,
@@ -44,7 +44,7 @@ What to do in the window:
   go to it; turned off, the strip goes. A header dragged out from under
   the folder takes its track out, and dragged back under it puts it in.
   The folder's ``-`` folds the two tracks out of the stack and its ``+``
-  brings them back (Track > Fold or unfold the folders does it to every
+  brings them back (Track > Fold/Unfold folders does it to every
   folder), no edit and nothing heard otherwise.
 
 Run it as a script (``python multitrack_mixer.py``) or cell by cell

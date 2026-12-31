@@ -29,21 +29,17 @@ pub const METER: &str = "meter";
 /// each is of or by what it shows, with the verb that shows or hides it and
 /// its name in the preferences.
 pub const CONTROLS: [(&str, &str, &str); 11] = [
-    (GAIN, "header_gain", "Volume in the header"),
-    (MUTE, "header_mute", "Mute in the header"),
-    (SOLO, "header_solo", "Solo in the header"),
-    (
-        AUTOMATION,
-        "header_automation",
-        "Automation switch in the header",
-    ),
-    (EFFECTS, "header_effects", "Effects switch in the header"),
-    (ARM, "header_arm", "Arm in the header"),
-    (MONITOR, "header_monitor", "Input monitoring in the header"),
-    (PAN, "header_pan", "Pan in the header"),
-    (WIDTH, "header_width", "Width in the header"),
-    (LANES, "header_lanes", "Take lanes switch in the header"),
-    (METER, "header_meter", "Meter in the header"),
+    (GAIN, "header_gain", "Header volume"),
+    (MUTE, "header_mute", "Header mute"),
+    (SOLO, "header_solo", "Header solo"),
+    (AUTOMATION, "header_automation", "Header automation"),
+    (EFFECTS, "header_effects", "Header effects"),
+    (ARM, "header_arm", "Header arm"),
+    (MONITOR, "header_monitor", "Header input monitoring"),
+    (PAN, "header_pan", "Header pan"),
+    (WIDTH, "header_width", "Header width"),
+    (LANES, "header_lanes", "Header take lanes"),
+    (METER, "header_meter", "Header meter"),
 ];
 
 /// **Which controls the headers of a window show**: all of them, until a

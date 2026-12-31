@@ -720,7 +720,7 @@ fn region_menu(app: App) -> Vec<Value> {
     // how a box kept at its pitch is read while the multitrack plays: the
     // multitrack's default
     menu.push(sub(
-        "Stretch while playing",
+        "Real-time stretch",
         entries(&["stretch_vocoder", "stretch_wsola"]),
     ));
     menu.push(sub(
@@ -738,7 +738,7 @@ fn region_menu(app: App) -> Vec<Value> {
     menu.push(crate::transport::midi_output(
         scope(app),
         "region_midi_output",
-        "As Its Track",
+        "Same as Track",
     ));
     menu.push(sep());
     menu.extend(entries(&[

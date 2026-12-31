@@ -132,7 +132,7 @@ impl Asked {
                 Destination::NewLane => "Render to a new take lane",
             },
             Asked::Freeze { .. } => "Freeze",
-            Asked::MeasureSum { .. } => "Measure the sum",
+            Asked::MeasureSum { .. } => "Measure sum",
             Asked::Unfreeze { .. } => "Unfreeze",
             Asked::Process { .. } => "Process",
             Asked::ClearProcesses { .. } => "Clear processes",

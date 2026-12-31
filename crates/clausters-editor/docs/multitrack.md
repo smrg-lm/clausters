@@ -78,7 +78,7 @@ project's ([Files](files.md#where-an-application-writes-what-it-makes)).
   or removes the sources that nothing uses. File → Import and File → Sources
   have the same entries.
 
-  A file that was moved is found again with Find the missing file…, in the same
+  A file that was moved is found again with Find missing file…, in the same
   menu: choose where it is now, and the other missing files in that folder are
   found with it. Save the multitrack to keep it.
 
@@ -122,7 +122,7 @@ with the box back, a double click opens it again.
 
 ## Boxes
 
-**An empty box of notes** is made with Track → **Add box of notes**: over the
+**An empty box of notes** is made with Track → **Add notes box**: over the
 time range, or a bar long from the position cursor where none is selected. It
 goes on the track selected, or on a new one, and a double click opens it in the
 notes editor to write in it. Its beats and bars are the multitrack's where it
@@ -168,7 +168,7 @@ are drawn down the tracks.
 
 When a box is placed over another, **Edit → Overlap** says what happens:
 **Layer** keeps both as they are, and both are heard, whichever is drawn on
-top; **Crossfade** (the default) fades each box over the overlap; **Replace what is behind** cuts the box
+top; **Crossfade** (the default) fades each box over the overlap; **Replace** cuts the box
 underneath away where the new one covers it. Layer and Crossfade are saved
 with the multitrack; Replace is the window's.
 
@@ -286,30 +286,30 @@ step of the undo history. The same menu opens with the secondary button over
 a box. A verb that finds nothing to change says so in the status bar.
 
 - **Nudge earlier**, **Nudge later** (`Alt+Left`, `Alt+Right`) move the boxes
-  by one step of the grid. **Spot to the cursor** puts their start at the
-  position cursor; **Spot to the original time** puts each one back where its
+  by one step of the grid. **Spot to cursor** puts their start at the
+  position cursor; **Spot to original time** puts each one back where its
   recording was made, when the file says when that was: a Broadcast Wave's
   time reference, counted from a timeline that starts at midnight.
 - **Duplicate** (`Ctrl+D`) puts a copy right after the boxes; **Repeat...**
-  asks how many copies, and whether they are linked to the boxes; **Fill the
+  asks how many copies, and whether they are linked to the boxes; **Fill
   range** repeats them up to the end of the time range. The copies are what is
   selected afterwards, so a second `Ctrl+D` goes on from the first.
-- **Mute or unmute** (`M`).
+- **Mute** (`M`).
 - **Lock** holds a box's position, its length, or everything: a locked box
   shows a padlock before its name, refuses what would change what it holds,
   and the verbs over many boxes leave it out. **Unlock** lets go.
-- **Trim to the range**, **Trim the start to the cursor**, **Trim the end to
-  the cursor**. **Slip the content earlier**, **later** (`Alt+Shift+Left`,
+- **Trim to range**, **Trim start to cursor**, **Trim end to
+  cursor**. **Slip content earlier**, **later** (`Alt+Shift+Left`,
   `Alt+Shift+Right`) slide what a box plays under it, the box staying where
   it is.
-- **Align the starts**, **the ends** or **the snap points to the cursor**.
-  **Set the snap point at the cursor** marks the instant of the box that
+- **Align starts to cursor**, **ends** or **snap points**.
+  **Set snap point at cursor** marks the instant of the box that
   lands on the grid when it is moved or quantized. The position cursor is
   always somewhere: a multitrack opens with it at the start, so a verb to
   the cursor acts there until a click moves it.
-- **Split at the grid**, **Split at the transients** (where something starts
+- **Split at grid**, **Split at transients** (where something starts
   in its samples) and **Strip silence...**, which asks what is silent: a
-  threshold, the shortest silence and a pad kept at each edge of what stays.
+  threshold, the minimum silence and a pad kept at each edge of what stays.
   A silence at the start or the end of a box goes whole, and a box that is
   silent throughout goes with it.
 - **Fade in** and **Fade out** choose the shape of the boxes' fades
@@ -317,14 +317,14 @@ a box. A verb that finds nothing to change says so in the status bar.
 - **Reverse** plays the box backwards, and draws its picture mirrored;
   what is written over the picture (a peak figure, a ruler, the loudness
   numbers) still reads forwards.
-  **Keep the pitch** makes a change of its speed (a stretch, a change of
+  **Keep pitch** makes a change of its speed (a stretch, a change of
   tempo on a box fixed on the beats, stretched) change how long it lasts and
   not how high it sounds; off, the box plays as a tape does, higher when
   faster. A stretch turns it on. The inspector's **Pitch** transposes the
-  box by semitones whatever its speed, and **Keep the formants** keeps the
+  box by semitones whatever its speed, and **Keep formants** keeps the
   colour of a voice where it was when it is transposed. A box whose pitch is
   not its speed is heard while it plays, from wherever the transport is,
-  through the algorithm **Stretch while playing** chooses for the whole
+  through the algorithm **Real-time stretch** chooses for the whole
   multitrack: the **phase vocoder, real-time variant**, or **WSOLA**, a
   simpler algorithm at about half the cost and well below in quality (a
   chord roughened, an attack doubled), which moves the formants with the
@@ -334,24 +334,24 @@ a box. A verb that finds nothing to change says so in the status bar.
   **Channels** chooses how its channels reach the track: as recorded,
   swapped, both into one, the left only or the right only, and the box
   draws its channels as they reach the track (a swapped box shows the
-  right channel on top, a box of the left only shows one row); **Invert the
+  right channel on top, a box of the left only shows one row); **Invert
   polarity** turns its samples upside down. A box whose channels are mixed
   (both into one, a polarity inverted) is drawn as recorded and its label
   says `(mix)`. **Normalize** sets its level so
   its loudest sample reaches full scale.
 - **Paste attributes** writes the level, the fades and the curves of the box
-  copied last onto the selected ones; **Propagate to the same source** writes
-  them onto every box that plays the same file. **Replace the source** makes
+  copied last onto the selected ones; **Propagate to same source** writes
+  them onto every box that plays the same file. **Replace source** makes
   the boxes play the file chosen in the sources list instead;
   **everywhere**, every box that played theirs.
 - **Group** (`Ctrl+G`) makes the boxes one group, **Ungroup**
   (`Ctrl+Shift+G`) undoes it and **Regroup** makes the group last undone
-  again. **Link the copies** makes an edit to what one box plays (reverse,
+  again. **Link copies** makes an edit to what one box plays (reverse,
   channels, polarity, slip, its source) reach the others; **Make unique**
   undoes it. A copy is independent until it is linked.
 - **Timebase** says what a change of tempo does to the boxes: nothing
-  (**Fixed in time**), move them with their beat (**Fixed on the beats**), or
-  move and stretch them (**Fixed on the beats, stretched**).
+  (**Fixed in time**), move them with their beat (**Fixed on beats**), or
+  move and stretch them (**Fixed on beats, stretched**).
 
 ## Tracks
 
@@ -394,17 +394,17 @@ a box. A verb that finds nothing to change says so in the status bar.
   Curve**, **Add Pan Curve**, **Add Width Curve**, **Add Mute Curve**, and
   one per control of its instrument and of each of its effects, named by the
   instrument or the effect and the control, starting at the control's value); over a track it also makes a
-  **New Track**, a **New Track of Notes**, a **New Group** or a **New Folder** **Above** or **Below**
+  **New Track**, a **New Notes Track**, a **New Group** or a **New Folder** **Above** or **Below**
   it, at its level (below a group, after what the group holds; below a
   group's last track, still in the group), and puts the track in a group or
   takes it out. Under the last track it makes a **New Track**, a **New
-  Track of Notes**, a **New Group** or a **New Folder** (over the tracks held, or empty) at the end,
+  Notes Track**, a **New Group** or a **New Folder** (over the tracks held, or empty) at the end,
   and sets the rows' heights. Over a curve's own row, its header with it, the
   menu is that curve's: **Curve Active** turns it on or off, **Hide Curve**
   puts its row away, **Remove Curve** removes it, and after them comes the
   Track menu's **Curves**, over the curves held; the menu of a box or a track does the same for each of its curves
   under **Active Curves** and **Remove Curve**. Over a curve's point it
-  starts with **Remove the Point** (`Ctrl` and a click on it does the same; a
+  starts with **Remove Point** (`Ctrl` and a click on it does the same; a
   curve keeps two points, so of two neither is removed). Over a point, or over
   the line of a curve, on its row or on a box, come the **shapes** of the
   segment there, the one it has marked: **Linear**, **Exponential**,
@@ -420,14 +420,14 @@ a box. A verb that finds nothing to change says so in the status bar.
   menu's **Take lanes** come before the Track menu.
 - Inside the **time range** the menu is the range's, over its boxes and its
   curves' rows as over the space between, but over a curve's point, which
-  keeps its own: **Play or Stop**, **Loop**, **Zoom to the Selection**
+  keeps its own: **Play/Stop**, **Loop**, **Zoom to Selection**
   (`Shift+R`), **Cut**, **Copy**, **Delete**, **Delete Time**, **Insert
-  Time**, **Crop to Selection**, **Section From the Selection**, **Curve
-  Region From the Selection**, and the boxes held trimmed to it or filled
+  Time**, **Crop to Selection**, **Section From Selection**, **Curve
+  Region From Selection**, and the boxes held trimmed to it or filled
   across it. Nothing held is let go.
 - Over a **section** on the ruler, after its own entries (see
-  [The time ruler](applications.md#the-time-ruler)), **Copy the Section to
-  the Cursor** and **Delete the Section** act on that section, wherever the
+  [The time ruler](applications.md#the-time-ruler)), **Copy Section to
+  Cursor** and **Delete Section** act on that section, wherever the
   position cursor is.
 
 **The wheel** over the tracks zooms the time, and with `Shift` it scrolls the
@@ -515,7 +515,7 @@ box held.
   not what the effect listens to; the send is one more of its strip and of
   the routing grid, to be moved or turned down there, and goes with its bus
   when the effect listens to something else or is removed. A bus no track
-  writes says so in the list (*nothing feeds it*). With **Its own input**
+  writes says so in the list (*nothing feeds it*). With **Own input**
   the effect listens to what it is given, and a plugin with **None** does
   what it does with nothing connected. A stereo bus into a mono sidechain is
   listened to as the average of its sides. A freeze or a render of the track
@@ -626,7 +626,7 @@ pan or a send's level puts it back at its default: unity, or the centre.
   line: the dial of its level, which its tip and the status bar say, and the
   name of the bus. Pressed, the name opens the send's menu: its **tap**, *Pre
   effects*, *Pre fader* (heard whatever the fader says) or *Post fader*, and
-  **Remove the send**. A **P** after the name says that the send is taken
+  **Remove send**. A **P** after the name says that the send is taken
   before the fader. The **+** under them adds one: to a bus there is, or to a
   **New bus**, which makes a bus, a track fed by it and the send to it in one
   step.
@@ -657,7 +657,7 @@ pan or a send's level puts it back at its default: unity, or the centre.
   bus sends it there; and *None* sends it nowhere, so it is heard by its
   sends alone, or not at all. The master sums every output that reaches it,
   through its own effects, pan and fader.
-- **The master's width**, the choice at its top: *Mono*, *Stereo*,
+- **Master width**, the choice at its top: *Mono*, *Stereo*,
   *3.0*, *Quad*, *5.0*, *5.1*, *7 channels* or *7.1*. Every track's output
   is mixed into it (a stereo track into 5.1 by its pan, a 5.1 track into
   stereo by the standard downmix), and a render of the multitrack writes
@@ -732,7 +732,7 @@ goes round it is heard again and again: turn a level in it under unity first,
 or it grows.
 
 **Links.** A link is tracks that share what is done to one of them; it
-carries no signal, which is a bus track's. **Track → Link the held tracks**
+carries no signal, which is a bus track's. **Track → Link selected tracks**
 makes one of the tracks held by their headers, or, with none, of the tracks
 of the boxes held; the Links tab lists them as a table, a row per link
 under the names of what it may share, each switched on in its
@@ -754,7 +754,7 @@ column:
   is an effect of the same def, to the same value.
 - **On**: the link acts; off it keeps its tracks and shares nothing.
 
-**Track → VCA over the held tracks** adds a **VCA**: a track of its own,
+**Track → VCA for selected tracks** adds a **VCA**: a track of its own,
 with no audio, whose fader, mute and curve scale the tracks it holds
 without moving their faders. A VCA can be held by another, and soloing it
 solos what it scales. Its row draws its curve, as any track's does, and
@@ -765,7 +765,7 @@ by.
 **Track → Quick link** (`Alt+L`) links the tracks of the boxes held for as
 long as it is on, sharing everything, and is never saved.
 
-**Track → Add a bus** adds a bus of the session: a track fed by it is a
+**Track → Add bus** adds a bus of the session: a track fed by it is a
 **bus track**, where the tracks that reach the bus are summed and processed.
 
 **Groups and folders.** A **group** holds tracks and sums them: a bus of its
@@ -788,15 +788,15 @@ track goes into one and out of it:
 - **by its menu** (the secondary button over its header): **Put in Group**
   lists the groups and folders it can go in, and **Take Out of** names the
   one it is in.
-- **Track → Take out of the group** takes the tracks held out of theirs.
+- **Track → Remove from group** takes the tracks held out of theirs.
 
 A press on a group's header holds it, and draws what it holds with it. Its mute
 and its solo reach every track it holds, at any depth, and leave each
 track's own toggles as they were.
 
 **A group becomes a folder, and a folder a group**: **Convert to Folder**
-and **Convert to Group** in its menu, or **Track → Convert between group and
-folder**. Converted to a folder, it only holds its tracks again, and its bus
+and **Convert to Group** in its menu, or **Track →
+Convert group/folder**. Converted to a folder, it only holds its tracks again, and its bus
 goes when nothing else uses it, as it does when the group is deleted. A track
 that names an output keeps it, in a group or a folder, and sends to other buses
 as any track does. A track stops
@@ -818,7 +818,7 @@ Under a group's or a folder's number is its fold toggle, `-` while it is
 open: a press folds it, `+`, and the tracks it holds (and those their
 groups hold) leave the stack, the tracks under them moving up; a second
 press brings them back.
-**Track → Fold or unfold the folders** folds every folder where any is
+**Track → Fold/Unfold folders** folds every folder where any is
 open, and unfolds them all where all are folded. A fold is the window's,
 like the zoom: it changes nothing that plays and is no edit.
 
@@ -833,11 +833,11 @@ With no track held, or several, the field takes nothing.
 
 ### Hiding tracks
 
-**Track → Hide the Tracks Held**, or the check of a row in the list of the
+**Track → Hide Selected Tracks**, or the check of a row in the list of the
 tracks (View → Tracks), takes a track out of sight: its row leaves the stack
 and its strip leaves the mixer, and so do those of what it holds. **A hidden
 track sounds as it did.** Its row in the list stays, dimmed, with its check
-off: the check brings it back, and **Track → Show Every Track**, or the button
+off: the check brings it back, and **Track → Show All Tracks**, or the button
 under the list, brings back all of them. With several rows chosen, the check
 of one is the check of all. Hiding is an edit, undone as any other and saved
 with the multitrack.
@@ -846,7 +846,7 @@ with the multitrack.
 
 The row of a group or a folder has two views, its **sum** and its
 **minimap**. A group opens on its sum and a folder on its minimap; **Track →
-Show the Sum or the Minimap**, or the entry of the row's own menu, switches
+Sum/Minimap**, or the entry of the row's own menu, switches
 the ones held. The view is the window's, as a fold is: it is no edit and
 changes nothing of what is heard.
 
@@ -860,7 +860,7 @@ of the boxes, so an effect, a width and a curve over a fader, a pan or a mute
 do not show in it, and in the spectral view the row draws no samples, since spectra
 do not add.
 
-**Track → Measure the Sum** renders what reaches the group, with all of that
+**Track → Measure Sum** renders what reaches the group, with all of that
 in it, and draws it in the place of the added peaks: in the color of any other
 samples, and in the spectral view too. It is measured before the group's own
 effects and fader. An edit that changes what reaches the group puts the grey
@@ -889,33 +889,36 @@ as the transport sounds, sample for sample. **Process → Render...** asks for
 it along these axes, and every other render is the same form with its axes
 already chosen:
 
-- **What it takes in**: everything, the time range, the tracks of the boxes
-  held, or the boxes held (each track over the span its boxes cover).
-- **Where the sound is taken**: the sources, dry; the boxes, with their
-  effects, fades and level; a track before its fader or after its strip; a
-  track through the master (its part of the mix, as a solo of it sounds);
-  or the master.
-- **Where it goes**: one file, a file per track or per box (into a folder),
-  or onto the multitrack: **in place** of what it rendered, on a **new
-  track** below each track, or on a **new take lane** of each, the one that
+- **Range**: *Entire multitrack*, *Time range*, *Selected tracks* (those of
+  the boxes selected too) or *Selected boxes*, each track then over the span
+  its boxes cover.
+- **Signal**, where in its path the sound is taken: *Dry sources*; *Boxes with
+  effects*, their fades and level included; *Tracks pre-fader*; *Tracks
+  post-fader*, after the whole strip; *Tracks through master*, each one's part
+  of the mix, as a solo of it sounds; or *Master*.
+- **Destination**: *Single file*, *File per track* or *File per box*, into a
+  folder; or onto the multitrack: *In place* of what it rendered, on a *New
+  track* below each track, or on a *New take lane* of each, the one that
   plays.
-- **What it rendered is**: kept, muted or removed. A **tail** renders past
-  the end for what rings on.
-- **What its files are**, asked where it writes files: the **file type** (WAV,
-  or Wave64 and RF64, which hold more than 4 GB), the **sample rate**, any
-  whole number of hertz, which starts at the one the multitrack plays at, the
-  **bit depth**, every one the audio editor saves in, and in 16 and 8 bits a
-  **dither**, with or without noise shaping
-  ([what each does](audio.md#dither-and-noise-shaping)). A file of integers
-  holds nothing past full scale: what is louder is cut at it, and the status
-  bar says by how much. One file can still change its type in the dialog that
-  asks where it goes, or by the extension typed there.
-- **Stretched boxes are read**: **as heard, in real time**, so the render is
-  what the transport played (the algorithm Stretch while playing chose); or
-  with the **phase vocoder, offline variant**, which the render is then
-  knowingly not. A render that reads a stretched or transposed box says
-  with what in its progress (*Render, stretched with the phase vocoder,
-  offline variant*).
+- **Originals**: *Keep*, *Mute* or *Remove* what was rendered.
+- **Tail**: how long it goes on past the end, for what rings on.
+- **File type**: WAV, or Wave64 and RF64, which hold more than 4 GB. It is
+  asked where files are written, as the three after it are. One file can still
+  change its type in the dialog that asks where it goes, or by the extension
+  typed there.
+- **Sample rate (Hz)**: any whole number of hertz. It starts at the one the
+  multitrack plays at.
+- **Bit depth**: every one the audio editor saves in. A file of integers holds
+  nothing past full scale: what is louder is cut at it, and the status bar
+  says by how much.
+- **Dither**: for 16 and 8 bits, with or without noise shaping
+  ([what each does](audio.md#dither-and-noise-shaping)).
+- **Stretch mode**: *Real-time* reads the stretched and transposed boxes as
+  the transport does, with the algorithm **Region → Real-time stretch** chose,
+  so the render is what was heard; *Offline* reads them with the phase
+  vocoder's offline variant, which the render is then knowingly not. A render
+  that reads such a box says with what in its progress (*Render, stretched
+  with the phase vocoder, offline variant*).
 
 What lands on the multitrack is what was taken in, and nothing else is
 touched:
@@ -945,7 +948,7 @@ they sound. What lands on the multitrack is one step of the history, its
 files in the multitrack's folder.
 
 **Freezing a track.** **Freeze** in a track's menu (or **Process → Freeze
-the track** for the tracks held, or those of the boxes held) renders the track after its
+track** for the tracks held, or those of the boxes held) renders the track after its
 effects and plays it from that render: what it costs to play is one reader.
 Its boxes, its effects and its curves stay as they were, and **Unfreeze**
 plays them again. A track with effects, or of notes, is rendered up to the end
@@ -966,7 +969,7 @@ is rendered into the box's source: the box then reads the render, a second
 past each edge kept for a later trim. The list stays: changing an effect in
 the middle of it, removing one or reordering them renders the box again
 from the source it read before the first, and emptying it reads that source
-again. **Process → Clear the processes** keeps what the box sounds like and
+again. **Process → Clear processes** keeps what the box sounds like and
 forgets the source under it.
 
 ## Time, takes and snapshots
@@ -994,24 +997,24 @@ each is one entry of the history.
 - **Record inputs...** asks which inputs of the device the track records,
   counted from 1.
 - **Curves** act on the curves held by their rows' headers, or, with none,
-  on those shown on the tracks held: *Turn curves on or off*, *Arm curves to
-  write* and *Remove curves* are a row's own. *Add a trim curve* puts a second curve on the port of each
+  on those shown on the tracks held: *Enable/Disable curves*, *Arm
+  curves* and *Remove curves* are a row's own. *Add trim curve* puts a second curve on the port of each
   curve, added to it (in decibels over a level), so a level is moved
-  over existing automation without redrawing it; *Coalesce the trims* folds
-  it into the curve. *Curve region from the selection* makes the selected
+  over existing automation without redrawing it; *Coalesce trims* folds
+  it into the curve. *Curve region from selection* makes the selected
   span of the curves shown an object, drawn as a named band along the top
-  of the curve's row over the span; *Copy curve regions to the cursor*
+  of the curve's row over the span; *Copy curve regions to cursor*
   writes their points there, each copy independent; *Link* makes an edit of
   the points in one reach the others; *Dissolve* takes the regions away and
   keeps the points.
-- **Take lanes**: *Play the next take lane* has the track play its next
+- **Take lanes**: *Play next take lane* has the track play its next
   lane, *Next alternate* (Alt+T) reads the box held of the comp from the
   next take that covers its span, whole or a part of a take, cycling through
   them, *Explode take lanes* makes each lane the track does not
   play a track of its own, *Collapse tracks into lanes* makes the held
   tracks, with every lane they hold, the lanes of the first of them from the
-  top, and *Crop to the comp* takes away the lanes
-  it does not play. *Show or hide the take lanes* draws the lanes the held
+  top, and *Crop to comp* takes away the lanes
+  it does not play. *Show/Hide take lanes* draws the lanes the held
   tracks do not play as rows under them (every track's, with none held);
   a track that holds such lanes has an `L` toggle in its header that does
   the same for it, and a link that shares its lanes shown shows them on
@@ -1020,29 +1023,29 @@ each is one entry of the history.
   comp, its ends caught by the lane's box edges, and a click on a box of a
   lane promotes the whole box. What the comp held there and no lane has is
   kept, in a lane of its own. Which lanes are shown is kept with the file.
-- **Sections**: *Section from the selection* names a span of the timeline;
-  *Copy the section to the cursor* takes the section under the position
+- **Sections**: *Section from selection* names a span of the timeline;
+  *Copy section to cursor* takes the section under the position
   cursor there with everything it covers, every track and curve, the
   take lanes a track does not play as well as the one it plays (each copied
   into its own lane, so the copy has its alternates to comp from), its
-  markers, the time after it moved on; *Delete the section* takes it out
-  and closes the gap. *Play the chain* is a switch: with it on, playing with
+  markers, the time after it moved on; *Delete section* takes it out
+  and closes the gap. *Play chain* is a switch: with it on, playing with
   nothing selected goes through the sections the chain lists, in its order,
   and the timeline stays as it is, the play cursor going from one section to
   the next. It starts at the position cursor where a section of the chain is
   under it, and at the first of the chain otherwise; it stops at the end of
   the last one, or starts over with **Loop** on. Recording and rendering are
-  of the timeline. *Flatten the chain* lays the sections the chain lists one
+  of the timeline. *Flatten chain* lays the sections the chain lists one
   after another from the start, as an edit.
-- **Snapshots**: *Take a snapshot* keeps the strips' values (faders, pans,
+- **Snapshots**: *Take snapshot* keeps the strips' values (faders, pans,
   widths, mutes, solos, the sends' levels, pans and mutes, the controls of
-  the effects and of the instruments, and the master), *Recall the last
+  the effects and of the instruments, and the master), *Recall last
   snapshot* puts them back. Where the signal goes is not one of them: a
   track's output, whether a send leaves before or after the fader and what a
   meter reads stay as they are now.
 - **View → Arrange** shows a panel right of the tracks with four lists:
   the sections (*Copy to cursor*, *Delete*, *Add to chain* over the one
-  chosen), the chain (*Play the chain*, *Clear*, *Flatten*), the snapshots (*Take*, *Recall*,
+  chosen), the chain (*Play chain*, *Clear*, *Flatten*), the snapshots (*Take*, *Recall*,
   *Remove*) and the take lanes of the track of the box held, the one it
   plays marked (*Play* the lane chosen, *Promote* the selection's span of
   it into the comp, *Explode*, *Crop to comp*). Each button is the menu's
@@ -1058,8 +1061,8 @@ each is one entry of the history.
   crossfaded, unless overlaps are set to replace, and even then it cuts none
   of them. With **Automation follows edits** on, the curves under a box go
   with it.
-- **Save as a template...** writes the held track, its strip, effects,
-  routing and curves, with nothing placed, to a file; **New track from a
+- **Save as template...** writes the held track, its strip, effects,
+  routing and curves, with nothing placed, to a file; **New track from
   template...** makes a track of one, finding the buses it names by their
   name or adding them.
 
@@ -1105,7 +1108,7 @@ lane of its own and the track plays it over its span, so the earlier take is
 one promotion away ([Tracks](#tracks)). With the **loop** on, each pass is a
 take lane and the last one played to its end is the one heard.
 
-**Punch** (Transport → Punch in over the selection) keeps what falls in the
+**Punch** (Transport → Punch in) keeps what falls in the
 time selected and nothing outside it, so the transport may play from before
 and on after it. While the time range it was made from is still selected, a
 recording begins there: let the selection go (a click beside it)
@@ -1142,8 +1145,8 @@ plays a bus and a frozen track cannot be armed either.
 **A track of notes records a MIDI input** instead: what is played on it, as a
 file in the `sequences` folder and a box of notes, which counts its bars as the
 tracks do, by the tempo and the meters of the multitrack. It is a track with an
-instrument, or one that holds boxes of notes and no other: Track → **Add track
-of notes** makes one with the server's own instrument, and another is set in
+instrument, or one that holds boxes of notes and no other: Track → **Add notes
+track** makes one with the server's own instrument, and another is set in
 its chain ([Effects](#effects)). It takes every keyboard and controller
 connected, those plugged in later included: Track → **MIDI input** lists them
 and chooses one for the tracks held, or all of them again. The choice is kept
@@ -1158,10 +1161,10 @@ loop, the punch and the count.
 **Notes can play out of a MIDI output** in place of an instrument, for a
 synthesizer or another program to sound them. Track → **MIDI output** (in the
 menu of the secondary button over the track too, with **MIDI input**) lists
-the outputs: **The Instrument**, which is how a track begins, the
+the outputs: **Instrument**, which is how a track begins, the
 application's output ports and every device connected. Region → **MIDI
 output** says it for the boxes of notes held alone, on a track of notes or of
-sound: **As Its Track** until one is chosen. A track armed or monitored sends
+sound: **Same as Track** until one is chosen. A track armed or monitored sends
 what is played on it to its output as it comes. Mute, solo and the loop hold
 for these notes, and a stop lets go of the ones that sound; the level, the
 pan, the effects and the meter are of the sound, which is not here. A render
@@ -1173,7 +1176,11 @@ lists, makes and closes the application's own ports.
 
 **File → Import → Audio file...** (`Ctrl+Shift+I`) and **MIDI file...** ask for
 the files, then how to bring them in, and place them at the position cursor on
-the selected track. **Read where they are** uses the file itself, which only a
+the selected track. For audio, **Files** is *Reference in place* or *Copy to
+multitrack folder*, and **Placement** is *Tracks, at position cursor* or
+*Sources only*; for a MIDI file, **MIDI tracks** is *One track per MIDI track* or
+*Single box*, and **Tempo map** is the *Multitrack*'s own or the *File*'s.
+**Reference in place** uses the file itself, which only a
 WAV, a W64 or an RF64 can be: any other kind is decoded into the project's
 `audio` folder. In a multitrack with no file yet, one of those three is placed
 without asking, since there is no folder to copy it into, and any other kind is

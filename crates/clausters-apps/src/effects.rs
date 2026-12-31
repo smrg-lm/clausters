@@ -597,7 +597,7 @@ impl Effects {
         if sources.is_empty() {
             return None;
         }
-        let mut options = vec![if own { "Its own input" } else { "None" }.to_string()];
+        let mut options = vec![if own { "Own input" } else { "None" }.to_string()];
         options.extend(sources.iter().map(|(name, _)| name.clone()));
         let at = effect.sidechain.and_then(|bus| {
             sources

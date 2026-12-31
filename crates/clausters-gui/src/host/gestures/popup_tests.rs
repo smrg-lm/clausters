@@ -37,7 +37,7 @@ fn host_from(json: &str) -> Host {
 /// press: its scopes are the application's, so a window that names them
 /// declares them.
 const SCORE_VERBS: &str = r#""verbs":{
-    "score":{"entry":{"keys":"N","label":"Note entry on or off"},"deselect":"Escape"},
+    "score":{"entry":{"keys":"N","label":"Note entry"},"deselect":"Escape"},
     "note_entry":{"entry":"N","entry_off":"Escape","pitch_e":"E"}}"#;
 
 /// The window `json` defines, bringing [`SCORE_VERBS`].
@@ -1941,7 +1941,7 @@ fn f1_shows_the_windows_keys_until_its_close_mark_or_escape() {
         .map(|e| e.label.as_str())
         .collect();
     assert!(labels.contains(&"Score") && labels.contains(&"Window"));
-    assert!(labels.contains(&"Note entry on or off"));
+    assert!(labels.contains(&"Note entry"));
     assert!(stack.levels[0].entries.iter().all(|e| !e.pickable()));
     // centred, with a strip that ends in the close mark
     let placed = host.popup_placed(1, ctx.fb_w, ctx.fb_h).unwrap();

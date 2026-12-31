@@ -242,7 +242,7 @@ impl Dock {
     fn panel_entries(&self, pane: i32) -> Option<Vec<Entry>> {
         let g = self.groups.iter().find(|g| g.panes.contains(&pane))?;
         if self.floating {
-            let mut entries = vec![Entry::action("Back into the Dock", "dock")];
+            let mut entries = vec![Entry::action("Return to Dock", "dock")];
             if self.closable(pane) {
                 entries.push(Entry::separator());
                 entries.push(Entry::action("Close", "close"));
@@ -299,7 +299,7 @@ impl Dock {
         }
         pages.push(Entry::action("New Page", "page:new"));
         entries.push(submenu("Move to Page", pages));
-        entries.push(Entry::action("Move to Its Own Window", "undock"));
+        entries.push(Entry::action("Move to New Window", "undock"));
         entries
     }
 

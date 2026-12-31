@@ -176,12 +176,12 @@ Notation → Beam, and the palette of lines, beam the notes selected by hand:
 | Join | one beam from the first note selected to the last, over any group; with one note, to the next |
 | Break Before | ends the beam before the note selected, and starts another at it |
 | None | takes the notes selected out of their beam |
-| By the Meter | gives the groups of the notes selected their measure's beams again |
+| By Meter | gives the groups of the notes selected their measure's beams again |
 
 What is beamed by hand stays so while the rest of the measure is written. The
 document holds every beam there is, so a file opened from somewhere else has the
 beams it was written with, and none where it says none: select the notes and
-choose By the Meter to beam them.
+choose By Meter to beam them.
 
 ## Copying and pasting
 

@@ -220,7 +220,7 @@ pub fn midi_inputs(scope: &[Verb]) -> Value {
 /// own.
 pub fn midi_outputs(scope: &[Verb]) -> impl Iterator<Item = Value> {
     let ports = (!cfg!(target_arch = "wasm32")).then(|| crate::chrome::word(scope, MIDI_PORTS));
-    [midi_output(scope, MIDI_OUTPUT, "The Instrument")]
+    [midi_output(scope, MIDI_OUTPUT, "Instrument")]
         .into_iter()
         .chain(ports)
 }
@@ -314,7 +314,7 @@ mod tests {
         let tools = tools(&[]);
         let named: Vec<&str> = tools.iter().filter_map(|t| t["verb"].as_str()).collect();
         assert_eq!(named, ["to_start", "pause", "stop", "to_end", "loop"]);
-        assert_eq!(tools[1]["tip"], "Play or pause");
+        assert_eq!(tools[1]["tip"], "Play/Pause");
     }
 
     /// **The end switch is the transport's where a pass can roll on**: a

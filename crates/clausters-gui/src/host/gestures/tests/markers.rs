@@ -437,7 +437,7 @@ fn the_ruler_s_context_menu_is_its_marker_s_its_span_s_or_its_own() {
              "markers":[12000, "a", ""],
              "spans":[24000, 36000, "intro", ""],
              "ruler_menu":[{"label":"Samples","verb":"ruler_samples"}],
-             "span_menu":[{"label":"Delete the Section","verb":"delete_section"}]},
+             "span_menu":[{"label":"Delete Section","verb":"delete_section"}]},
             {"id":70,"type":"multitrack","link":9,"snap":0,"h":200,
              "sample_rate":48000,
              "tracks":["one", "", 120, 1],
@@ -499,7 +499,7 @@ fn the_ruler_s_context_menu_is_its_marker_s_its_span_s_or_its_own() {
         [
             "Edit Marker...",
             "Remove Marker",
-            "Move the Cursor to the Marker",
+            "Move Cursor to Marker",
             "",
             "Samples"
         ]
@@ -529,10 +529,7 @@ fn the_ruler_s_context_menu_is_its_marker_s_its_span_s_or_its_own() {
     // anywhere else: a marker added there
     g.context(&mut host, &ctx, x_of(6000.0), marker_y)
         .expect("a menu");
-    assert_eq!(
-        labels(&host)[..2],
-        ["Add a Marker Here", "Move the Cursor Here"]
-    );
+    assert_eq!(labels(&host)[..2], ["Add Marker Here", "Move Cursor Here"]);
     let added = pick(&mut g, &mut host, 0);
     assert!(has_emit_tag(&added, 60, "markers"));
     let at = editor(&host).marks()[0].time;
@@ -545,10 +542,10 @@ fn the_ruler_s_context_menu_is_its_marker_s_its_span_s_or_its_own() {
         labels(&host),
         [
             "Edit Section...",
-            "Select the Section",
-            "Move the Cursor to Its Start",
+            "Select Section",
+            "Move Cursor to Start",
             "",
-            "Delete the Section",
+            "Delete Section",
             "",
             "Samples"
         ]

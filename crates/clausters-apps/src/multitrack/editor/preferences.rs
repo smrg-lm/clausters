@@ -59,13 +59,13 @@ pub fn sections() -> Vec<Section> {
             [
                 Row::choice(
                     PIECE,
-                    "Recorded audio drawn every",
+                    "Recording draw interval",
                     &[
-                        (0.5, "Half a second"),
-                        (1.0, "Second"),
-                        (2.0, "2 seconds"),
-                        (5.0, "5 seconds"),
-                        (10.0, "10 seconds"),
+                        (0.5, "0.5 s"),
+                        (1.0, "1 s"),
+                        (2.0, "2 s"),
+                        (5.0, "5 s"),
+                        (10.0, "10 s"),
                     ],
                     PIECES[1],
                 )
@@ -75,7 +75,7 @@ pub fn sections() -> Vec<Section> {
                 ),
                 Row::choice(
                     "samples_view",
-                    "Boxes of samples",
+                    "Audio box view",
                     &[(WAVE, "Waveform"), (SPECTROGRAM, "Spectrogram")],
                     WAVE,
                 ),
