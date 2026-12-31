@@ -372,7 +372,8 @@ pub struct Outcome {
     /// which another program changed while they had nothing unsaved.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub read_again: Vec<(i64, String)>,
-    /// **Open files to close**, each with nothing to save, one after another.
+    /// **Open files to close**, one after another, once the file a
+    /// `file_action` beside them names is in view.
     pub close_files: Vec<i64>,
     /// **Open files to save over their own**, each with the sample format it
     /// is written in, one after another, the one in view staying in view.
@@ -416,8 +417,7 @@ impl Converse for AudioEditor {
         self.window_state.active = false;
         self.window_state.binding_generation += 1;
         self.window_state.dialogs.closed();
-        self.window_state.leaving = None;
-        self.window_state.let_go.clear();
+        self.stays();
     }
 
     fn asks_to_close(&self) -> bool {
@@ -678,22 +678,17 @@ impl Converse for AudioEditor {
             && self.window_state.files_widget.map(i64::from) == Some(message.widget)
         {
             out.turn = Kind::Route;
-            if matches!(message.tag.as_str(), "select" | "activate")
-                && let Some(file) = args
-                    .get(4)
-                    .and_then(Value::as_u64)
-                    .and_then(|i| self.open_files.rows.get(i as usize))
-            {
-                out.file_action = file["id"].as_i64().map(|file| FileAction {
-                    verb: FileVerb::FocusFile,
-                    file,
-                });
-            }
+            let corrections = match message.tag.as_str() {
+                "select" | "activate" if self.open_files.open => {
+                    self.choose_files(args.get(4..).unwrap_or_default(), out)
+                }
+                _ => Vec::new(),
+            };
             out.answer = Some(conversation::answer(
                 message.seq,
                 out.version,
                 None,
-                Vec::new(),
+                corrections,
             ));
             return true;
         }
@@ -767,8 +762,7 @@ impl Converse for AudioEditor {
             let asked = if message.tag == "envelope" {
                 self.show_envelope(!self.envelope_panel(), out)
             } else {
-                // by the rule a close asks by
-                crate::closing::change_file(self, crate::closing::FileChange::Close, out)
+                self.close_chosen(out)
             };
             out.answer = Some(conversation::answer(
                 message.seq,
@@ -1275,6 +1269,10 @@ struct AudioWindowState {
     /// The files with changes the hand said to let go of, on the way out of a
     /// close that goes through them in turn.
     let_go: std::collections::BTreeSet<i64>,
+    /// The files with changes a close of several still asks about.
+    to_close: std::collections::VecDeque<i64>,
+    /// The files the hand chose in the list, when it chose several.
+    files_chosen: BTreeSet<i64>,
     /// **The renders found gone** as the window came back, by path: said
     /// once, as a file gone is ([`crate::on_disk`]), and refused by every
     /// render that would read one ([`GONE`]).
@@ -1447,6 +1445,8 @@ impl AudioEditor {
                 asks: false,
                 leaving: None,
                 let_go: std::collections::BTreeSet::new(),
+                to_close: std::collections::VecDeque::new(),
+                files_chosen: BTreeSet::new(),
                 gone: BTreeSet::new(),
                 conversation: Conversation::new(version),
                 files_widget: None,

@@ -403,9 +403,13 @@ class AudioEditor(HostedEditor):
         self._do("verb", call={"verb": "focus_file", "index": int(index)})
 
     def close_file(self, index=None) -> None:
-        """Close the file in focus, or the file at zero-based ``index``."""
+        """Close the file in focus, the file at zero-based ``index``, or
+        each of several: ``close_file([0, 2])``."""
+        if index is not None:
+            several = isinstance(index, (list, tuple, range))
+            index = [int(i) for i in index] if several else int(index)
         self._do("verb", call={"verb": "close_file",
-                               **({} if index is None else {"index": int(index)})})
+                               **({} if index is None else {"index": index})})
 
     def close_unchanged_files(self) -> None:
         """**Close every open file with nothing to save**, but the one playing:

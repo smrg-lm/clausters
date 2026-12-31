@@ -551,10 +551,14 @@ export class AudioEditor extends HostedEditor {
         await this.act("verb", { call: { verb: "focus_file", index: Math.trunc(index) } });
     }
 
-    /** Close the file in focus, or the file at zero-based `index`. */
-    async closeFile(index?: number): Promise<void> {
+    /**
+     * Close the file in focus, the file at zero-based `index`, or each of
+     * several: `closeFile([0, 2])`.
+     */
+    async closeFile(index?: number | number[]): Promise<void> {
+        const at = Array.isArray(index) ? index.map(Math.trunc) : index && Math.trunc(index);
         await this.act("verb", {
-            call: { verb: "close_file", ...(index === undefined ? {} : { index: Math.trunc(index) }) },
+            call: { verb: "close_file", ...(at === undefined ? {} : { index: at }) },
         });
     }
 

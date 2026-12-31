@@ -550,6 +550,38 @@ fn the_space_bar_plays_or_stops_as_the_transport_rolls() {
     );
 }
 
+/// **The space bar plays the file shown**: with another one playing, one
+/// press stops that one and plays this one.
+#[test]
+fn the_space_bar_plays_the_file_shown_over_another_that_plays() {
+    let mut editing = Editing::new();
+    let mut client = Client::new();
+    let member = opened(&mut client, &mut editing, false);
+    let space = json!({"verb": "event", "addr": "/gui_event",
+        "args": [900, 1, 0, "play", 0], "window": true});
+    client.run(&mut editing, member, space.clone());
+    client.rolling = true;
+    let first = editing.sessions[&member].playback.playing();
+    assert!(first.is_some());
+    let open = json!({"verb": "openFile", "paths": ["/takes/b.wav"], "window": true});
+    client.run(&mut editing, member, open);
+    assert_eq!(
+        editing.sessions[&member].playback.playing(),
+        first,
+        "it goes on"
+    );
+    client.run(&mut editing, member, space.clone());
+    let shown = editing.audio(member).unwrap().focused_file() as u64;
+    assert_eq!(editing.sessions[&member].playback.playing(), Some(shown));
+    assert_ne!(first, Some(shown));
+    client.run(&mut editing, member, space);
+    assert_eq!(
+        editing.sessions[&member].playback.playing(),
+        None,
+        "and stops it"
+    );
+}
+
 #[test]
 fn a_failed_await_ends_the_run_for_the_client_to_raise() {
     let mut editing = Editing::new();
@@ -1583,6 +1615,80 @@ fn the_unchanged_files_close_together_and_a_changed_one_stays() {
     client.run(&mut editing, member, action);
     let said = json!(client.effects).to_string();
     assert!(said.contains("not saved, or is playing"), "{said}");
+}
+
+/// **The files chosen in the list close together**, the take in view staying
+/// where it is as they are gathered: the ones with nothing to save at once,
+/// and each with changes asked about in turn; a Cancel keeps what was not
+/// answered.
+#[test]
+fn the_files_chosen_in_the_list_close_together() {
+    let mut editing = Editing::new();
+    let mut client = Client::new();
+    let (member, ids) = asking(&mut client, &mut editing);
+    for path in ["/takes/b.wav", "/takes/c.wav", "/takes/d.wav"] {
+        let open = json!({"verb": "openFile", "paths": [path], "window": true});
+        client.run(&mut editing, member, open);
+    }
+    let list = |seq: i64, editing: &Editing, rows: &[i64]| {
+        let mut args = vec![json!(14), json!(seq), json!(editing.version())];
+        args.push(json!("select"));
+        args.extend(rows.iter().map(|row| json!(row)));
+        json!({"verb": "event", "addr": "/gui_event", "window": true, "args": args})
+    };
+    let open = |editing: &Editing| editing.audio(member).unwrap().unsaved_files().len();
+    // changes in the first two
+    for row in [0, 1] {
+        let action = list(1, &editing, &[row]);
+        client.run(&mut editing, member, action);
+        let action = cut(2, &editing);
+        client.run(&mut editing, member, action);
+    }
+    assert_eq!(open(&editing), 2);
+    let second = binding(&mut editing, member)["id"].clone();
+    // gathered with the second in view, which stays there
+    let action = list(3, &editing, &[0, 1, 2]);
+    client.run(&mut editing, member, action);
+    assert_eq!(binding(&mut editing, member)["id"], second);
+    assert_eq!(editing.audio(member).unwrap().file_rows().1, [0, 1, 2]);
+
+    // Close file: the clean one goes, and the first with changes is asked about
+    let closed = |client: &Client| client.engine.lock().unwrap().closed.len();
+    let action = verb_of_window(4, &editing, "close_file");
+    let answer = client.run(&mut editing, member, action);
+    assert!(answer["error"].is_null(), "{answer}");
+    assert_eq!(closed(&client), 1);
+    assert_eq!(binding(&mut editing, member)["id"], second, "in view first");
+    // a Cancel keeps both
+    let action = answered(5, &editing, &ids, "cancel");
+    client.run(&mut editing, member, action);
+    assert_eq!((closed(&client), open(&editing)), (1, 2));
+    // again: one let go, and the other saved and then closed
+    let action = verb_of_window(6, &editing, "close_file");
+    client.run(&mut editing, member, action);
+    let action = answered(7, &editing, &ids, "discard");
+    client.run(&mut editing, member, action);
+    assert_eq!((closed(&client), open(&editing)), (2, 1));
+    assert_ne!(binding(&mut editing, member)["id"], second);
+    assert_eq!(binding(&mut editing, member)["dirty"], true, "the next one");
+    let action = answered(8, &editing, &ids, "ok");
+    let answer = client.run(&mut editing, member, action);
+    assert!(answer["error"].is_null(), "{answer}");
+    assert_eq!((closed(&client), open(&editing)), (3, 0));
+    assert!(!closes(&client), "the window stays, with the last file");
+    assert_eq!(binding(&mut editing, member)["empty"], json!(null));
+
+    // a script names several by their places
+    let add = json!({"verb": "openFile", "paths": ["/takes/e.wav"]});
+    client.run(&mut editing, member, add);
+    let close =
+        |rows: Value| json!({"verb": "verb", "call": {"verb": "close_file", "index": rows}});
+    let refused = client.run(&mut editing, member, close(json!([0, 7])));
+    assert!(refused["error"].is_object(), "{refused}");
+    assert_eq!(closed(&client), 3, "none is closed");
+    client.run(&mut editing, member, close(json!([0, 1])));
+    assert_eq!(closed(&client), 5);
+    assert_eq!(binding(&mut editing, member)["empty"], true);
 }
 
 /// **A close goes through the files with changes in turn**, bringing each

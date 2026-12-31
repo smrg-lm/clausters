@@ -16,7 +16,7 @@ const FILES: crate::file_list::List<'static> = crate::file_list::List {
         crate::file_list::Column::Mark,
         crate::file_list::Column::Name,
     ],
-    multiple: false,
+    multiple: true,
     carry: None,
     takes: crate::kinds::AUDIO,
     menus: Some(crate::chrome::App::Audio),
@@ -43,6 +43,98 @@ impl AudioEditor {
             .collect();
         files.sort_by_key(|id| (*id == self.file.id.0, *id));
         files
+    }
+
+    /// **The files chosen in the list**, in its order: several when the hand
+    /// chose several, the one in focus among them, and else the one in focus.
+    pub(super) fn files_chosen(&self) -> Vec<i64> {
+        let chosen = &self.window_state.files_chosen;
+        let mut files: Vec<i64> = (self.open_files.rows.iter())
+            .filter_map(|row| row["id"].as_i64())
+            .filter(|id| chosen.contains(id))
+            .collect();
+        if !files.contains(&self.file.id.0) {
+            files = vec![self.file.id.0];
+        }
+        files
+    }
+
+    /// **The rows a hand chose in the list.** One comes into focus; with
+    /// several the one in focus stays when it is among them, so files are
+    /// gathered with the take in view where it was.
+    pub(super) fn choose_files(&mut self, rows: &[Value], out: &mut Outcome) -> Vec<Correction> {
+        let files: Vec<i64> = (rows.iter().filter_map(Value::as_u64))
+            .filter_map(|i| self.open_files.rows.get(i as usize)?["id"].as_i64())
+            .collect();
+        let Some(first) = files.first().copied() else {
+            // a list with a file shown always has one chosen
+            return self.files_corrections();
+        };
+        let stays = files.len() > 1 && files.contains(&self.file.id.0);
+        self.window_state.files_chosen = files.into_iter().collect();
+        if !stays {
+            out.file_action = Some(FileAction {
+                verb: FileVerb::FocusFile,
+                file: first,
+            });
+        }
+        Vec::new()
+    }
+
+    /// **Close file, over the files chosen in the list**: those with nothing
+    /// to save at once, and each with changes brought into view and asked
+    /// about in turn, where the window asks. A Cancel keeps the ones not
+    /// answered yet.
+    pub(super) fn close_chosen(&mut self, out: &mut Outcome) -> (Option<String>, Vec<Correction>) {
+        use crate::closing::{FileChange, change_file};
+        let chosen = self.files_chosen();
+        if chosen.len() < 2 {
+            return change_file(self, FileChange::Close, out);
+        }
+        let asks = self.window_state.asks;
+        let changed: Vec<i64> = (self.files_open())
+            .filter(|file| asks && file.dirty && chosen.contains(&file.id.0))
+            .map(|file| file.id.0)
+            .collect();
+        // the one in focus last, so that none is brought forward on the way
+        let mut clean: Vec<i64> = chosen;
+        clean.retain(|id| !changed.contains(id));
+        clean.sort_by_key(|id| *id == self.file.id.0);
+        self.window_state.to_close = changed.into();
+        let (reason, shown) = self.close_next(out);
+        if reason.is_none() {
+            out.close_files = clean;
+        }
+        (reason, shown)
+    }
+
+    /// The next of the files to close that has changes, brought into view and
+    /// asked about; nothing with none left.
+    fn close_next(&mut self, out: &mut Outcome) -> (Option<String>, Vec<Correction>) {
+        use crate::closing::{FileChange, Leaving};
+        let Some(file) = self.window_state.to_close.pop_front() else {
+            return (None, Vec::new());
+        };
+        let left = std::mem::take(&mut self.window_state.to_close);
+        let asked = crate::turn::Converse::ask_before(self, Leaving::File(FileChange::Close), out);
+        if asked.0.is_none() {
+            self.window_state.to_close = left;
+            if file != self.file.id.0 {
+                out.file_action = Some(FileAction {
+                    verb: FileVerb::FocusFile,
+                    file,
+                });
+            }
+        }
+        asked
+    }
+
+    /// **Nothing goes**: what a close waited for is forgotten, and what the
+    /// hand said to let go of on the way.
+    pub(super) fn stays(&mut self) {
+        self.window_state.leaving = None;
+        self.window_state.let_go.clear();
+        self.window_state.to_close.clear();
     }
 
     /// **Whether a file is open**: an editor may hold none, before its first
@@ -306,6 +398,9 @@ impl AudioEditor {
         let was = std::mem::replace(&mut self.file, next);
         self.open_files.parked.insert(was.id, was);
         self.window_state.binding_generation += 1;
+        if !self.window_state.files_chosen.contains(&id) {
+            self.window_state.files_chosen.clear();
+        }
         self.refresh_files();
         Ok(())
     }
@@ -589,16 +684,14 @@ impl AudioEditor {
         self.band_corrections()
     }
 
-    /// **The list's rows and the row in focus**: each open file's name, the
+    /// **The list's rows and the rows chosen**, the one in focus among them: each open file's name, the
     /// one a pass is playing marked with the transport's play sign, and one that
     /// holds unsaved work named as a window's title is.
-    pub(super) fn file_rows(&self) -> (Vec<crate::file_list::Row>, Vec<usize>) {
-        let selected = self
-            .open_files
-            .rows
-            .iter()
-            .position(|f| f["id"].as_i64() == Some(self.file.id.0))
-            .into_iter()
+    pub(crate) fn file_rows(&self) -> (Vec<crate::file_list::Row>, Vec<usize>) {
+        let chosen = self.files_chosen();
+        let selected = (self.open_files.rows.iter().enumerate())
+            .filter(|(_, f)| f["id"].as_i64().is_some_and(|id| chosen.contains(&id)))
+            .map(|(i, _)| i)
             .collect();
         let unsaved: Vec<i64> = self.unsaved_files().into_iter().map(|(id, _)| id).collect();
         let asks = crate::turn::Converse::asks_to_close(self);
@@ -854,17 +947,14 @@ impl AudioEditor {
     }
 
     /// **The file in view is dealt with: what the form was up for goes on.**
-    /// Close file closes it. A close marks it dealt with and asks about the
+    /// Close file closes it, and asks about the next of several. A close marks it dealt with and asks about the
     /// next with changes, and with none left the window closes.
     fn leave_next(&mut self, out: &mut Outcome) -> (Option<String>, Vec<Correction>) {
         use crate::closing::Leaving;
         match self.window_state.leaving.take() {
             Some(Leaving::File(_)) => {
-                out.file_action = Some(FileAction {
-                    verb: FileVerb::CloseFile,
-                    file: self.file.id.0,
-                });
-                (None, Vec::new())
+                out.close_files = vec![self.file.id.0];
+                self.close_next(out)
             }
             Some(Leaving::Window) => {
                 self.window_state.let_go.insert(self.file.id.0);
@@ -887,8 +977,7 @@ impl AudioEditor {
             return (None, Vec::new());
         }
         if self.file.dirty {
-            self.window_state.leaving = None;
-            self.window_state.let_go.clear();
+            self.stays();
             return (
                 Some("the file changed while it was saved: it stays open".into()),
                 Vec::new(),
@@ -900,8 +989,7 @@ impl AudioEditor {
     /// **A save refused**: what waited for it does not go, and the window stays
     /// as it is. A close form is down already, since its answer took it down.
     pub(super) fn save_refused(&mut self) {
-        self.window_state.leaving = None;
-        self.window_state.let_go.clear();
+        self.stays();
     }
 
     /// **The form a save under way was asked in** (the depth a Save As ends in,
@@ -969,8 +1057,7 @@ impl AudioEditor {
                 Said::Accept => {
                     let (reason, _) = self.save_over(out);
                     if reason.is_some() {
-                        self.window_state.leaving = None;
-                        self.window_state.let_go.clear();
+                        self.stays();
                     }
                     return (reason, forms::corrections(self.window_state.dialogs.hide()));
                 }
@@ -981,8 +1068,7 @@ impl AudioEditor {
         let reason = match said {
             Said::Field(..) => return (None, Vec::new()),
             Said::Cancel | Said::Apart => {
-                self.window_state.leaving = None;
-                self.window_state.let_go.clear();
+                self.stays();
                 return (None, forms::corrections(self.window_state.dialogs.hide()));
             }
             Said::Accept => match open.form {
@@ -1027,7 +1113,7 @@ impl AudioEditor {
                     // a file open somewhere is not saved over, whatever the
                     // depth: said before it is asked for
                     if let Some(why) = self.window_state.shared.elsewhere().refuses(&path) {
-                        self.window_state.leaving = None;
+                        self.stays();
                         let hidden = self.window_state.dialogs.hide();
                         return (Some(why), forms::corrections(hidden));
                     }

@@ -36,7 +36,7 @@ member acts on that one.
 editor.open_file(["other.wav", "third.flac"])     # added to the list, the last in focus
 editor.focus_file(0)
 print([f.path for f in editor.files])
-editor.close_file(2)
+editor.close_file(2)                              # or several: close_file([1, 2])
 editor.new_file(1, 44100.0)                       # File → New
 ```
 
@@ -44,7 +44,7 @@ editor.new_file(1, 44100.0)                       # File → New
 await editor.openFile(["other.wav", "third.flac"]);   // added to the list, the last in focus
 await editor.focusFile(0);
 console.log((await editor.files()).map((f) => f.path));
-await editor.closeFile(2);
+await editor.closeFile(2);                            // or several: closeFile([1, 2])
 await editor.newFile(1, 44100.0);                     // File → New
 ```
 

@@ -37,7 +37,9 @@ impl Editing {
         call: &Value,
     ) -> Result<audio::Outcome, String> {
         let verb = call["verb"].as_str().unwrap_or_default().to_string();
-        let closes = (verb == "close_file").then(|| audio::FileAt::of(call));
+        // several are closed one by one, each asked about as it goes
+        let one = verb == "close_file" && !call["index"].is_array();
+        let closes = one.then(|| audio::FileAt::of(call));
         let mut call = call.clone();
         self.audio_turned(member, &verb, closes, |editor, version| {
             call["version"] = json!(version);

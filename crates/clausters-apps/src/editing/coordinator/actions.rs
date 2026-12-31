@@ -430,8 +430,9 @@ impl Session {
                 Task::TellMeters,
             ],
             Rolled::Space(play) => vec![
-                // whichever file plays stops, and the one shown comes into focus
-                if rolling {
+                // the file shown stops or plays, and playing it stops whichever
+                // other one plays
+                if rolling && self.focused(editing, member) {
                     Task::Playback(Op::stop(file, Some(&play)))
                 } else {
                     Task::Playback(Op::play(file, Some(&play)))

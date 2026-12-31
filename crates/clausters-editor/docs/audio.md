@@ -8,7 +8,8 @@ list of open files, and shows one at a time.
 
 - **The file list**, on the left (View → Files), lists the open files. A click
   on one shows it, and the arrows go from one to the next; the one playing is
-  marked. Under the list, the
+  marked. `Ctrl` or `Shift` with the click chooses several, and Close File
+  closes them all, asking about each one with changes. Under the list, the
   **inspector** says what the file shown is: the file it was read from, its
   format, sample rate, channels, length, size and tags, which are the file's on
   the disk until a save writes the take over it. **Analyze
@@ -21,7 +22,8 @@ list of open files, and shows one at a time.
 - **The take**, in the middle, with the time ruler under it. Each channel is a
   row with its number in the corner, and a folded channel is a thin strip: a press on its name, in the value
   ruler on the right, unfolds it, and View → Show all channels unfolds them
-  all. A click on a channel's value ruler chooses that channel for editing
+  all, as Unfold all and Unsolo all do in the Fold channel and Solo channel
+  menus. A click on a channel's value ruler chooses that channel for editing
   ([Editing some of the channels](#editing-some-of-the-channels)).
 - **The value ruler and the meter**, on the right. The meter shows the levels
   of the file shown while it plays. The **clip lamp** over each channel lights
@@ -57,7 +59,8 @@ file is shown.
 **Each file keeps its own state**: its cursor, its selection, its gain curve
 and its history. Switching files switches all of them, and an undo acts on the
 file shown only. A file keeps playing when another one is shown, and Stop stops
-it from any file.
+it from any file. `Space` plays the file shown, and whatever other one was
+playing stops.
 
 ## Views
 

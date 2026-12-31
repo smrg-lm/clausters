@@ -1331,7 +1331,7 @@ pub fn window(title: &str, size: (i64, i64), rest: Value) -> Value {
 /// the window's commands address (`main`).
 /// **The channel entries of an audio window's menus**, for a take of
 /// `channels`: in View, show them all, and a submenu each to fold one (or
-/// unfold it) and to show one alone; in Edit, the channels an edit acts on. The verbs carry the channel after a colon
+/// unfold it) and to show one alone, which begin with the way back to all; in Edit, the channels an edit acts on. The verbs carry the channel after a colon
 /// (`fold_channel:2`), since an entry names a verb and nothing else.
 pub fn channel_entries(menu: &mut Value, channels: u32) {
     if channels < 2 {
@@ -1350,6 +1350,12 @@ pub fn channel_entries(menu: &mut Value, channels: u32) {
             .map(|c| json!({"label": format!("Channel {}", c + 1), "verb": format!("{verb}:{c}")}))
             .collect()
     };
+    // back from either, where a hand that folded or soloed looks for it
+    let all = |label: &str, verb: &str| -> Vec<Value> {
+        let mut entries = vec![json!({"label": label, "verb": "show_all_channels"}), sep()];
+        entries.extend(each(verb));
+        entries
+    };
     // before the look, which ends every View menu ([`theme_menu`]) with the
     // separator above it
     let at = view
@@ -1361,8 +1367,8 @@ pub fn channel_entries(menu: &mut Value, channels: u32) {
         [
             sep(),
             entry(App::Audio, "show_all_channels"),
-            sub("Fold channel", each("fold_channel")),
-            sub("Solo channel", each("solo_channel")),
+            sub("Fold channel", all("Unfold all", "fold_channel")),
+            sub("Solo channel", all("Unsolo all", "solo_channel")),
         ],
     );
     // **What an edit acts on, over the edits**: the Edit menu's, before the

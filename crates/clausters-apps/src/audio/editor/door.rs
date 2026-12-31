@@ -303,6 +303,7 @@ pub fn new_json(request: &str) -> Result<AudioEditor, String> {
 ///   it, in this editor's folder, and return the steps and binding.
 /// - `focus_file`, `close_file` -- `index` (zero-based) or `file` (open-object id):
 ///   restore its state or free it. Closing without either names the focused file.
+///   `close_file` takes an array of indices too, and closes them all.
 ///   Closing the last one leaves the editor open with none (`"empty": true`,
 ///   `binding` null); the window is drawn again and offers adding a file.
 /// - `show_panel:<name>`, `hide_panel:<name>`, `toggle_panel:<name>` -- a
@@ -715,6 +716,12 @@ impl AudioEditor {
                 }
             }
             "focus_file" => self.file_verb(FileVerb::FocusFile, FileAt::of(request)),
+            "close_file" if request["index"].is_array() => {
+                self.files_at(&request["index"]).map(|close_files| Outcome {
+                    close_files,
+                    ..route(false)
+                })
+            }
             "close_file" => self.file_verb(FileVerb::CloseFile, FileAt::of(request)),
             "open_file" => open_paths(request).map(|paths| Outcome {
                 open_file: Some(OpenFiles { paths }),
@@ -744,6 +751,22 @@ impl AudioEditor {
             "layer" => value["layer"] = json!(self.file.presentation.edit_layer),
             _ => {}
         }
+    }
+
+    /// **The files at `rows` of the list**, the one in focus last, or why
+    /// they are none of its.
+    fn files_at(&mut self, rows: &Value) -> Result<Vec<i64>, String> {
+        self.refresh_files();
+        let mut files = (rows.as_array().into_iter().flatten())
+            .map(|row| {
+                (row.as_u64())
+                    .and_then(|i| self.open_files.rows.get(i as usize)?["id"].as_i64())
+                    .ok_or("the file index is outside the open files".to_string())
+            })
+            .collect::<Result<Vec<i64>, String>>()?;
+        files.sort_by_key(|id| (*id == self.file.id.0, *id));
+        files.dedup();
+        Ok(files)
     }
 
     /// **A file of the list focused or closed**, `at` where the request

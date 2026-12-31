@@ -95,7 +95,10 @@ impl Session {
         // **Files closed together**, each as the hand closes one
         if !outcome.close_files.is_empty() {
             let closed = std::mem::take(&mut outcome.close_files).into_iter();
-            let mut tasks = vec![effect("echo", json!({"answer": outcome.answer}))];
+            let mut tasks = Vec::new();
+            tasks.extend((outcome.answer.take()).map(|a| effect("echo", json!({"answer": a}))));
+            // the next one a close asks about, in view before the others go
+            tasks.extend(outcome.file_action.take().map(Task::VerbTake));
             tasks.extend(closed.map(|file| {
                 Task::VerbTake(FileAction {
                     verb: FileVerb::CloseFile,

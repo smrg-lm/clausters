@@ -54,7 +54,10 @@ code that keeps it lives.
   **A pass goes on while the window shows another file**: switching files
   does not touch it, the play cursor is not drawn over a file that is not
   the one playing, and the file list marks the one that plays. Stop stops
-  it from any file; play is over the file shown. Stopped, switching files
+  it from any file; play is over the file shown, and **the space bar over
+  another file than the one playing plays it at once**, which stops the
+  other: it stops only what is shown. *(Until 2026-12-31 the first press
+  stopped the other and a second one played.)* Stopped, switching files
   locates the transport to the incoming file's cursor, and **a pass of
   another file that ends on its own does the same**: the file shown comes
   into focus and the transport stands on its cursor, wherever that cursor
@@ -1948,7 +1951,12 @@ code that keeps it lives.
 
 - **A choice in the file list is navigation.** It is never refused as stale,
   and the list keeps its widget across switches, so a hand clicking down it
-  lands on the file it clicked last.
+  lands on the file it clicked last. **Several are chosen as in any list**
+  (`Ctrl`, `Shift`): the take in view stays while it is among them, so files
+  are gathered without going through each, and Close File closes them all,
+  the ones with nothing to save at once and each with changes brought into
+  view and asked about in turn. A Cancel keeps those not answered. What acts
+  on a take (Save, Save As, Analyze) is over the one in view.
 - **A list beside the work leaves the window its letters, `Home` and `End`.**
   Every list a panel shows, whatever it lists, finds no row by a name typed over
   it: the arrows walk it and Enter acts on the row, and any other key does what
