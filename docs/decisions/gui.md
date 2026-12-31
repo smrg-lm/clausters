@@ -3343,6 +3343,10 @@ methods.
 
 ## Code is colored from a syntax tree its edits keep, parsed within a time (2026-11-16)
 
+*Amended by "Each statement has its own syntax tree, parsed when it is seen
+(2026-12-31)", below: the text is no longer one tree, nor parsed whole as it
+is opened.*
+
 *Taken in `WS7` (`crates/clausters-gui/PLAN.md`).* The code element colors
 its text from a tree-sitter tree: the text is parsed once, every change the
 model records is told to the tree (where it was, what it removed, what it
@@ -4548,3 +4552,44 @@ is about, and whoever holds the dock opens it with what that window does at
 that moment. Keeping the entries in the dock would have meant telling it of
 every change of a history or a switch. A window outside a dock is unchanged:
 its strip is along its own top, laid out as it declares it.
+
+## Each statement has its own syntax tree, parsed when it is seen (2026-12-31)
+
+One tree for the whole text was a bound on nothing. It reads fast while the
+text is code: 16,000 lines of Python in 28 ms. A text the grammar does not
+read is a search for the reading that recovers, which grows with the file and
+reuses nothing after an edit: 32,000 lines of prose, or of a line with a quote
+left open, took 3.3 seconds of parsing. Given 2.5 ms a frame that was 21
+seconds without color, and every key started it again.
+
+**So the text is cut where its statements start, and each piece is a tree.**
+A statement of the top level needs nothing of the ones before it. Where one
+starts is read from the lines alone: each line keeps the state it ends in (in
+a string, in a comment), the brackets it opens and closes and its
+indentation, and an edit reads its own lines and goes on only until a line
+ends as it did before. A long Python statement is cut again at what stands
+under its header, so a class of a thousand methods is not one piece. A piece
+is parsed the first time a view shows it; a key parses the piece it is in.
+
+**A bracket nobody closes opens nothing**, for the cut. Read as open to the
+end of the file, a call being typed would move every statement under it at
+each key.
+
+The numbers, in a release build: after a paste that makes 32,000 lines, what
+is seen is colored in the frame that follows, 7 to 10 ms with the text's lines
+read, whether or not it is code. The colors are the ones one tree gave: over
+556 files of Python and JavaScript, all 1.42 million colored runs are the
+same.
+
+*What was weighed.* **A parse on a thread of its own**, the result put in when
+it comes, keeps the window free and still leaves a paste seconds without
+color; and a page has no such thread. **A tokenizer by lines in place of the
+grammar** colors at once and knows no function from a name: it is what says
+where the pieces start, and what a piece with no tree yet is colored by where
+it is inside a string or a comment. **Parsing only a window of bytes around
+the view** starts in the middle of a string as often as not.
+
+**What is still one piece**, however long: a table between two brackets, a
+script inside a pair of braces, a string of many lines. It is parsed as the
+whole text was, within a time and carried on by the tick, now by a parser of
+its own, so a key elsewhere does not start it again.

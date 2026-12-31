@@ -21,10 +21,11 @@
 //!   line's leading spaces takes a level back, Enter keeps the line's
 //!   indentation and adds a level after a line that opens a block
 //!   ([`Language`]);
-//! - **its syntax** ([`syntax`]): every change is told to the tree as it is
-//!   made, [`Code::parse`] reads again what was touched, within a time if
-//!   asked, and [`Code::spans`] says what each part of a range of the text
-//!   is;
+//! - **its syntax** ([`syntax`]): a tree for each statement of the top level,
+//!   parsed when it is asked about; every change is told to them as it is
+//!   made, [`Code::spans`] says what each part of a range of the text is, and
+//!   [`Code::parse`] reads again what was touched of the range last asked for,
+//!   within a time if asked;
 //! - **what typing code expects** ([`Code::type_char`]): a bracket or a
 //!   quote typed brings its closing one, which is typed over and taken with
 //!   it by a Backspace; a selection typed over with one is put between the
@@ -46,6 +47,8 @@ use super::textedit::{self, Caret, Steps, Unit};
 
 pub mod find;
 pub mod regions;
+#[cfg(feature = "highlight")]
+mod statements;
 pub mod syntax;
 
 use find::Finder;
@@ -230,8 +233,8 @@ pub struct Code {
     /// The revision the text was set at, where undoing everything returns.
     base: u64,
     pub indent: Indent,
-    /// The tree of the text, in its language. In a cell because a parse is
-    /// carried on by whoever asks, a view's tick included.
+    /// The trees of the text, in its language. In a cell because a parse is
+    /// made by whoever asks, a view's drawing and its tick included.
     syntax: RefCell<Syntax>,
     /// Where the closing brackets and quotes typing put stand: one typed is
     /// typed over them. Kept while the caret stays on their line.
@@ -298,19 +301,20 @@ impl Code {
         }
     }
 
-    /// **The tree brought up to the text**, within `budget` if one is
-    /// given: answers whether it is, or whether the parse stopped at its time
-    /// and is to be carried on by the next call.
+    /// **The trees of what [`spans`](Self::spans) was last asked for brought
+    /// up to the text**, within `budget` if one is given: answers whether they
+    /// are, or whether a parse stopped at its time and is to be carried on by
+    /// the next call.
     pub fn parse(&self, budget: Option<std::time::Duration>) -> bool {
         self.syntax.borrow_mut().parse(&self.text, budget)
     }
 
-    /// Whether the tree is behind the text.
+    /// Whether a tree of what was last asked for is behind the text.
     pub fn parsing(&self) -> bool {
         self.syntax.borrow().parsing()
     }
 
-    /// **What each part of lines `lines` is**, by the tree as it stands:
+    /// **What each part of lines `lines` is**, by the trees as they stand:
     /// runs of one kind, in order and apart, absolute in the text; what
     /// nothing names is left out.
     pub fn spans(&self, lines: std::ops::Range<usize>) -> Vec<Span> {
@@ -321,7 +325,7 @@ impl Code {
             .starts
             .get(lines.end)
             .map_or(self.text.len(), |next| next - 1);
-        self.syntax.borrow().spans(&self.text, from, to)
+        self.syntax.borrow_mut().spans(&self.text, from, to)
     }
 
     pub fn text(&self) -> &str {
@@ -432,6 +436,21 @@ impl Code {
         );
     }
 
+    /// The line index after `cut` bytes at `at` became `put`: the lines of
+    /// the edit read, those after it moved with their text.
+    fn reindex_at(&mut self, at: usize, cut: usize, put: usize) {
+        let first = self.starts.partition_point(|s| *s <= at);
+        let last = self.starts.partition_point(|s| *s <= at + cut);
+        for start in &mut self.starts[last..] {
+            *start = *start + put - cut;
+        }
+        let inserted = self.text.as_bytes()[at..at + put].iter().enumerate();
+        let starts = inserted
+            .filter(|(_, b)| **b == b'\n')
+            .map(|(i, _)| at + i + 1);
+        self.starts.splice(first..last, starts);
+    }
+
     /// **An edit, recorded**: `f` changes the text and the caret, and what
     /// it changed becomes a step of the history -- or joins the last one,
     /// for a character `typed` after another. Answers whether anything
@@ -439,16 +458,18 @@ impl Code {
     fn edit(&mut self, typed: bool, f: impl FnOnce(&mut String, &mut Caret) -> bool) -> bool {
         let before_text = self.text.clone();
         let before = self.caret;
-        if !f(&mut self.text, &mut self.caret) || self.text == before_text {
+        let (at, removed, inserted) = if f(&mut self.text, &mut self.caret) {
+            diff(&before_text, &self.text)
+        } else {
+            (0, "", "")
+        };
+        if removed == inserted {
             self.history.end_run();
             return false;
         }
-        let (at, removed, inserted) = diff(&before_text, &self.text);
-        self.syntax
-            .get_mut()
-            .edit(&before_text, at, removed, inserted);
-        // a closer follows its character, and goes with it
         let (cut, put) = (removed.len(), inserted.len());
+        self.syntax.get_mut().edit(at, cut, put);
+        // a closer follows its character, and goes with it
         self.closers.retain_mut(|p| {
             if *p >= at + cut {
                 *p = *p + put - cut;
@@ -476,7 +497,7 @@ impl Code {
             run.rev = step.rev;
         });
         self.rev = rev;
-        self.reindex();
+        self.reindex_at(at, cut, put);
         self.keep_closers();
         true
     }
@@ -491,7 +512,7 @@ impl Code {
             for c in &step.changes {
                 self.syntax
                     .get_mut()
-                    .edit(&self.text, c.at, &c.removed, &c.inserted);
+                    .edit(c.at, c.removed.len(), c.inserted.len());
                 self.text
                     .replace_range(c.at..c.at + c.removed.len(), &c.inserted);
                 carry(&mut self.held, c.at, c.removed.len(), c.inserted.len());
@@ -503,7 +524,7 @@ impl Code {
             for c in step.changes.iter().rev() {
                 self.syntax
                     .get_mut()
-                    .edit(&self.text, c.at, &c.inserted, &c.removed);
+                    .edit(c.at, c.inserted.len(), c.removed.len());
                 self.text
                     .replace_range(c.at..c.at + c.inserted.len(), &c.removed);
                 carry(&mut self.held, c.at, c.inserted.len(), c.removed.len());
@@ -564,7 +585,7 @@ impl Code {
     /// when there is none to say.
     pub fn in_text(&self, at: usize) -> bool {
         self.syntax
-            .borrow()
+            .borrow_mut()
             .in_text(&self.text, at)
             .unwrap_or(false)
     }
@@ -747,7 +768,7 @@ impl Code {
     /// when it has the text, else whether quote `c` stands an odd number of
     /// times on the line before it.
     fn in_string(&self, pos: usize, c: char) -> bool {
-        if let Some(inside) = self.syntax.borrow().in_text(&self.text, pos) {
+        if let Some(inside) = self.syntax.borrow_mut().in_text(&self.text, pos) {
             return inside;
         }
         let start = textedit::line_start(&self.text, pos);
@@ -1181,7 +1202,7 @@ impl Code {
             if !is_bracket(at) {
                 continue;
             }
-            match self.syntax.borrow().bracket(&self.text, at) {
+            match self.syntax.borrow_mut().bracket(&self.text, at) {
                 Some(Bracket::Text) => continue,
                 Some(Bracket::Code(other)) => return Some((at, other)),
                 None => return Some((at, scan_bracket(bytes, at))),
@@ -1339,20 +1360,29 @@ fn carry(held: &mut Option<((usize, usize), Unit)>, at: usize, cut: usize, put: 
 /// what `before` had there and what `after` has instead -- the common
 /// beginning and end left out, on character boundaries.
 fn diff<'a>(before: &'a str, after: &'a str) -> (usize, &'a str, &'a str) {
-    let mut start = before
-        .bytes()
-        .zip(after.bytes())
-        .take_while(|(a, b)| a == b)
-        .count();
+    // whole blocks first: a long text is mostly what it was
+    const BLOCK: usize = 256;
+    let (a, b) = (before.as_bytes(), after.as_bytes());
+    let same = |(a, b): &(&[u8; BLOCK], &[u8; BLOCK])| a == b;
+    let blocks = a.as_chunks().0.iter().zip(b.as_chunks().0);
+    let mut start = blocks.take_while(same).count() * BLOCK;
+    let rest = a[start..].iter().zip(&b[start..]);
+    start += rest.take_while(|(a, b)| a == b).count();
     while !before.is_char_boundary(start) || !after.is_char_boundary(start) {
         start -= 1;
     }
     let room = before.len().min(after.len()) - start;
-    let mut end = before
-        .bytes()
+    let (a, b) = (&a[a.len() - room..], &b[b.len() - room..]);
+    let blocks = a
+        .as_rchunks()
+        .1
+        .iter()
         .rev()
-        .zip(after.bytes().rev())
-        .take(room)
+        .zip(b.as_rchunks().1.iter().rev());
+    let mut end = blocks.take_while(same).count() * BLOCK;
+    let rest = a[..room - end].iter().rev();
+    end += rest
+        .zip(b[..room - end].iter().rev())
         .take_while(|(a, b)| a == b)
         .count();
     while !before.is_char_boundary(before.len() - end) || !after.is_char_boundary(after.len() - end)

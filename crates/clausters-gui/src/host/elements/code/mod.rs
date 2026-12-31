@@ -15,11 +15,12 @@
 //!
 //! **In the colors of its syntax**: the model says what each part of the
 //! rows in view is ([`Code::spans`]), and each kind is drawn in its theme
-//! role (`syntax_keyword`, ...); what nothing names is `text`. A text set
-//! whole is parsed whole; an edit is parsed again for [`PARSE_SLICE`] at
-//! most, and a parse that needs longer asks for the frame tick and goes on
-//! in the element's [`tick`](Element::tick), [`TICK_SLICE`] a tick, the
-//! text keeping its colors meanwhile.
+//! role (`syntax_keyword`, ...); what nothing names is `text`. Only the
+//! statements in view are parsed, as they come into it, so a file opens and a
+//! paste is colored in one frame whatever their length. An edit is parsed again
+//! for [`PARSE_SLICE`] at most; a statement so long that it needs more asks
+//! for the frame tick and goes on in the element's [`tick`](Element::tick),
+//! [`TICK_SLICE`] a tick, the text keeping its colors meanwhile.
 //!
 //! **Tab is the element's** ([`Element::takes_tab`]): it indents, and
 //! Ctrl+Tab leaves for the next element.
@@ -1168,7 +1169,6 @@ impl Element for CodeView {
                 .as_str()
                 .map(|s| {
                     self.code.set_text(s);
-                    self.code.parse(None);
                     self.was_dirty = false;
                     self.widest.set(None);
                 })
@@ -1209,7 +1209,7 @@ impl Element for CodeView {
                 .as_str()
                 .map(|s| {
                     if self.code.read_again(s) {
-                        self.code.parse(None);
+                        self.code.parse(Some(PARSE_SLICE));
                         self.widest.set(None);
                     }
                     self.was_dirty = false;
@@ -1219,7 +1219,6 @@ impl Element for CodeView {
                 .as_str()
                 .map(|s| {
                     self.code.set_language(Language::named(s));
-                    self.code.parse(None);
                 })
                 .is_some(),
             "indent" => Indent::parse(v).map(|i| self.code.indent = i).is_some(),

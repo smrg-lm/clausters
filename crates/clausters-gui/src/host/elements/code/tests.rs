@@ -231,10 +231,59 @@ fn a_whole_line_is_marked_to_the_edge() {
     }
 }
 
+/// **A line pasted until it is thirty thousand is colored in the frame after
+/// the paste**, code or not, indented or not, and nothing is left to do at
+/// rest: what is parsed is what is seen, whatever the length of the text.
+#[cfg(feature = "highlight")]
+#[test]
+fn a_paste_is_colored_in_its_frame_whatever_the_length() {
+    let m = Metrics::default();
+    let theme = Theme::default();
+    let world = World::default();
+    let ctx = Ctx {
+        world: &world,
+        metrics: &m,
+        rect: RECT,
+        indent: 0.0,
+        clip: None,
+        scale: 1.0,
+        time: None,
+        focused: true,
+        hovered: false,
+        clock: 0.0,
+        text_fit: 1.0,
+        covered: 0.0,
+        header: None,
+    };
+    for line in [
+        "x = f(alpha, [1, 2.5], 'text')  # note\n",
+        "a long line that is not code, 'and goes on and on (with 1, 2\n",
+        "    a long line that is not code, and goes on and on, with 1, 2\n",
+    ] {
+        let mut v = view(r#"{"language": "python"}"#);
+        v.set("text", &Value::from(line));
+        while v.code.lines() < 30_000 {
+            let all = v.code.text().to_string();
+            v.code.select(all.len(), all.len());
+            v.code.paste(&all);
+            v.changed();
+            let started = std::time::Instant::now();
+            v.draw(&mut Draw::new(&mut Mesh::new(), &m, &theme), &ctx);
+            let took = started.elapsed();
+            assert!(!v.needs().animated, "{line:?}: a parse left at rest");
+            #[cfg(not(debug_assertions))]
+            assert!(took < std::time::Duration::from_millis(30), "{took:?}");
+            let _ = took;
+        }
+        let lines = v.code.lines();
+        assert!(!v.code.spans(lines - 5..lines).is_empty(), "{line:?}");
+    }
+}
+
 /// **A key and the frame after it, in 5,000 lines of Python**: the edit
 /// told to the tree, the rows in view parsed again and highlighted, and
 /// drawn, with the find bar open on two thousand matches. The first frame
-/// parses the whole file and is timed apart. The budget is 4 ms a key; a
+/// parses what it shows and is timed apart. The budget is 4 ms a key; a
 /// release build is held to it.
 #[test]
 fn a_key_and_its_frame_in_five_thousand_lines_of_python() {
@@ -277,7 +326,7 @@ fn a_key_and_its_frame_in_five_thousand_lines_of_python() {
     };
     let started = std::time::Instant::now();
     let first = frame(&v);
-    eprintln!("the first frame, the file parsed: {:?}", started.elapsed());
+    eprintln!("the first frame: {:?}", started.elapsed());
     // the find bar open on a word of every function, the keys the text's:
     // its matches are found again after every key
     v.bar.open_find(Some("return"));

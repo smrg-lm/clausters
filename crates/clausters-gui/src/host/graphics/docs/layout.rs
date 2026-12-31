@@ -547,7 +547,6 @@ impl Measured {
 /// [`Measured::code`], read and measured.
 fn code_lines(lang: &str, text: &str, size: f32) -> Vec<Vec<CodePiece>> {
     let mut syntax = Syntax::new(language_of(lang));
-    syntax.parse(text, None);
     let spans = syntax.spans(text, 0, text.len());
     let mut next = 0;
     let mut start = 0;

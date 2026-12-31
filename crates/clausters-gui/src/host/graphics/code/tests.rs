@@ -314,52 +314,142 @@ fn an_edited_tree_reads_as_a_fresh_one() {
 }
 
 /// **A parse given no time stops, and the next carries it on**: with no
-/// time at all each call reads a little, the tree meanwhile the one before
-/// with its places moved, and when it catches up it reads as a fresh one --
-/// also when an edit comes between two calls and the parse starts again.
+/// time at all each call reads a little of a long statement, the tree
+/// meanwhile the one before with its places moved, and when it catches up it
+/// reads as a fresh one. An edit in the statement starts its parse again, and
+/// one in another statement does not.
 #[cfg(feature = "highlight")]
 #[test]
 fn a_parse_out_of_time_is_carried_on() {
-    let text: String = (0..300)
-        .map(|i| format!("def f{i}(x):\n    return x + {i}  # c\n"))
-        .collect();
-    let mut c = Code::new(&text);
+    let rows: String = (0..600).map(|i| format!("    f(x, {i}),  # c\n")).collect();
+    let mut c = Code::new(&format!("a = 1\nt = [\n{rows}]\n"));
     c.set_language(Language::Python);
+    c.spans(0..4);
     assert!(c.parse(None));
-    let before = c.spans(0..2);
-    c.set_caret(Caret {
-        pos: 0,
-        anchor: None,
-    });
-    c.insert("'");
+    let before = c.spans(0..4);
+    let table = c.line(1).unwrap().0;
+    c.select(table + 5, table + 5);
+    c.insert("=");
     assert!(c.parsing());
     let none = std::time::Duration::ZERO;
     assert!(!c.parse(Some(none)), "no time, not done");
-    // the tree before, moved by the quote: the definition one byte on
-    let moved: Vec<_> = c
-        .spans(0..2)
-        .iter()
-        .map(|s| (s.start - 1, s.end - 1, s.kind))
-        .collect();
-    let was: Vec<_> = before.iter().map(|s| (s.start, s.end, s.kind)).collect();
-    assert_eq!(moved, was);
-    for _ in 0..3 {
-        c.parse(Some(none));
-    }
-    // an edit between two calls: the parse starts again
-    c.backspace(false);
-    c.insert("#");
-    let mut calls = 0;
-    while !c.parse(Some(none)) {
-        calls += 1;
-        assert!(calls < 100_000, "the parse goes on");
-    }
-    assert!(calls > 1, "{calls} calls");
+    // the tree before, its places after the sign one byte on
+    let past = |spans: &[syntax::Span], by: usize| -> Vec<_> {
+        let past = spans.iter().filter(|s| s.start > table + 6);
+        past.map(|s| (s.start - by, s.end - by, s.kind)).collect()
+    };
+    assert!(!past(&before, 0).is_empty());
+    assert_eq!(past(&c.spans(0..4), 1), past(&before, 0));
+    // the calls a whole parse takes, with a key in another statement between
+    let calls = |c: &mut Code, key: bool| {
+        let mut calls = 0;
+        while !c.parse(Some(none)) {
+            calls += 1;
+            assert!(calls < 100_000, "the parse goes on");
+            if key && calls % 4 == 0 {
+                c.select(5, 5);
+                c.insert("1");
+            }
+        }
+        calls
+    };
+    c.select(table + 6, table + 6);
+    c.insert(" ");
+    let alone = calls(&mut c, false);
+    assert!(alone > 8, "{alone} calls");
+    c.select(table + 6, table + 6);
+    c.insert(" ");
+    let with_keys = calls(&mut c, true);
+    assert!(with_keys <= alone + 1, "{with_keys} calls, {alone} alone");
     assert!(!c.parsing());
     let mut fresh = Code::new(c.text());
     fresh.set_language(Language::Python);
+    fresh.spans(0..fresh.lines());
     fresh.parse(None);
     assert_eq!(c.spans(0..c.lines()), fresh.spans(0..fresh.lines()));
+}
+
+/// **Only what is asked for is parsed**: of thirty thousand lines, those a
+/// view shows; a key parses the statement it is in, and a line that does not
+/// read leaves the others' trees as they are.
+#[cfg(feature = "highlight")]
+#[test]
+fn a_long_text_is_parsed_where_it_is_seen() {
+    let prose = "a long line that is not code, and goes on, and on (with this\n";
+    let mut c = Code::new(prose);
+    c.set_language(Language::Python);
+    while c.lines() < 30_000 {
+        let all = c.text().to_string();
+        c.select(all.len(), all.len());
+        c.paste(&all);
+        let lines = c.lines();
+        assert!(
+            !c.spans(lines.saturating_sub(40)..lines).is_empty(),
+            "{lines} lines"
+        );
+        assert!(!c.parsing(), "what is seen of the paste is parsed");
+    }
+    let parsed = |c: &Code| c.syntax.borrow().parsed();
+    let before = parsed(&c);
+    assert!(before < 1000, "{before} of {} lines", c.lines());
+    let at = c.line(c.lines() - 20).unwrap().0;
+    c.select(at, at);
+    c.insert("x");
+    c.spans(c.lines() - 40..c.lines());
+    assert!(c.parse(None));
+    assert_eq!(parsed(&c), before);
+}
+
+/// **Edits of every kind leave the trees a text parsed from nothing has**,
+/// whatever they open, close or join, and however many come before the trees
+/// are asked for.
+#[cfg(feature = "highlight")]
+#[test]
+fn trees_after_any_edits_read_as_fresh_ones() {
+    let base = "import a\n@wrap\ndef f(x):\n    \"\"\"doc\"\"\"\n    return (x)\n\nb = [\n1,\n]\n# c\nif b:\n    c()\nelse:\n    d = '''z\ny'''\n";
+    let pieces = [
+        "",
+        "x",
+        "\n",
+        "\"\"\"",
+        "'''",
+        "(",
+        ")]",
+        "\\",
+        "# ",
+        "\nq = 2\n",
+        "    ",
+        "u = 1\nv = 2",
+    ];
+    let mut seed = 11u64;
+    let mut roll = |n: usize| {
+        seed = seed
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        (seed >> 33) as usize % n
+    };
+    for _ in 0..150 {
+        let mut c = Code::new(base);
+        c.set_language(Language::Python);
+        c.spans(0..c.lines());
+        for _ in 0..8 {
+            for _ in 0..1 + roll(2) {
+                let from = roll(c.text().len() + 1);
+                let to = (from + [0, 0, 1, 9, 40][roll(5)]).min(c.text().len());
+                c.replace_range(from, to, pieces[roll(pieces.len())]);
+            }
+            c.spans(0..c.lines());
+            assert!(c.parse(None));
+            let mut fresh = Code::new(c.text());
+            fresh.set_language(Language::Python);
+            assert_eq!(
+                c.spans(0..c.lines()),
+                fresh.spans(0..fresh.lines()),
+                "{:?}",
+                c.text()
+            );
+        }
+    }
 }
 
 /// `text` with the selection from the `[` to the `]` in it, which are

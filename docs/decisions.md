@@ -302,6 +302,7 @@ quoted title lands here, on the link to the entry.
 - [What does not fit is refused, and nothing open is let go of for it (2026-12-30)](decisions/gui.md#what-does-not-fit-is-refused-and-nothing-open-is-let-go-of-for-it-2026-12-30)
 - [Long samples are a list of one part, and the host decides it (2026-12-30)](decisions/gui.md#long-samples-are-a-list-of-one-part-and-the-host-decides-it-2026-12-30)
 - [A panel's tabs put the tools of its window in a row under them (2026-12-31)](decisions/gui.md#a-panels-tabs-put-the-tools-of-its-window-in-a-row-under-them-2026-12-31)
+- [Each statement has its own syntax tree, parsed when it is seen (2026-12-31)](decisions/gui.md#each-statement-has-its-own-syntax-tree-parsed-when-it-is-seen-2026-12-31)
 
 ## [The document and the applications](decisions/apps.md)
 

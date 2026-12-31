@@ -15,6 +15,7 @@
 //! included; with no tree (plain text, or a build without the parser) the
 //! statement is the caret's line.
 
+use std::collections::VecDeque;
 use std::ops::Range;
 
 use super::Code;
@@ -58,33 +59,30 @@ impl Code {
         }
     }
 
-    /// The text's top-level statements in order, each from the start of
-    /// its first line to the end of its code; none without a tree.
-    fn top_level(&self) -> Vec<Range<usize>> {
-        self.parse(None);
-        let Some(nodes) = self.syntax.borrow().top_level() else {
-            return Vec::new();
-        };
-        nodes
-            .into_iter()
-            .filter_map(|(from, to)| {
-                let to = from + self.text[from..to].trim_end().len();
-                (to > from).then(|| self.starts[self.line_of(from)]..to)
-            })
-            .collect()
+    /// What stands at the top level in the statement around byte `at`, in
+    /// order, each from the start of its first line to the end of its code;
+    /// with the bytes they are all of. None in a text with no tree.
+    fn top_level(&self, at: usize) -> Option<(Vec<Range<usize>>, Range<usize>)> {
+        let (nodes, (from, to)) = self.syntax.borrow_mut().top_level(&self.text, at)?;
+        let trimmed = nodes.into_iter().filter_map(|(from, to)| {
+            let to = from + self.text[from..to].trim_end().len();
+            (to > from).then(|| self.starts[self.line_of(from)]..to)
+        });
+        Some((trimmed.collect(), from..to))
     }
 
-    /// The statement on the caret's line, by its index; none on a blank
-    /// line.
-    fn statement_here(&self, statements: &[Range<usize>]) -> Option<usize> {
+    /// **The statement on the caret's line**, among what stands beside it:
+    /// those, its place among them, and the bytes they are of. None on a blank
+    /// line, and where none is read.
+    fn statement_here(&self) -> Option<(Vec<Range<usize>>, usize, Range<usize>)> {
         let (start, line) = self.line(self.line_of(self.caret.pos))?;
         if line.trim().is_empty() {
             return None;
         }
         let end = start + line.len();
-        statements
-            .iter()
-            .position(|r| r.start <= end && r.end >= start)
+        let (near, read) = self.top_level(start)?;
+        let i = near.iter().position(|r| r.start <= end && r.end >= start)?;
+        Some((near, i, read))
     }
 
     /// The caret's line, when it has text: what a block is with no
@@ -97,9 +95,8 @@ impl Code {
     /// **The top-level statement holding the caret**: a whole `def`, `for`
     /// or `with`; the caret's line when no statement is read there.
     pub fn top_level_block(&self) -> Option<Range<usize>> {
-        let statements = self.top_level();
-        match self.statement_here(&statements) {
-            Some(i) => Some(statements[i].clone()),
+        match self.statement_here() {
+            Some((statements, i, _)) => Some(statements[i].clone()),
             None => self.text_line(),
         }
     }
@@ -107,20 +104,39 @@ impl Code {
     /// **The top-level statements around the caret no blank line
     /// separates**: a statement with blank lines inside it stays whole.
     pub fn paragraph_block(&self) -> Option<Range<usize>> {
-        let statements = self.top_level();
-        let Some(i) = self.statement_here(&statements) else {
-            return self.top_level_block();
+        let Some((near, i, mut read)) = self.statement_here() else {
+            return self.text_line();
         };
         let touching =
             |a: &Range<usize>, b: &Range<usize>| self.line_of(b.start) <= self.line_of(a.end) + 1;
-        let (mut first, mut last) = (i, i);
-        while first > 0 && touching(&statements[first - 1], &statements[first]) {
-            first -= 1;
+        // outwards from the caret's, reading on while they touch
+        let mut first = near[i].clone();
+        let mut above = near[..i].to_vec();
+        loop {
+            if above.is_empty() && read.start > 0 {
+                let (nodes, span) = self.top_level(read.start - 1)?;
+                (above, read.start) = (nodes, span.start);
+                continue;
+            }
+            match above.pop() {
+                Some(r) if touching(&r, &first) => first = r,
+                _ => break,
+            }
         }
-        while last + 1 < statements.len() && touching(&statements[last], &statements[last + 1]) {
-            last += 1;
+        let mut last = near[i].clone();
+        let mut below: VecDeque<_> = near[i + 1..].iter().cloned().collect();
+        loop {
+            if below.is_empty() && read.end < self.text.len() {
+                let (nodes, span) = self.top_level(read.end)?;
+                (below, read.end) = (nodes.into(), span.end);
+                continue;
+            }
+            match below.pop_front() {
+                Some(r) if touching(&last, &r) => last = r,
+                _ => break,
+            }
         }
-        Some(statements[first].start..statements[last].end)
+        Some(first.start..last.end)
     }
 
     /// The lines that mark a cell, from 0.
