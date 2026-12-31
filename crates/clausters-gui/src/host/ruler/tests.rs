@@ -1852,7 +1852,11 @@ fn the_ends_of_an_axis_hold_their_labels_inside() {
 fn a_moving_ruler_draws_no_more_than_its_strip_shows() {
     let len = 96_000.0;
     let end = 3600.0 * 48_000.0;
+    // with no atlas the labels are strokes, among the mesh's own vertices
+    #[cfg(feature = "font-atlas")]
     let glyphs = |mesh: &Mesh| mesh.vertex_count() as usize + mesh.glyph_vertices().len();
+    #[cfg(not(feature = "font-atlas"))]
+    let glyphs = |mesh: &Mesh| mesh.vertex_count() as usize;
     let (m, theme) = (Metrics::default(), Theme::default());
     for start in [48_000.0 * 100.0, 48_000.0 * 100.3, 48_000.0 * 1000.7] {
         let mut alone = Mesh::new();

@@ -1033,7 +1033,9 @@ fn a_disabled_verb_behind_a_dialog_says_nothing() {
 }
 
 /// **An icon with more to choose from says so**, whichever button opens it:
-/// a word needs no mark, nor does an icon with nothing behind it.
+/// a word needs no mark, nor does an icon with nothing behind it. In a build
+/// that cannot stroke a path there are no icons, and the button is a word.
+#[cfg(feature = "notation")]
 #[test]
 fn an_icon_with_options_is_marked() {
     let host = host_from(
