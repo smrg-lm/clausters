@@ -1288,6 +1288,68 @@ engraving-refinements milestone"), the notation pages of the client's book, and
 the score examples in their `notation/` family — this feature's manual test
 surface — which grow the case the milestone adds, in both packages.
 
+## G80: Faust in the code editor
+
+Builds on the code element and the editor of the WS track (*WS track — the
+dock: the host is the application's one window*, in
+[`docs/history/plans/gui.md`](../../docs/history/plans/gui.md)). For later: it
+is not scheduled.
+
+- ⬜ **`G80`: Faust is colored and completed inside its strings, and a `.dsp`
+  file is evaluated** *(the user, 2026-12-31)*. Faust is written today as a
+  string given to `FaustDef.from_source` (`fromSource`) or to `boxes.faust`,
+  and the editor draws it in the one color of a string and completes nothing in
+  it; a `.dsp` file opens as plain text and is not run.
+
+  **What binds it: the code stays portable.** The editor adds what it shows
+  and what it offers, and never a syntax of its own. A script reads and runs
+  the same outside the editor, a `.dsp` file is plain Faust that any Faust
+  compiler takes, and neither client gains a surface for this.
+
+  - ⬜ **`G80.1`: the color.** `Language` (`host/graphics/code/mod.rs`) gains
+    Faust, which colors a `.dsp` file whole and, inside Python and JavaScript,
+    the string that holds it: the same syntax trees with one more grammar, and
+    a string's contents parsed by it. The `code` element does it, so a page
+    has it as a window does. The grammar exists and is used rather than
+    written: `tree-sitter-faust` (`khiner/tree-sitter-faust`, MIT, 2.0.1 when
+    it was looked up, 2026-12-31), a Rust crate with its highlighting query,
+    tested against the tree-sitter version the host has. It is not on
+    crates.io, so it is taken from its repository at a pinned commit, and what
+    is to be tried is its build for wasm.
+    To settle:
+    - which strings are Faust. The argument of a call that takes it is told
+      from the tree; a string kept in a variable and passed later is not. A
+      comment beside it could say so and would keep the script portable;
+    - what is not Faust inside the string: an f-string's fields, a template's
+      `${...}`, an escape;
+    - a long string is one piece of the text's syntax, and a key in it is held
+      to the same time as any other.
+  - ⬜ **`G80.2`: the completion and the help.** Inside Faust, `Ctrl+Space`
+    offers the language's words, the names the text defines and the standard
+    libraries' (`os.osc`, `fi.lowpass`), and `Ctrl+D` shows what the library's
+    own comment says of a function. The answer needs no session. To settle:
+    where the libraries' names come from, which have to be those of the
+    libfaust the server compiles with, in a page too (an index made from the
+    libraries when the editor is built, or the files read as they are
+    installed), and the libraries' licenses, which vary by function, if their
+    comments are shipped.
+  - ⬜ **`G80.3`: a `.dsp` file is evaluated.** The keys that evaluate send the
+    file whole, since a part of a Faust program is not a def, and the post
+    window says the def's name and its controls, or the compiler's error with
+    the file's line. **The decision that comes first:** who sends it. The
+    session may be of any Python, with clausters or without it, and the server
+    is the session's. To settle after it:
+    - the def's name: the file's, or the one it declares;
+    - whether evaluating only sends the def or also plays it;
+    - what `import` and `component` of a file beside it resolve to, since the
+      server is given text and no folder.
+
+  **Acceptance:** a script with a Faust string, and a `.dsp` file, are colored
+  and completed in the window and in the page; the same script runs unchanged
+  outside the editor; a `.dsp` file evaluated leaves its def on the session's
+  server, and one that does not compile says where. The editor's manual says
+  all of it, and the third-party notices carry what is shipped.
+
 ## Definition of done (per milestone)
 
 Following the project rule: code + tests, a clear commit message (the record of *what* shipped) and this file's checkbox updated; developer/user docs where the feature touches them; a commented example when the feature is user-facing — the example is also how new human-visible behavior gets checked by eye; and a `docs/decisions.md` note only when a choice has non-obvious context.

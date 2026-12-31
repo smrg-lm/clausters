@@ -224,6 +224,11 @@ partial redraw leaves) is said in the report, not taken as checked.
   *(`clients/web/PLAN.md`, Future directions)*. To evaluate, not scheduled: it
   is felt by a script that waits for each of its edits, never by a hand.
 
+- ⬜ **`G80`: Faust is colored and completed inside its strings, and a `.dsp`
+  file is evaluated** *(`crates/clausters-gui/PLAN.md`, "G80: Faust in the code
+  editor")*. For later, not scheduled. The color first, then the completion;
+  who sends an evaluated file is decided before the third part.
+
 - ⬜ **From a performance to a page, the `Q` track**
   *(`crates/clausters-notate/PLAN.md`)*. A module of its own: beats,
   quantization, meter, voices and spelling as separate operations, today's
