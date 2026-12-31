@@ -2,8 +2,8 @@
 //! coordinator starts it -- read once from the door's JSON, where a window
 //! or a client says it.
 
-use crate::audio::FileFormat;
 use crate::audio::shift::Shift;
+use crate::kinds::FileFormat;
 use serde::Deserialize;
 
 use super::*;

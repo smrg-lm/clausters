@@ -389,10 +389,11 @@ status line names. Save a preset of a setting you want back.
 depth (64 or 32-bit float, 32, 24, 16 or 8-bit), and adds an empty file to the
 list: a paste or a drawn stroke puts samples in it. **Save** writes the file in
 the depth it was made or opened in; **Save As...** asks the sample rate, the
-depth and the [dither](#dither-and-noise-shaping) after the path. A file whose depth no file is written in (a 20-bit FLAC) is saved in
-the narrowest depth that holds it, and one that states none (an MP3) in 32-bit
-float. A take is written as WAV and nothing else, so Save on an AIFF, a FLAC or
-a compressed file asks where, offering its name as a `.wav` beside it.
+depth and the [dither](#dither-and-noise-shaping) after the path. A file whose
+depth no file is written in (a 20-bit FLAC) is saved in the narrowest depth that
+holds it, and one that states none (an MP3) in 32-bit float. A take is written
+as WAV, or as Wave64 or RF64, which hold more than 4 GB, so Save on an AIFF, a
+FLAC or a compressed file asks where, offering its name as a `.wav` beside it.
 
 The audio editor works on copies: an edit renders new samples into a working
 folder, and the file on the disk changes only when you save. A save writes

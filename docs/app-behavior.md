@@ -2800,7 +2800,10 @@ code that keeps it lives.
 
 - **A dither is of 16 and 8 bits, and is asked for.** Every form with
   the field disables it while a depth that takes none is chosen, as the depth
-  changes, and a script that names one with such a depth is refused. The
+  changes, and a script that names one with such a depth is refused. The same
+  holds of every format of a file: a render that lands on the multitrack
+  disables them and refuses them. Every form that writes sound offers all the
+  kinds, rates and depths there are, from `kinds`. The
   default is none, so a file opened in 16 bits and saved with no edit is the
   file it was.
 

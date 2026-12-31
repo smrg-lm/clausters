@@ -52,7 +52,8 @@ pub type Ids = BTreeMap<String, i32>;
 pub trait Spec: Copy + PartialEq {
     /// **What the field `name` waits for**: another field, and what that one
     /// holds while this one is asked. While it holds anything else, this one
-    /// is shown disabled. `None` for a field always asked.
+    /// is shown disabled, as it is while that one waits itself. `None` for a
+    /// field always asked.
     fn needs(self, name: &str) -> Option<(&'static str, &'static [&'static str])> {
         let _ = name;
         None
@@ -207,6 +208,10 @@ pub const SAYS: &str = "says";
 /// between, among the values it is opened with: what they hold is known, so
 /// they are shown disabled beside the ones it asks.
 pub const KNOWN: &str = "known";
+
+/// **The kind of file a save starts at**, by its name, among the values it is
+/// opened with: the first of its request's otherwise.
+pub const KIND: &str = "kind";
 
 /// **Where a file form starts**, among the values it is opened with: a
 /// folder, or for a save the file it writes.
@@ -762,9 +767,18 @@ impl<F: Spec> Open<F> {
     #[must_use]
     pub fn asks(&self, name: &str) -> bool {
         let known = self.value(KNOWN).split(' ').any(|known| known == name);
-        let waits =
-            (self.form.needs(name)).is_some_and(|(of, holding)| !holding.contains(&self.value(of)));
-        !known && !waits
+        !known && !self.waits(name)
+    }
+
+    /// Whether what the field `name` needs is not there.
+    fn waits(&self, name: &str) -> bool {
+        (self.form.needs(name))
+            .is_some_and(|(of, holding)| !holding.contains(&self.value(of)) || self.waits(of))
+    }
+
+    /// Whether the field `name` waits for `of`, or for one that does.
+    fn follows(&self, name: &str, of: &str) -> bool {
+        (self.form.needs(name)).is_some_and(|(needed, _)| needed == of || self.follows(needed, of))
     }
 
     /// **What the window is corrected with as the field `name` changes**: the
@@ -773,7 +787,7 @@ impl<F: Spec> Open<F> {
     pub fn follow(&self, name: &str, ids: &Ids) -> Vec<(i32, Value)> {
         let prefix = self.form.prefix();
         (self.form.fields().iter())
-            .filter(|(field, _)| self.form.needs(field).is_some_and(|(of, _)| of == name))
+            .filter(|(field, _)| self.follows(field, name))
             .filter_map(|(field, _)| {
                 let id = *ids.get(&format!("{prefix}:{field}"))?;
                 Some((id, json!({"enabled": self.asks(field)})))
@@ -815,6 +829,9 @@ impl<F: Spec> Open<F> {
                     self.form.accept(),
                     self.value(PATH),
                 );
+                if let Some(kinds) = props["kinds"].as_array_mut() {
+                    kinds.sort_by_key(|kind| kind[0] != self.value(KIND));
+                }
                 if let Some(map) = props.as_object_mut() {
                     map.insert("open".into(), json!(1));
                 }

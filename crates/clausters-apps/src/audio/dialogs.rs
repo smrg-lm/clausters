@@ -4,7 +4,7 @@
 //! The host's file dialog chooses where and which kind; the kind's
 //! parameter, the depth, is asked after it.
 
-use crate::kinds::{FLOAT, FORMATS};
+use crate::kinds::{FLOAT, FORMAT_NAMES, FORMATS};
 use clausters_core::dsp::dither::Dither;
 use std::collections::BTreeMap;
 
@@ -148,7 +148,7 @@ impl Spec for Form {
 
     /// Only 16 and 8 bits take a dither.
     fn needs(self, name: &str) -> Option<(&'static str, &'static [&'static str])> {
-        (name == DITHER).then_some(("format", &[FORMATS[4].0, FORMATS[5].0]))
+        (name == DITHER).then_some(("format", &crate::kinds::DITHERED))
     }
 
     /// The files to open are chosen in the host's file dialog, where Ctrl
@@ -196,13 +196,6 @@ pub use crate::kinds::{AUDIO, AUDIO_WRITES as WRITES, WAV};
 /// The field of the forms that ask for a level.
 pub const DB: &str = "db";
 
-/// Why `format` is none a file is written in.
-#[must_use]
-pub fn not_written(format: &str) -> String {
-    let names: Vec<&str> = FORMATS.iter().map(|(_, f)| *f).collect();
-    format!("'{format}' is not a sample format ({})", names.join(", "))
-}
-
 /// The field of what a depth is rounded with.
 pub const DITHER: &str = "dither";
 
@@ -240,32 +233,11 @@ pub fn depth_of(format: &str, dither: Dither) -> BTreeMap<String, String> {
 /// # Errors
 /// When it is no whole number from 1.
 pub fn typed_rate(open: &Open) -> Result<f64, String> {
-    // a file states its rate in whole hertz, any of them
-    let typed = open.value("rate").trim().replace(',', ".");
-    (typed.parse::<u32>().ok())
-        .filter(|r| *r >= 1)
-        .map(f64::from)
-        .ok_or_else(|| format!("a rate is a whole number of hertz from 1, not {typed:?}"))
+    crate::kinds::rate_of(open.value("rate"))
 }
 
 /// What the bit-depth field shows for [`FLOAT`].
 const FLOAT_NAME: &str = FORMATS[1].0;
-
-/// What the bit-depth field shows, in the order of [`FORMATS`].
-const FORMAT_NAMES: [&str; 6] = [
-    FORMATS[0].0,
-    FORMATS[1].0,
-    FORMATS[2].0,
-    FORMATS[3].0,
-    FORMATS[4].0,
-    FORMATS[5].0,
-];
-
-/// **Whether a file is written in `format`**, a save's name of it.
-#[must_use]
-pub fn writes(format: &str) -> bool {
-    FORMATS.iter().any(|(_, f)| *f == format)
-}
 
 /// **The depth a file stored in `format` is saved in**: its own where a
 /// file is written in it; for integers of another width (a 20-bit FLAC),
@@ -307,17 +279,7 @@ pub fn format_name(format: &str) -> &'static str {
 /// # Errors
 /// When the field holds no depth of [`FORMATS`].
 pub fn chosen_format(open: &Open) -> Result<&'static str, String> {
-    FORMATS
-        .iter()
-        .find(|(name, _)| *name == open.value("format").trim())
-        .map(|(_, format)| *format)
-        .ok_or_else(|| {
-            format!(
-                "a file is written in {}, not {:?}",
-                FORMAT_NAMES.join(", "),
-                open.value("format")
-            )
-        })
+    crate::kinds::format_of(open.value("format"))
 }
 
 /// **How many rows and columns the channel matrix has over a take of
@@ -514,7 +476,14 @@ mod tests {
         assert!(open["kinds"].to_string().contains("flac"));
         let save = of("file");
         assert_eq!(save["mode"], "save");
-        assert_eq!(save["kinds"], json!([["WAV", ["wav", "wave"]]]));
+        assert_eq!(
+            save["kinds"],
+            json!([
+                ["WAV", ["wav", "wave"]],
+                ["Wave64", ["w64"]],
+                ["RF64", ["rf64"]]
+            ])
+        );
         let open = Open::new(Form::Depth, BTreeMap::new());
         assert_eq!(
             open.shown(&ids).last(),
@@ -606,7 +575,7 @@ mod tests {
     fn a_file_is_saved_in_the_depth_it_stores() {
         for (_, format) in FORMATS {
             assert_eq!(saved_format(Some(format)), format);
-            assert!(writes(format));
+            assert!(crate::kinds::writes(format));
         }
         assert_eq!(saved_format(Some("int20")), "int24");
         assert_eq!(saved_format(Some("int12")), "int16");

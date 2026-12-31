@@ -19,34 +19,9 @@
 //! and the gain curve are in seconds and stay.
 
 use clausters_core::dsp::resample::converted;
-use serde::{Deserialize, Serialize};
 
 use super::*;
-
-/// **What a request says its file is written in.** What it leaves out is the
-/// take's: the depth it was converted to, or 32-bit float where it was not,
-/// its rate, and no dither.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct FileFormat {
-    /// The sample format (`int16`, `int24`, `float`).
-    pub format: Option<String>,
-    /// The sample rate, in hertz.
-    pub sample_rate: Option<f64>,
-    /// What 16 and 8 bits are rounded with.
-    pub dither: Dither,
-}
-
-impl FileFormat {
-    /// `format` at the take's own rate, with no dither.
-    #[must_use]
-    pub fn of(format: &str) -> FileFormat {
-        FileFormat {
-            format: Some(format.into()),
-            ..FileFormat::default()
-        }
-    }
-}
+use crate::kinds::{FileFormat, whole_rate};
 
 /// What a file is written in, once a [`FileFormat`] was read over a take.
 #[derive(Clone, Debug)]
@@ -62,12 +37,6 @@ impl Written {
     pub fn made(&self, step: Step) -> Step {
         step.at_rate(self.rate).dithered(self.dither)
     }
-}
-
-/// `rate` as one a file states, or why it is none.
-fn whole_rate(rate: Option<f64>) -> Result<f64, String> {
-    rate.filter(|r| *r >= 1.0 && *r <= f64::from(u32::MAX) && r.fract() == 0.0)
-        .ok_or_else(|| "a rate is a whole number of hertz from 1".into())
 }
 
 impl AudioFileState {
@@ -256,7 +225,7 @@ impl AudioEditor {
         let said = |i: usize| values.get(i).and_then(Value::as_str);
         let format = said(0).unwrap_or_default();
         let Some((name, _)) = crate::kinds::FORMATS.iter().find(|(_, f)| *f == format) else {
-            return Err(super::dialogs::not_written(format));
+            return Err(crate::kinds::not_written(format));
         };
         let dither = Dither::named(said(1).unwrap_or("none"))?.of(format)?;
         let mut after = parts::Take {

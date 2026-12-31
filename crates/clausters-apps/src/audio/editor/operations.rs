@@ -3,7 +3,6 @@
 //! A draft holds only the edited file's metadata while the existing edit
 //! vocabulary computes its new parts. Other files and histories are never
 //! cloned, restored or rolled back.
-use super::format::FileFormat;
 use super::*;
 use crate::application::{
     histories::Object,
@@ -11,6 +10,7 @@ use crate::application::{
     resources::ServerInstance,
     services::{Application, Services},
 };
+use crate::kinds::FileFormat;
 use clausters_core::dsp::resample::converted;
 
 /// Typed audio work; the language/host adapter decodes commands before entry.

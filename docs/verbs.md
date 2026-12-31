@@ -321,8 +321,8 @@ The verdict is one of three:
 | `multitrack` | `select_unused_sources` | `MultitrackEditor.select_unused_sources` | `MultitrackEditor.selectUnusedSources` | **api** — the sources nothing reads chosen in the list |
 | `multitrack` | `remove_unused_sources` | `MultitrackEditor.remove_unused_sources` | `MultitrackEditor.removeUnusedSources` | **api** — the sources nothing reads taken out of the multitrack |
 | `multitrack` | `render` | `MultitrackEditor.render` | `MultitrackEditor.render` | **api** — `render(scope=, tap=, destination=, originals=, tail=, tracks=, regions=, span=, path=, format=)`; in the window, a form over the four axes, then the file or the folder for one that writes files |
-| `multitrack` | `mixdown` | `MultitrackEditor.mixdown` | `MultitrackEditor.mixdown` | **api** — `mixdown(path, tail=, format=)`; in the window, the render's form over a mixdown's axes |
-| `multitrack` | `stems` | `MultitrackEditor.stems` | `MultitrackEditor.stems` | **api** — `stems(folder, tracks=, format=)`; in the window, the render's form over the tracks of the boxes held, every track with none |
+| `multitrack` | `mixdown` | `MultitrackEditor.mixdown` | `MultitrackEditor.mixdown` | **api** — `mixdown(path, tail=, format=, sample_rate=, dither=)`; in the window, the render's form over a mixdown's axes |
+| `multitrack` | `stems` | `MultitrackEditor.stems` | `MultitrackEditor.stems` | **api** — `stems(folder, tracks=, format=, sample_rate=, dither=, container=)`; in the window, the render's form over the tracks of the boxes held, every track with none |
 | `multitrack` | `render_in_place` | `MultitrackEditor.render_in_place` | `MultitrackEditor.renderInPlace` | **api** — `render_in_place(regions, tap=)`; in the window, the render's form over the boxes held |
 | `multitrack` | `glue` | `MultitrackEditor.glue` | `MultitrackEditor.glue` | **api** — `glue(regions)`, the boxes held in the window |
 | `multitrack` | `freeze` | `MultitrackEditor.freeze` | `MultitrackEditor.freeze` | **api** — `freeze(track, tail=)`; in the window, a track's menu's *Freeze* (a group's freezes what it holds) or the track of the box held; on the structure, `Track.frozen` |

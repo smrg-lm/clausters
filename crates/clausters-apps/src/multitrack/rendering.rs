@@ -10,7 +10,6 @@
 //! as one batch, the sources it made the window's takes, and then -- the
 //! files written -- one entry of the history, as an import lands.
 
-use clausters_core::dsp::dither::Dither;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
@@ -31,6 +30,7 @@ use clausters_editing::notes_playback::{self, Placement};
 
 use super::editor::Sequences;
 use super::sources::Place;
+use crate::kinds::FileFormat;
 
 /// Tracks off the wire: a list of ids, or one alone.
 fn one_or_several<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Vec<NodeId>, D::Error> {
@@ -58,12 +58,15 @@ pub enum Asked {
         /// the multitrack.
         #[serde(default)]
         path: Option<String>,
-        /// The sample format of the files it writes to a path.
+        /// The kind of the files it writes into a folder, by its extension
+        /// (`wav`, `w64`, `rf64`); a WAV when none is said. One file is of
+        /// the kind its path names.
         #[serde(default)]
-        format: Option<String>,
-        /// What they are rounded to it with, of 16 or 8 bits.
-        #[serde(default)]
-        dither: Dither,
+        container: Option<String>,
+        /// What they are written in: at the rate it renders at and in 32-bit
+        /// float where it says no other.
+        #[serde(flatten)]
+        file: FileFormat,
     },
     /// Tracks rendered after their effects, and played from that render; a
     /// group or a folder freezes every track it holds that plays something
@@ -248,8 +251,9 @@ pub fn prepare(
         Asked::Render {
             path: Some(path),
             render,
+            container,
             ..
-        } => files_named(render, path, &jobs),
+        } => files_named(render, path, &jobs, kind_of(container.as_deref())?),
         _ => Vec::new(),
     };
     for (at, job) in jobs.iter().enumerate() {
@@ -264,24 +268,39 @@ pub fn prepare(
                 "the render would leave out the notes played by {def}: the engine keeps no such def"
             ));
         }
-        let mut rounded = Dither::None;
+        let mut written = (held.rate, Default::default());
         let (path, peaks, format, source) = match &asked {
             Asked::Render {
                 path: Some(_),
-                format,
-                dither,
+                file,
                 ..
             } if job.replaces == render::Replaces::Nothing => {
                 let to = names[at].clone();
                 if !chosen.insert(to.clone()) {
                     return Err(format!("two files of the render are both {to}"));
                 }
-                let format = format.clone().unwrap_or_else(|| crate::kinds::FLOAT.into());
-                rounded = dither.of(&format)?;
+                let format = (file.format.clone()).unwrap_or_else(|| crate::kinds::FLOAT.into());
+                if !crate::kinds::writes(&format) {
+                    return Err(crate::kinds::not_written(&format));
+                }
+                let rate = match file.sample_rate {
+                    Some(rate) if rate != held.rate => crate::kinds::whole_rate(Some(rate))?,
+                    _ => held.rate,
+                };
+                written = (rate, file.dither.of(&format)?);
                 (to, String::new(), format, None)
             }
             Asked::Render { path: None, .. } if job.replaces == render::Replaces::Nothing => {
                 return Err("a render to files needs a path".into());
+            }
+            Asked::Render {
+                container, file, ..
+            } if container.is_some() || *file != FileFormat::default() => {
+                return Err(
+                    "a format is of the files a render writes to a path: what lands on \
+                            the multitrack is in 32-bit float, at the rate it plays at"
+                        .into(),
+                );
             }
             Asked::MeasureSum { .. } => {
                 let place = place.ok_or("a sum that is measured needs a working folder")?;
@@ -325,7 +344,8 @@ pub fn prepare(
                 label: label.clone(),
             },
         )?;
-        steps.push(step.dithered(rounded));
+        let (rate, dither) = written;
+        steps.push(step.at_rate(rate).dithered(dither));
         notes.push(placed);
         made.push(Made {
             source,
@@ -333,8 +353,12 @@ pub fn prepare(
                 path: path.as_str().into(),
                 peaks: (!peaks.is_empty()).then(|| peaks.as_str().into()),
                 channels: job.channels.max(1) as u32,
-                frames: (job.seconds() * held.rate).round() as u64,
-                rate: held.rate,
+                frames: clausters_core::dsp::resample::converted(
+                    (job.seconds() * held.rate).round() as u64,
+                    held.rate,
+                    rate,
+                ),
+                rate,
                 version: 0,
             },
         });
@@ -552,15 +576,20 @@ fn stretches(multitrack: &Multitrack) -> bool {
 
 /// **The files `jobs` of `render` write** under the path it was given: the
 /// file, or in the folder one named after each job, numbered where another
-/// has the name (`Bass.wav`, `Bass-2.wav`).
-fn files_named(render: &render::Render, path: &str, jobs: &[render::Job]) -> Vec<String> {
+/// has the name (`Bass.wav`, `Bass-2.wav`), of the kind `extension` names.
+fn files_named(
+    render: &render::Render,
+    path: &str,
+    jobs: &[render::Job],
+    extension: &str,
+) -> Vec<String> {
     let folder = path.trim_end_matches('/');
     let mut chosen: HashSet<String> = HashSet::new();
     let mut named = |job: &render::Job| {
         let stem = job_file_name(&job.name);
-        let first = std::iter::once(format!("{folder}/{stem}.wav"));
+        let first = std::iter::once(format!("{folder}/{stem}.{extension}"));
         let file = first
-            .chain((2..).map(|n| format!("{folder}/{stem}-{n}.wav")))
+            .chain((2..).map(|n| format!("{folder}/{stem}-{n}.{extension}")))
             // two names in different cases are one file on some disks
             .find(|file| !chosen.contains(&file.to_lowercase()))
             .expect("a number no other has");
@@ -575,15 +604,30 @@ fn files_named(render: &render::Render, path: &str, jobs: &[render::Job]) -> Vec
         .collect()
 }
 
+/// The extension of the files of a render into a folder, `container` as it was
+/// asked for, or why no file is of that kind.
+fn kind_of(container: Option<&str>) -> Result<&str, String> {
+    let kinds = || crate::kinds::AUDIO_WRITES.iter().map(|k| k.extensions[0]);
+    match container {
+        None => Ok(crate::kinds::WAV.extensions[0]),
+        Some(asked) if kinds().any(|kind| kind == asked) => Ok(asked),
+        Some(asked) => Err(format!(
+            "'{asked}' is not a kind of file sound is written in ({})",
+            kinds().collect::<Vec<_>>().join(", ")
+        )),
+    }
+}
+
 /// **The files `render` of `multitrack` would write to `path`**, in the order
 /// of its jobs: what is asked about before one that is there is lost.
 pub(crate) fn files_of(
     multitrack: &Multitrack,
     render: &render::Render,
     path: &str,
+    container: Option<&str>,
 ) -> Result<Vec<String>, String> {
     let jobs = render::plan(multitrack, render)?;
-    Ok(files_named(render, path, &jobs))
+    Ok(files_named(render, path, &jobs, kind_of(container)?))
 }
 
 /// A job's name as a file's: what a path cannot hold made a dash.
@@ -664,7 +708,7 @@ mod tests {
             destination: Destination::FilePerTrack,
             ..render::Render::mixdown()
         };
-        let files = files_of(&multitrack, &render, "/out/").unwrap();
+        let files = files_of(&multitrack, &render, "/out/", None).unwrap();
         assert_eq!(files, ["/out/Bass.wav", "/out/bass-2.wav", "/out/Lead.wav"]);
     }
 
@@ -784,8 +828,8 @@ mod tests {
                     ..Render::mixdown()
                 },
                 path: Some("/nowhere/out.wav".into()),
-                format: None,
-                dither: Dither::None,
+                container: None,
+                file: FileFormat::default(),
             };
             let held = Held {
                 rate: 48_000.0,
@@ -821,8 +865,8 @@ mod tests {
             Asked::Render {
                 render,
                 path: None,
-                format: None,
-                dither: Dither::None,
+                container: None,
+                file: FileFormat::default(),
             }
             .label()
         };

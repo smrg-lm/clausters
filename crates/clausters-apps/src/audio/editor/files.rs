@@ -1417,7 +1417,10 @@ impl AudioFileState {
             "channels": self.channels,
             "rate": self.rate,
             "format": self.written_format,
-            "codec": if self.written_format.is_some() { Some("wav") } else { self.codec.as_deref() },
+            "codec": match self.written_format {
+                Some(_) => Some(clausters_core::formats::pcm::Container::for_path(&self.target).name()),
+                None => self.codec.as_deref(),
+            },
             "sample_format": self.written_format.as_ref().or(self.sample_format.as_ref()),
             "untitled": self.untitled(),
         })

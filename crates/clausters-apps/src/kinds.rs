@@ -9,9 +9,14 @@
 
 use crate::forms::FileType;
 use clausters_core::dsp::dither::Dither;
+use serde::{Deserialize, Serialize};
 
 /// A WAV file: what a take is written as.
 pub const WAV: FileType = FileType::new("WAV", &["wav", "wave"]);
+/// A Sony Wave64 file, which holds more than 4 GB.
+pub const W64: FileType = FileType::new("Wave64", &["w64"]);
+/// An RF64 file, a WAV that holds more than 4 GB.
+pub const RF64: FileType = FileType::new("RF64", &["rf64"]);
 
 /// **The kinds of file an audio editor opens**: what a `SoundFile` reads
 /// -- WAV and its two containers for files past 4 GB, W64 (Sony Wave64)
@@ -19,8 +24,8 @@ pub const WAV: FileType = FileType::new("WAV", &["wav", "wave"]);
 /// Vorbis, MP3, MP4/AAC (and ALAC in it), AIFF and CAF, which are decoded.
 pub const AUDIO: &[FileType] = &[
     WAV,
-    FileType::new("Wave64", &["w64"]),
-    FileType::new("RF64", &["rf64"]),
+    W64,
+    RF64,
     FileType::new("FLAC", &["flac"]),
     FileType::new("Ogg Vorbis", &["ogg", "oga"]),
     FileType::new("MP3", &["mp3"]),
@@ -29,8 +34,18 @@ pub const AUDIO: &[FileType] = &[
     FileType::new("CAF", &["caf"]),
 ];
 
-/// **The kinds of file an audio editor writes**: a take is saved as WAV.
-pub const AUDIO_WRITES: &[FileType] = &[WAV];
+/// **The kinds of file sound is written in**: a take saved, a render to files.
+pub const AUDIO_WRITES: &[FileType] = &[WAV, W64, RF64];
+/// What a field of the kind of file shows, in the order of [`AUDIO_WRITES`].
+pub const CONTAINER_NAMES: [&str; 3] = [WAV.name, W64.name, RF64.name];
+
+/// The extension of the kind of sound file a field shows as `word`, a WAV's
+/// for any other.
+#[must_use]
+pub fn container_of(word: &str) -> &'static str {
+    let held = AUDIO_WRITES.iter().find(|kind| kind.name == word);
+    held.unwrap_or(&WAV).extensions[0]
+}
 
 /// **A multitrack's file**: its own, JSON in the envelope every
 /// application's file is, under an extension of its own so a dialog, Open
@@ -108,6 +123,91 @@ pub const FORMATS: [(&str, &str); 6] = [
     ("16-bit", "int16"),
     ("8-bit", "int8"),
 ];
+
+/// What a bit-depth field shows, in the order of [`FORMATS`].
+pub const FORMAT_NAMES: [&str; 6] = [
+    FORMATS[0].0,
+    FORMATS[1].0,
+    FORMATS[2].0,
+    FORMATS[3].0,
+    FORMATS[4].0,
+    FORMATS[5].0,
+];
+
+/// The words of the depths that take a dither.
+pub const DITHERED: [&str; 2] = [FORMATS[4].0, FORMATS[5].0];
+
+/// **Whether a file is written in `format`**, a save's name of it.
+#[must_use]
+pub fn writes(format: &str) -> bool {
+    FORMATS.iter().any(|(_, f)| *f == format)
+}
+
+/// Why `format` is none a file is written in.
+#[must_use]
+pub fn not_written(format: &str) -> String {
+    let names: Vec<&str> = FORMATS.iter().map(|(_, f)| *f).collect();
+    format!("'{format}' is not a sample format ({})", names.join(", "))
+}
+
+/// **The sample format a bit-depth field shows as `word`**, as a save names
+/// it.
+///
+/// # Errors
+/// When it is no word of [`FORMATS`].
+pub fn format_of(word: &str) -> Result<&'static str, String> {
+    let held = FORMATS.iter().find(|(name, _)| *name == word.trim());
+    held.map(|(_, format)| *format).ok_or_else(|| {
+        format!(
+            "a file is written in {}, not {word:?}",
+            FORMAT_NAMES.join(", ")
+        )
+    })
+}
+
+/// **The rate typed as `text`**, in whole hertz: a file states its rate so,
+/// any of them.
+///
+/// # Errors
+/// When it is no whole number from 1.
+pub fn rate_of(text: &str) -> Result<f64, String> {
+    let typed = text.trim().replace(',', ".");
+    (typed.parse::<u32>().ok())
+        .filter(|r| *r >= 1)
+        .map(f64::from)
+        .ok_or_else(|| format!("a rate is a whole number of hertz from 1, not {typed:?}"))
+}
+
+/// `rate` as one a file states, or why it is none.
+pub(crate) fn whole_rate(rate: Option<f64>) -> Result<f64, String> {
+    rate.filter(|r| *r >= 1.0 && *r <= f64::from(u32::MAX) && r.fract() == 0.0)
+        .ok_or_else(|| "a rate is a whole number of hertz from 1".into())
+}
+
+/// **What a request says its file is written in.** What it leaves out is of
+/// what is written: a take's rate and the depth it was converted to, a render's
+/// rate, and 32-bit float with no dither where nothing says another.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FileFormat {
+    /// The sample format (`int16`, `int24`, `float`).
+    pub format: Option<String>,
+    /// The sample rate, in hertz.
+    pub sample_rate: Option<f64>,
+    /// What 16 and 8 bits are rounded with.
+    pub dither: Dither,
+}
+
+impl FileFormat {
+    /// `format` at the take's own rate, with no dither.
+    #[must_use]
+    pub fn of(format: &str) -> FileFormat {
+        FileFormat {
+            format: Some(format.into()),
+            ..FileFormat::default()
+        }
+    }
+}
 
 /// **What a depth of 16 or 8 bits is rounded with**, as every form that
 /// chooses a depth shows it ([`clausters_core::dsp::dither`]).

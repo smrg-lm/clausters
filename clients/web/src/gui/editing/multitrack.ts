@@ -1722,11 +1722,17 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
      * taken after would be heard twice: a track taken after its effects or its
      * strip goes to a `"new_track"`, and the `"master"` to one or to a file.
      *
-     * `tail` renders that many seconds past the end, for what rings on;
-     * `format` is a file's sample format (`"float"`, `"int24"`, `"int16"`), and
-     * `dither` what a file of `"int16"` is rounded with, as
-     * {@link AudioEditor.convertBitDepth} says it: none, `"triangular"` or
-     * `"shaped"`. `tier` says how a region whose pitch is not its speed is read:
+     * `tail` renders that many seconds past the end, for what rings on.
+     * What a file is written in is asked of files alone, and refused where the
+     * render lands on the multitrack: `format`, its sample format, any that
+     * {@link AudioEditor.save} writes (`"float"` when none is given);
+     * `sampleRate`, in whole hertz, the multitrack's when none is given;
+     * `dither`, what `"int16"` and `"int8"` are rounded with, as
+     * {@link AudioEditor.convertBitDepth} says it; and `container`, the kind of
+     * the files written into a folder (`"wav"`, `"w64"` or `"rf64"`), one file
+     * being of the kind its `path` ends in.
+     *
+     * `tier` says how a region whose pitch is not its speed is read:
      * `"real_time"`, as heard (the algorithm {@link Multitrack.realTimeStretch}
      * chose), or `"offline"`, the phase vocoder's offline variant, knowingly
      * not what was heard. What lands on the multitrack is one entry of the
@@ -1748,7 +1754,9 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
             span?: [number, number];
             path?: string;
             format?: string;
+            sampleRate?: number;
             dither?: string;
+            container?: string;
             tier?: string;
         } = {},
     ): Promise<Record<string, any>> {
@@ -1776,7 +1784,9 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
         };
         if (options.path !== undefined) args.path = this.sent(options.path);
         if (options.format !== undefined) args.format = options.format;
+        if (options.sampleRate !== undefined) args.sample_rate = options.sampleRate;
         if (options.dither !== undefined) args.dither = options.dither;
+        if (options.container !== undefined) args.container = options.container;
         return { ...((await this.actFollowed("render", args)) ?? {}) };
     }
 
@@ -1785,8 +1795,17 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
      * last region and `tail` seconds past it: File > Export > Mixdown...
      * ({@link render} of the master over the session).
      */
-    async mixdown(path: string, options: { tail?: number; format?: string; dither?: string } = {}): Promise<Record<string, any>> {
-        return this.render({ tail: options.tail, path, format: options.format, dither: options.dither });
+    async mixdown(
+        path: string,
+        options: { tail?: number; format?: string; sampleRate?: number; dither?: string } = {},
+    ): Promise<Record<string, any>> {
+        return this.render({
+            tail: options.tail,
+            path,
+            format: options.format,
+            sampleRate: options.sampleRate,
+            dither: options.dither,
+        });
     }
 
     /**
@@ -1796,7 +1815,13 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
      */
     async stems(
         folder: string,
-        options: { tracks?: Iterable<Track | number>; format?: string; dither?: string } = {},
+        options: {
+            tracks?: Iterable<Track | number>;
+            format?: string;
+            sampleRate?: number;
+            dither?: string;
+            container?: string;
+        } = {},
     ): Promise<Record<string, any>> {
         return this.render({
             scope: "tracks",
@@ -1805,7 +1830,9 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
             tracks: options.tracks ?? [...(this.multitrack?.tracks ?? [])],
             path: folder,
             format: options.format,
+            sampleRate: options.sampleRate,
             dither: options.dither,
+            container: options.container,
         });
     }
 

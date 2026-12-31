@@ -9,7 +9,7 @@ use crate::application::{
     operations::{Result as OperationResult, Ticket},
     services::Application,
 };
-use crate::audio::FileFormat;
+use crate::kinds::FileFormat;
 use audio::operations::{Command, Request};
 
 /// **One call of an audio member's operations**: one prepared from its

@@ -9,8 +9,8 @@
 //! one entry of the history once its files are written.
 
 use super::*;
+use crate::kinds::FileFormat;
 use crate::multitrack::rendering::Asked;
-use clausters_core::dsp::dither::Dither;
 use clausters_core::dsp::stretch::Tier;
 use clausters_document::NodeId;
 use clausters_document::multitrack::render::{self, Destination, Originals, Render, Scope, Tap};
@@ -54,13 +54,13 @@ const TIERS: [Tier; 2] = [Tier::RealTime, Tier::Offline];
 const ORIGINALS: [Originals; 3] = [Originals::Kept, Originals::Muted, Originals::Removed];
 
 /// **A render the form asked, waiting for where it writes**: its axes and
-/// its sample format, and the folder chosen while what it would replace there
+/// what its files are written in, and the folder chosen while what it would replace there
 /// is asked about.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Pending {
     pub render: Render,
-    pub format: String,
-    pub dither: Dither,
+    pub container: &'static str,
+    pub file: FileFormat,
     pub into: Option<String>,
 }
 
@@ -136,8 +136,8 @@ impl MultitrackEditor {
             "glue" => Asked::Render {
                 render: Render::glue(held),
                 path: None,
-                format: None,
-                dither: Dither::None,
+                container: None,
+                file: FileFormat::default(),
             },
             "freeze" | "unfreeze" => {
                 let tracks = self.held_tracks();
@@ -174,6 +174,9 @@ impl MultitrackEditor {
         };
         let at = |all: &[&str], i: usize| all[i].to_string();
         let index = |found: Option<usize>| found.unwrap_or(0);
+        // the rate it plays at, blank where the window was told none
+        let rate = Some(self.rate.round()).filter(|rate| *rate >= 1.0);
+        let rate = rate.map_or(String::new(), |rate| rate.to_string());
         let values: std::collections::BTreeMap<String, String> = [
             (dialogs::SCOPE, at(dialogs::SCOPES, kind)),
             (
@@ -199,7 +202,12 @@ impl MultitrackEditor {
             ),
             (dialogs::TAIL, render.tail.to_string()),
             (dialogs::TAIL_FROM, self.multitrack().end().0.to_string()),
-            (dialogs::FORMAT, dialogs::FORMATS[0].0.to_string()),
+            (dialogs::CONTAINER, crate::kinds::WAV.name.to_string()),
+            (dialogs::RATE, rate),
+            (
+                dialogs::FORMAT,
+                crate::audio::dialogs::format_name(crate::kinds::FLOAT).to_string(),
+            ),
             (dialogs::DITHER, crate::kinds::DITHER_WORDS[0].to_string()),
             (
                 dialogs::TIER,
@@ -227,6 +235,7 @@ impl MultitrackEditor {
         // **a render that cannot be leaves its form up**, to be corrected
         if open.form == dialogs::Form::Render
             && let Err(why) = self.render_of(open).and_then(|render| {
+                file_of(open)?;
                 clausters_document::multitrack::render::plan(&self.multitrack(), &render)
             })
         {
@@ -255,7 +264,7 @@ impl MultitrackEditor {
             // a save's dialog asks about the file it names; a folder's knows
             // none of the names, so what is there is asked about here
             if open.form == dialogs::Form::RenderFolder {
-                let files = match self.files_of(&pending.render, &path) {
+                let files = match self.files_of(&pending.render, &path, Some(pending.container)) {
                     Ok(files) => files,
                     Err(why) => return (Some(why), hidden),
                 };
@@ -274,26 +283,16 @@ impl MultitrackEditor {
                 }
             }
             out.render = Some(Box::new(Asked::Render {
-                render: pending.render,
                 path: Some(path),
-                format: Some(pending.format),
-                dither: pending.dither,
+                container: into_folder(&pending.render).then(|| pending.container.into()),
+                render: pending.render,
+                file: pending.file,
             }));
             return (None, hidden);
         }
         let render = match self.render_of(open) {
             Ok(render) => render,
             Err(why) => return (Some(why), hidden),
-        };
-        let word = open.value(dialogs::FORMAT);
-        let format = dialogs::FORMATS
-            .iter()
-            .find(|(w, _)| *w == word)
-            .map_or("float", |(_, f)| f)
-            .to_string();
-        let dither = match open.asks(dialogs::DITHER) {
-            true => crate::kinds::dither_of(open.value(dialogs::DITHER)),
-            false => Dither::None,
         };
         let to_files = matches!(
             render.destination,
@@ -303,25 +302,31 @@ impl MultitrackEditor {
             out.render = Some(Box::new(Asked::Render {
                 render,
                 path: None,
-                format: None,
-                dither: Dither::None,
+                container: None,
+                file: FileFormat::default(),
             }));
             return (None, hidden);
         }
-        let form = if render.destination == Destination::File {
-            dialogs::Form::RenderFile
-        } else {
-            dialogs::Form::RenderFolder
+        let file = match file_of(open) {
+            Ok(file) => file,
+            Err(why) => return (Some(why), hidden),
         };
+        let form = match into_folder(&render) {
+            false => dialogs::Form::RenderFile,
+            true => dialogs::Form::RenderFolder,
+        };
+        // a save's dialog starts at the kind chosen here, and names the file
+        let kind = open.value(dialogs::CONTAINER).to_string();
         self.rendering = Some(Pending {
             render,
-            format,
-            dither,
+            container: crate::kinds::container_of(&kind),
+            file,
             into: None,
         });
         let mut corrections = hidden;
         corrections.extend(crate::forms::corrections(
-            self.dialogs.open(form, Default::default()),
+            self.dialogs
+                .open(form, [(crate::forms::KIND.to_string(), kind)].into()),
         ));
         (None, corrections)
     }
@@ -329,8 +334,14 @@ impl MultitrackEditor {
     /// **The files `render` would write to `path`**, or why it cannot: a
     /// render never writes over a file the multitrack reads, which would be
     /// lost with every box that plays it.
-    pub(crate) fn files_of(&self, render: &Render, path: &str) -> Result<Vec<String>, String> {
-        let files = crate::multitrack::rendering::files_of(&self.multitrack(), render, path)?;
+    pub(crate) fn files_of(
+        &self,
+        render: &Render,
+        path: &str,
+        container: Option<&str>,
+    ) -> Result<Vec<String>, String> {
+        let multitrack = self.multitrack();
+        let files = crate::multitrack::rendering::files_of(&multitrack, render, path, container)?;
         match files.iter().find(|file| self.plays_file(file)) {
             Some(file) => Err(format!(
                 "{} is a sound this multitrack plays: render to another place",
@@ -378,6 +389,34 @@ impl MultitrackEditor {
             tier: TIERS[pick(dialogs::TIER, dialogs::TIERS)],
         })
     }
+}
+
+/// Whether `render` writes its files into a folder, each named after its job.
+fn into_folder(render: &Render) -> bool {
+    matches!(
+        render.destination,
+        Destination::FilePerTrack | Destination::FilePerRegion
+    )
+}
+
+/// **What the form says its files are written in**; nothing where it writes
+/// none.
+fn file_of(open: &crate::forms::Open<dialogs::Form>) -> Result<FileFormat, String> {
+    if !open.asks(dialogs::FORMAT) {
+        return Ok(FileFormat::default());
+    }
+    let rate = open.value(dialogs::RATE);
+    Ok(FileFormat {
+        format: Some(crate::kinds::format_of(open.value(dialogs::FORMAT))?.into()),
+        sample_rate: match rate.trim() {
+            "" => None,
+            typed => Some(crate::kinds::rate_of(typed)?),
+        },
+        dither: match open.asks(dialogs::DITHER) {
+            true => crate::kinds::dither_of(open.value(dialogs::DITHER)),
+            false => Default::default(),
+        },
+    })
 }
 
 /// **What is said before `files` are written**: the ones that are there, by

@@ -886,7 +886,7 @@ a bus track, a folder or a VCA.
 A render plays what the multitrack plays, through the server's offline
 render, and writes it: the same effects, the same curves and the same mix
 as the transport sounds, sample for sample. **Process → Render...** asks for
-it along four axes, and every other render is the same form with its axes
+it along these axes, and every other render is the same form with its axes
 already chosen:
 
 - **What it takes in**: everything, the time range, the tracks of the boxes
@@ -900,11 +900,16 @@ already chosen:
   track** below each track, or on a **new take lane** of each, the one that
   plays.
 - **What it rendered is**: kept, muted or removed. A **tail** renders past
-  the end for what rings on, and the **sample format** is a file's. A file of
-  integers holds nothing past full scale: what is louder is cut at it, and the
-  status bar says by how much. In 16 bits it can take a **dither**, with or
-  without noise shaping ([what each does](audio.md#dither-and-noise-shaping)),
-  which is disabled in the other formats.
+  the end for what rings on.
+- **What its files are**, asked where it writes files: the **file type** (WAV,
+  or Wave64 and RF64, which hold more than 4 GB), the **sample rate**, any
+  whole number of hertz, which starts at the one the multitrack plays at, the
+  **bit depth**, every one the audio editor saves in, and in 16 and 8 bits a
+  **dither**, with or without noise shaping
+  ([what each does](audio.md#dither-and-noise-shaping)). A file of integers
+  holds nothing past full scale: what is louder is cut at it, and the status
+  bar says by how much. One file can still change its type in the dialog that
+  asks where it goes, or by the extension typed there.
 - **Stretched boxes are read**: **as heard, in real time**, so the render is
   what the transport played (the algorithm Stretch while playing chose); or
   with the **phase vocoder, offline variant**, which the render is then

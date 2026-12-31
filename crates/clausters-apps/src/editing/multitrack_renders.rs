@@ -113,11 +113,12 @@ impl Editing {
         if let Asked::Render {
             render,
             path: Some(path),
+            container,
             ..
         } = asked
             && let Some(Member::Multitrack(editor)) = self.member(member)
         {
-            editor.files_of(render, path)?;
+            editor.files_of(render, path, container.as_deref())?;
         }
         if let Some(Member::Multitrack(editor)) = self.member(member)
             && let Some(folder) = editor.workspace().map(str::to_string)

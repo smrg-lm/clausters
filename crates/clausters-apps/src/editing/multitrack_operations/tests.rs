@@ -6828,6 +6828,98 @@ fn a_render_to_16_bits_takes_a_dither() {
     assert_eq!(render.dither, Dither::Shaped);
 }
 
+/// **A render to files is asked every format a file is written in**, and
+/// writes it: the kind of file, the rate, the depth and the dither. They are
+/// disabled where nothing is written to a file.
+#[test]
+fn a_render_to_files_is_written_in_the_format_asked() {
+    use clausters_core::dsp::dither::Dither;
+    let mut f = Fixture::at_rate(48_000.0);
+    f.one_region("format");
+    let ids = f.windowed(true);
+    let shown = |ran: &Ran, name: &str, prop: &str| {
+        let id = ids[name];
+        let answers = ran.effects.iter().map(|e| &e["answer"]["corrections"]);
+        let all: Vec<&Value> = answers.filter_map(Value::as_array).flatten().collect();
+        let last = all.iter().rev().find(|c| c["widget"] == id);
+        last.map(|c| c["props"][prop].clone())
+    };
+    let form = f.gesture(39, 1, "stems", json!([]));
+    assert_eq!(shown(&form, "render:rate", "value"), Some(json!("48000")));
+    assert_eq!(shown(&form, "render:dither", "enabled"), Some(json!(false)));
+    f.gesture(ids["render:format"], 2, "4", json!([4]));
+    // in place, there is no file to ask a format of
+    let placed = f.gesture(ids["render:destination"], 3, "3", json!([3]));
+    let files = f.gesture(ids["render:destination"], 4, "1", json!([1]));
+    for name in ["container", "rate", "format", "dither"] {
+        let name = format!("render:{name}");
+        assert_eq!(
+            shown(&placed, &name, "enabled"),
+            Some(json!(false)),
+            "{name}"
+        );
+        assert_eq!(shown(&files, &name, "enabled"), Some(json!(true)), "{name}");
+    }
+    f.gesture(ids["render:container"], 5, "1", json!([1]));
+    f.gesture(ids["render:dither"], 6, "2", json!([2]));
+    f.gesture(ids["render:rate"], 7, "fast", json!([]));
+    let refused = f.gesture(ids["render:ok"], 8, "click", json!([]));
+    assert!(json!(refused.effects).to_string().contains("whole number"));
+    f.gesture(ids["render:rate"], 9, "44100", json!([]));
+    f.gesture(ids["render:ok"], 10, "click", json!([]));
+    let into = json!(["", f.folder.to_string_lossy()]);
+    let batch = f
+        .gesture(ids["render_folder"], 11, "chosen", into)
+        .render
+        .expect("carried out");
+    let [Step::Render(render)] = &batch.steps[..] else {
+        panic!("{:?}", batch.steps)
+    };
+    assert!(render.path.ends_with(".w64"), "{}", render.path);
+    assert_eq!((render.rate, render.to_rate), (48_000.0, Some(44_100.0)));
+    assert_eq!((&*render.format, render.dither), ("int16", Dither::Shaped));
+    f.land(batch.run, Ok(()));
+
+    // one file is saved in a dialog that starts at the kind chosen
+    f.gesture(39, 12, "mixdown", json!([]));
+    f.gesture(ids["render:container"], 13, "2", json!([2]));
+    let asked = f.gesture(ids["render:ok"], 14, "click", json!([]));
+    let kinds = shown(&asked, "render_file", "kinds").expect("its dialog");
+    assert_eq!(kinds[0][0], "RF64");
+    assert_eq!(kinds.as_array().map(Vec::len), Some(3));
+}
+
+/// **What lands on the multitrack takes no format of a file**: a script that
+/// asks for one is refused, and so is a kind or a depth no file is of.
+#[test]
+fn a_render_refuses_a_format_it_does_not_write() {
+    let mut f = Fixture::at_rate(48_000.0);
+    f.one_region("refused-format");
+    let folder = f.folder.to_string_lossy().into_owned();
+    for (destination, asked) in [
+        ("new_track", json!({"sample_rate": 44_100})),
+        ("new_track", json!({"format": "int16"})),
+        (
+            "file_per_track",
+            json!({"path": folder, "container": "mp3"}),
+        ),
+        ("file_per_track", json!({"path": folder, "format": "int12"})),
+        (
+            "file_per_track",
+            json!({"path": folder, "sample_rate": 0.5}),
+        ),
+    ] {
+        let mut request = json!({"verb": "render", "render": {
+            "scope": {"kind": "session"}, "tap": "master",
+            "destination": destination, "originals": "kept"}});
+        let held = request.as_object_mut().unwrap();
+        held.extend(asked.as_object().unwrap().clone());
+        let ran = f.import(request);
+        assert!(ran.render.is_none(), "{asked}");
+        assert!(matches!(ran.end, Some(Err(_))), "{asked}");
+    }
+}
+
 /// **A render that cannot be leaves its form up**, saying why: what was
 /// chosen in it is there to be corrected.
 #[test]

@@ -104,9 +104,13 @@ pub const TAIL: &str = "tail";
 /// Where the tail starts, among the values the render's form opens with: the
 /// end of the multitrack, in seconds.
 pub const TAIL_FROM: &str = "tail_from";
-/// The render's sample format, for what it writes to files.
+/// The render's field of the kind of the files it writes.
+pub const CONTAINER: &str = "container";
+/// The render's field of the sample rate of the files it writes.
+pub const RATE: &str = "rate";
+/// The render's field of the bit depth of the files it writes.
 pub const FORMAT: &str = "format";
-/// The render's field of what a depth of 16 bits is rounded with.
+/// The render's field of what a depth of 16 or 8 bits is rounded with.
 pub const DITHER: &str = "dither";
 /// The render's field of which tier reads a box whose pitch is not its
 /// speed.
@@ -141,16 +145,10 @@ pub const DESTINATIONS: &[&str] = &[
     "A new track",
     "A new take lane",
 ];
+/// The destinations that write files, whose format is asked.
+const TO_FILES: [&str; 3] = [DESTINATIONS[0], DESTINATIONS[1], DESTINATIONS[2]];
 /// What becomes of what it rendered, in the order of `render::Originals`.
 pub const ORIGINALS_KEPT: &[&str] = &["Kept", "Muted", "Removed"];
-/// The sample formats, as the form words them, and as a render names them.
-pub const FORMATS: &[(&str, &str)] = &[
-    ("32-bit float", "float"),
-    ("24-bit integer", "int24"),
-    ("16-bit integer", "int16"),
-];
-const FORMAT_WORDS: &[&str] = &["32-bit float", "24-bit integer", "16-bit integer"];
-
 /// The audio options' field: where the files are read from.
 pub const FILES: &str = "files";
 /// Read where they are, the user's file never written.
@@ -243,8 +241,10 @@ impl Spec for Form {
                 (DESTINATION, "Where it goes"),
                 (ORIGINALS, "What it rendered is"),
                 (TAIL, "Tail"),
-                (FORMAT, "Sample format"),
-                (DITHER, "Dither (16-bit)"),
+                (CONTAINER, "File type"),
+                (RATE, "Sample rate (Hz)"),
+                (FORMAT, "Bit depth"),
+                (DITHER, "Dither (16 and 8-bit)"),
                 (TIER, "Stretched boxes are read"),
             ],
             _ => Vec::new(),
@@ -292,16 +292,21 @@ impl Spec for Form {
             (Form::Render, TAP) => Some(TAPS),
             (Form::Render, DESTINATION) => Some(DESTINATIONS),
             (Form::Render, ORIGINALS) => Some(ORIGINALS_KEPT),
-            (Form::Render, FORMAT) => Some(FORMAT_WORDS),
+            (Form::Render, CONTAINER) => Some(&crate::kinds::CONTAINER_NAMES),
+            (Form::Render, FORMAT) => Some(&crate::kinds::FORMAT_NAMES),
             (Form::Render, DITHER) => Some(&crate::kinds::DITHER_WORDS),
             (Form::Render, TIER) => Some(TIERS),
             _ => None,
         }
     }
 
-    /// Only 16 bits take a dither.
+    /// A format is of a file, and only 16 and 8 bits take a dither.
     fn needs(self, name: &str) -> Option<(&'static str, &'static [&'static str])> {
-        (self == Form::Render && name == DITHER).then_some((FORMAT, &["16-bit integer"]))
+        match (self, name) {
+            (Form::Render, CONTAINER | RATE | FORMAT) => Some((DESTINATION, &TO_FILES)),
+            (Form::Render, DITHER) => Some((FORMAT, &crate::kinds::DITHERED)),
+            _ => None,
+        }
     }
 
     fn time(self, name: &str) -> Option<forms::Time> {

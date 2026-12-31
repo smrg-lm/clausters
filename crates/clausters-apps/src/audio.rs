@@ -27,7 +27,6 @@
 //! publications and readers use the application exchange rather than
 //! history entries.
 
-pub use editor::FileFormat;
 pub mod dialogs;
 pub mod editor;
 pub mod listening;

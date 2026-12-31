@@ -3617,5 +3617,8 @@ of the files a take reads, and a render writes one in any of them.
   by linear prediction. The published coefficient sets are for 44.1 kHz and put
   their noise elsewhere at another rate. By the same measure (the noise weighed
   by that threshold) the designed filter is heard less than those sets.
+- **A render to files asks the same of its files**, from the same words
+  (`kinds`), and for a folder of them the kind of file too. What lands on the
+  multitrack stays in 32-bit float at the rate it plays at.
 - **24 bits and more take no dither**, since a step of theirs is under the noise
   of any converter.

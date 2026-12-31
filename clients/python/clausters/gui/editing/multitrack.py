@@ -1429,7 +1429,8 @@ class MultitrackEditor(Marking, HostedEditor, Counting):
     def render(self, *, scope: str = "session", tap: str = "master",
                destination: str = "file", originals: str = "kept", tail: float = 0.0,
                tracks=None, regions=None, span=None, path=None,
-               format: "str | None" = None, dither: "str | None" = None,
+               format: "str | None" = None, sample_rate: "int | None" = None,
+               dither: "str | None" = None, container: "str | None" = None,
                tier: str = "real_time") -> dict:
         """**The multitrack rendered**, by the four axes of Process >
         Render...'s form, in the server's offline render, of what plays:
@@ -1460,12 +1461,17 @@ class MultitrackEditor(Marking, HostedEditor, Counting):
         its strip goes to a ``"new_track"``, and the ``"master"`` to one or to
         a file.
 
-        ``tail`` renders that many seconds past the end, for what rings on;
-        ``format`` is a file's sample format (``"float"``, ``"int24"``,
-        ``"int16"``), and ``dither`` what a file of ``"int16"`` is rounded
-        with, as `AudioEditor.convert_bit_depth` says it: ``None``,
-        ``"triangular"`` or ``"shaped"``. ``tier`` says how a region whose pitch is not its speed
-        is read: ``"real_time"``, as heard (the algorithm
+        ``tail`` renders that many seconds past the end, for what rings on.
+        What a file is written in is asked of files alone, and refused where
+        the render lands on the multitrack: ``format``, its sample format, any
+        that `AudioEditor.save` writes (``"float"`` when none is given);
+        ``sample_rate``, in whole hertz, the multitrack's when none is given;
+        ``dither``, what ``"int16"`` and ``"int8"`` are rounded with, as
+        `AudioEditor.convert_bit_depth` says it; and ``container``, the kind
+        of the files written into a folder (``"wav"``, ``"w64"`` or
+        ``"rf64"``), one file being of the kind its ``path`` ends in.
+
+        ``tier`` says how a region whose pitch is not its speed is read: ``"real_time"``, as heard (the algorithm
         `clausters.document.Multitrack.real_time_stretch` chose), or
         ``"offline"``, the phase vocoder's offline variant, knowingly not
         what was heard. What lands on the multitrack is one entry of the
@@ -1492,19 +1498,25 @@ class MultitrackEditor(Marking, HostedEditor, Counting):
             args["path"] = self._sent(path)
         if format is not None:
             args["format"] = format
+        if sample_rate is not None:
+            args["sample_rate"] = sample_rate
         if dither is not None:
             args["dither"] = dither
+        if container is not None:
+            args["container"] = container
         return dict(self._do("render", **args) or {})
 
     def mixdown(self, path, *, tail: float = 0.0, format: "str | None" = None,
-                dither: "str | None" = None) -> dict:
+                sample_rate: "int | None" = None, dither: "str | None" = None) -> dict:
         """**The mix, to one file at** ``path``, from the start to the end of
         the last region and ``tail`` seconds past it: File > Export >
         Mixdown... (`render` of the master over the session)."""
-        return self.render(tail=tail, path=path, format=format, dither=dither)
+        return self.render(tail=tail, path=path, format=format,
+                           sample_rate=sample_rate, dither=dither)
 
     def stems(self, folder, *, tracks=None, format: "str | None" = None,
-              dither: "str | None" = None) -> dict:
+              sample_rate: "int | None" = None, dither: "str | None" = None,
+              container: "str | None" = None) -> dict:
         """**Each track's part of the mix, a file each** in ``folder``,
         named after its track and aligned from the start: File > Export >
         Stems... over ``tracks``, every track when none are given."""
@@ -1512,7 +1524,8 @@ class MultitrackEditor(Marking, HostedEditor, Counting):
             tracks = list(self.multitrack.tracks) if self.multitrack is not None else []
         return self.render(scope="tracks", tap="through_master",
                            destination="file_per_track", tracks=tracks, path=folder,
-                           format=format, dither=dither)
+                           format=format, sample_rate=sample_rate,
+                           dither=dither, container=container)
 
     def render_in_place(self, regions, *, tap: str = "clip") -> dict:
         """**``regions`` rendered where they are**, at ``tap``: a region per

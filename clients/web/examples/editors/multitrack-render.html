@@ -43,7 +43,7 @@ renders that list over the selection.
 
 The page sends a low-pass filter (<code>darken</code>), renders a take of a
 chord, places it on a track and then, as a script: the mixdown, written in
-<code>out/</code>; the filter applied to the box as a process, its cutoff low;
+<code>out/</code>, and again at 44.1 kHz in 16 bits with its dither; the filter applied to the box as a process, its cutoff low;
 the track frozen; the mixdown opened in the audio editor and the filter applied
 to it there. Every render that changes the multitrack or the take is one entry
 of its history.
@@ -155,6 +155,9 @@ in the Processes panel, then stop and press Apply.</div>
         // freeze are each one entry of the history.
         const MIX = "out/multitrack_render-mix.wav";
         log(`${(await editor.mixdown(MIX, { tail: 0.5 })).files}`);
+        // the same mix as an audio CD holds it, which the form asks as this does
+        const cd = { tail: 0.5, sampleRate: 44100, format: "int16", dither: "shaped" };
+        log(`${(await editor.mixdown("out/multitrack_render-cd.wav", cd)).files}`);
         await editor.process(box, [new Effect("darken", { values: { freq: 600.0 } })]);
         log(`${box.processes.map((e) => `${e.defName} ${JSON.stringify(e.values)}`)}`);
         await editor.freeze(track);

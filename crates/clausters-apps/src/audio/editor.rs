@@ -2226,8 +2226,8 @@ impl AudioEditor {
     /// checked: a known format, and a path.
     pub(super) fn save_target(&self, to: Option<String>, format: &str) -> Result<String, String> {
         let to = to.unwrap_or_else(|| self.file.target.clone());
-        if !super::dialogs::writes(format) {
-            return Err(super::dialogs::not_written(format));
+        if !crate::kinds::writes(format) {
+            return Err(crate::kinds::not_written(format));
         }
         if to.is_empty() {
             return Err("a file is saved under a path".into());
@@ -2820,7 +2820,7 @@ mod actions;
 mod alone;
 mod channels;
 mod format;
-pub use format::FileFormat;
+use crate::kinds::FileFormat;
 mod door;
 mod envelope;
 mod in_hand;

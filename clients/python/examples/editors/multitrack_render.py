@@ -23,7 +23,7 @@ renders that list over the selection.
 
 The script sends a low-pass filter (``darken``), renders a take of a chord,
 places it on a track and then, as a script: the mixdown, written in
-``examples/out/``; the filter applied to the box as a process, its cutoff
+``examples/out/``, and again at 44.1 kHz in 16 bits with its dither; the filter applied to the box as a process, its cutoff
 low; the track frozen; the mixdown opened in the audio editor and the
 filter applied to it there. Every render that changes the multitrack or the
 take is one entry of its history.
@@ -124,6 +124,9 @@ box = track.take_lanes[0].regions[0]
 # %%
 MIX = os.path.join(OUT, "multitrack_render-mix.wav")
 print(editor.mixdown(MIX, tail=0.5)["files"])
+# the same mix as an audio CD holds it, which the form asks as this does
+print(editor.mixdown(os.path.join(OUT, "multitrack_render-cd.wav"), tail=0.5,
+                     sample_rate=44_100, format="int16", dither="shaped")["files"])
 editor.process(box, [Effect("darken", values={"freq": 600.0})])
 print([(e.def_name, e.values) for e in box.processes])
 editor.freeze(track)

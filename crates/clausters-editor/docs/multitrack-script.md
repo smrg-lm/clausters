@@ -742,14 +742,19 @@ await editor.setQuickLink(true);
 (`"source"`, `"clip"`, `"pre_fader"`, `"post_strip"`, `"through_master"`,
 `"master"`), `destination` (`"file"`, `"file_per_track"`,
 `"file_per_region"`, `"in_place"`, `"new_track"`, `"new_lane"`),
-`originals` (`"kept"`, `"muted"`, `"removed"`), a `tail`, a file's
-`format`, the `dither` of an `"int16"` one (`"triangular"` or `"shaped"`) and
-the `tier` a stretched or transposed box is read with
+`originals` (`"kept"`, `"muted"`, `"removed"`), a `tail` and the `tier` a stretched or transposed box is read with
 (`"real_time"`, as heard, by the algorithm `real_time_stretch` chose;
 `"offline"`, the phase vocoder's offline variant). It answers the `files`
 it wrote, the `sources` they are once they land, and `stretched`, what read
 what it stretched (none where nothing was): `{"algorithm": "vocoder",
 "variant": "real_time"}` or `"offline"`, or `{"algorithm": "wsola"}`.
+
+What its files are written in is `format` (`"float"`, `"double"`, `"int32"`,
+`"int24"`, `"int16"`, `"int8"`), `sample_rate` (`sampleRate`), the `dither` of
+16 and 8 bits (`"triangular"` or `"shaped"`) and, for the files of a folder,
+`container` (`"wav"`, `"w64"`, `"rf64"`); one file is of the kind its path ends
+in. `mixdown` and `stems` take them too. A render that lands on the multitrack
+refuses them.
 
 A render that lands on the multitrack mutes or removes only what it took in,
 and is refused where a stage it was taken after would be heard twice: a track
@@ -758,6 +763,7 @@ rendered `"post_strip"` goes to a `"new_track"`, and `"master"` to a
 
 ```python
 editor.mixdown("mix.wav", tail=2.0)                 # File > Export > Mixdown...
+editor.mixdown("cd.wav", sample_rate=44100, format="int16", dither="shaped")
 editor.stems("stems/")                              # a file per track
 editor.render(scope="regions", regions=[box], tap="pre_fader",
               destination="new_track")
@@ -773,6 +779,7 @@ editor.clear_processes(box)                         # keep the render alone
 
 ```javascript
 await editor.mixdown("mix.wav", { tail: 2.0 });
+await editor.mixdown("cd.wav", { sampleRate: 44100, format: "int16", dither: "shaped" });
 await editor.stems("stems/");
 await editor.render({ scope: "regions", regions: [box], tap: "pre_fader",
                       destination: "new_track" });
