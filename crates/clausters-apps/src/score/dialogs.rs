@@ -39,6 +39,9 @@ pub enum Form {
     /// had unsaved work in it** ([`crate::on_disk::CHANGED`]): the file read
     /// again, or this window's under another name.
     Changed,
+    /// **Whether what is gone from the disk is saved again**
+    /// ([`crate::on_disk::GONE_FILES`]), or left as it is.
+    Gone,
 }
 
 /// **What a path is asked for.**
@@ -287,7 +290,7 @@ impl Form {
 
 /// The forms the window holds; the parameter's is one form whatever
 /// transformation asks, and the file's one whichever way the file goes.
-const FORMS: [Form; 8] = [
+const FORMS: [Form; 9] = [
     Form::Text,
     Form::Param(Param::Transpose),
     Form::Page,
@@ -296,6 +299,7 @@ const FORMS: [Form; 8] = [
     Form::File(File::Open),
     Form::Over,
     Form::Changed,
+    Form::Gone,
 ];
 
 /// The kinds of file a score editor opens, writes and exports
@@ -320,6 +324,7 @@ impl Spec for Form {
             Form::Close => "close",
             Form::Over => "over",
             Form::Changed => "changed",
+            Form::Gone => "gone",
         }
     }
 
@@ -344,7 +349,7 @@ impl Spec for Form {
                 ("left", "Left margin (mm)"),
                 ("staff", "Staff height (mm)"),
             ],
-            Form::File(_) | Form::Close | Form::Over | Form::Changed => Vec::new(),
+            Form::File(_) | Form::Close | Form::Over | Form::Changed | Form::Gone => Vec::new(),
         }
     }
 
@@ -376,6 +381,7 @@ impl Spec for Form {
             Form::Close => "Close",
             Form::Over => crate::closing::OVER.title,
             Form::Changed => crate::on_disk::CHANGED.title,
+            Form::Gone => crate::on_disk::GONE_FILES.title,
         }
     }
 
@@ -391,6 +397,7 @@ impl Spec for Form {
             Form::Close => Some((crate::closing::UNSAVED, UNSAVED)),
             Form::Over => Some((crate::closing::OVER, "")),
             Form::Changed => Some((crate::on_disk::CHANGED, "")),
+            Form::Gone => Some((crate::on_disk::GONE_FILES, "")),
             _ => None,
         }
     }

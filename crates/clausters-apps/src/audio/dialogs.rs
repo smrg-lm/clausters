@@ -33,6 +33,9 @@ pub enum Form {
     /// had unsaved work in it** ([`crate::on_disk::CHANGED`]): the file read
     /// again, or this window's under another name.
     Changed,
+    /// **Whether what is gone from the disk is saved again**
+    /// ([`crate::on_disk::GONE_FILES`]), or left as it is.
+    Gone,
     /// By how many decibels the selection is raised, or lowered.
     Gain,
     /// Where the loudest sample of the selection goes, in decibels.
@@ -52,6 +55,7 @@ impl Spec for Form {
             Form::Close => "close",
             Form::Over => "over",
             Form::Changed => "changed",
+            Form::Gone => "gone",
             Form::Gain => "gain",
             Form::Normalize => "normalize",
         }
@@ -66,6 +70,7 @@ impl Spec for Form {
             Form::Close => "Close",
             Form::Over => crate::closing::OVER.title,
             Form::Changed => crate::on_disk::CHANGED.title,
+            Form::Gone => crate::on_disk::GONE_FILES.title,
             Form::Gain => "Gain",
             Form::Normalize => "Normalize",
         }
@@ -81,7 +86,9 @@ impl Spec for Form {
             Form::Depth => vec![("format", "Bit depth")],
             Form::Gain => vec![(DB, "Gain (dB), below 0 to lower")],
             Form::Normalize => vec![(DB, "Peak (dB), 0 for full scale")],
-            Form::SaveAs | Form::Open | Form::Close | Form::Over | Form::Changed => Vec::new(),
+            Form::SaveAs | Form::Open | Form::Close | Form::Over | Form::Changed | Form::Gone => {
+                Vec::new()
+            }
         }
     }
 
@@ -90,6 +97,7 @@ impl Spec for Form {
             Form::Close => Some((crate::closing::UNSAVED, UNSAVED)),
             Form::Over => Some((crate::closing::OVER, "")),
             Form::Changed => Some((crate::on_disk::CHANGED, "")),
+            Form::Gone => Some((crate::on_disk::GONE_FILES, "")),
             _ => None,
         }
     }
@@ -111,6 +119,7 @@ impl Spec for Form {
             | Form::Close
             | Form::Over
             | Form::Changed
+            | Form::Gone
             | Form::Gain
             | Form::Normalize => None,
         }
@@ -120,9 +129,13 @@ impl Spec for Form {
         match self {
             Form::Open => "Open",
             Form::SaveAs | Form::Depth => "Save",
-            Form::New | Form::Close | Form::Over | Form::Changed | Form::Gain | Form::Normalize => {
-                "OK"
-            }
+            Form::New
+            | Form::Close
+            | Form::Over
+            | Form::Changed
+            | Form::Gone
+            | Form::Gain
+            | Form::Normalize => "OK",
         }
     }
 }
@@ -207,7 +220,7 @@ pub fn chosen_format(open: &Open) -> Result<&'static str, String> {
 }
 
 /// The forms the window holds, in the order of their pages.
-const FORMS: [Form; 9] = [
+const FORMS: [Form; 10] = [
     Form::New,
     Form::SaveAs,
     Form::Open,
@@ -215,6 +228,7 @@ const FORMS: [Form; 9] = [
     Form::Depth,
     Form::Over,
     Form::Changed,
+    Form::Gone,
     Form::Gain,
     Form::Normalize,
 ];
@@ -316,7 +330,12 @@ mod tests {
         // after a Save as
         let titles: Vec<&str> = FORMS
             .iter()
-            .filter(|f| !matches!(**f, Form::Close | Form::Depth | Form::Over | Form::Changed))
+            .filter(|f| {
+                !matches!(
+                    **f,
+                    Form::Close | Form::Depth | Form::Over | Form::Changed | Form::Gone
+                )
+            })
             .map(|f| f.title())
             .collect();
         assert_eq!(asks.len(), titles.len(), "{asks:?}");
@@ -331,9 +350,9 @@ mod tests {
         let held = forms::dialogs(&FORMS, &ids).expect("numbered");
         assert_eq!(
             held.len(),
-            9,
+            10,
             "a new file, a save, an open, the close form, the depth, the one over a file, \
-             the one of a file changed on disk, the gain and the normalize"
+             the ones of a file changed on disk and of files gone, the gain and the normalize"
         );
         let of = |name: &str| held.iter().find(|d| d["id"] == ids[name]).unwrap();
         assert_eq!(of("new")["title"], "New");

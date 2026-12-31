@@ -382,8 +382,8 @@ pub fn footer(cancel: Option<i32>, ok: Option<i32>, accept: &str) -> Value {
 /// **Every widget of the dialogs, by name**, for a caller to number: for
 /// each form its dialog (`text`), its fields (`text:title`),
 /// the caption a form corrects (`param:label`) and its two buttons
-/// (`text:ok`, `text:cancel`) -- three for a question, whose third is the one
-/// apart (`close:discard`, which closes without saving). A file request is its dialog alone,
+/// (`text:ok`, `text:cancel`) -- three for a question with a button apart
+/// (`close:discard`, which closes without saving). A file request is its dialog alone,
 /// the host's `file_dialog`.
 #[must_use]
 pub fn names<F: Spec>(forms: &[F]) -> Vec<String> {
@@ -404,7 +404,7 @@ pub fn names<F: Spec>(forms: &[F]) -> Vec<String> {
         }
         out.push(format!("{prefix}:ok"));
         out.push(format!("{prefix}:cancel"));
-        if form.question().is_some() {
+        if form.question().is_some_and(|(q, _)| q.apart.is_some()) {
             out.push(format!("{prefix}:{}", crate::closing::DISCARD));
         }
     }

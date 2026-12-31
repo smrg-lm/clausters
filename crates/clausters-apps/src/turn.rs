@@ -344,17 +344,12 @@ pub trait Converse {
     fn came_back(&mut self, _out: &mut Self::Outcome) -> Option<String> {
         None
     }
-    /// **The question of which to keep** of the file at `path`, which another
-    /// program changed while the window had unsaved work in it
-    /// ([`crate::on_disk::CHANGED`]): only said, for a window with no form to
-    /// ask it in.
-    fn ask_changed(
-        &mut self,
-        path: &str,
-        _out: &mut Self::Outcome,
-    ) -> (Option<String>, Vec<Correction>) {
-        let name = [crate::files::name(path).to_string()];
-        (crate::on_disk::said(&name, &[], &[]), Vec::new())
+    /// **What the window asks of its files on disk** ([`crate::on_disk::Asked`]):
+    /// which to keep of one another program changed while the window had
+    /// unsaved work in it, or whether the ones gone are saved again. Only
+    /// said, for a window with no form to ask it in.
+    fn ask_on_disk(&mut self, asked: &crate::on_disk::Asked) -> (Option<String>, Vec<Correction>) {
+        (asked.told(), Vec::new())
     }
     /// A verb of the window itself -- a save, a play -- answered before the
     /// conversation reads the message; `true` when it was one.
@@ -456,8 +451,8 @@ pub fn turn<E: Converse>(editor: &mut E, event: &Event, version: i64) -> E::Outc
                 editor.read_changed(path, &mut out);
             }
             said = back.said;
-            if let Some(path) = &back.ask {
-                let (reason, shown) = editor.ask_changed(path, &mut out);
+            if let Some(asked) = &back.ask {
+                let (reason, shown) = editor.ask_on_disk(asked);
                 corrections = shown;
                 said = [said, reason]
                     .into_iter()

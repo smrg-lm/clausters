@@ -1837,6 +1837,32 @@ fn a_file_changed_on_disk_is_read_again_or_asked_about() {
         ],
     };
     assert_eq!(e.event(&event, 1).file, open, "Read again");
+    // **gone, with the folder it was in**: asked once, and Save writes it
+    // there again; Ignore leaves the window as it is
+    std::fs::remove_dir_all(&dir).unwrap();
+    let out = e.event(&back, 1);
+    let told = serde_json::to_string(&out.answer).unwrap();
+    assert!(
+        told.contains("Ignore") && told.contains("held.clseq"),
+        "{told}"
+    );
+    let press = |button: &str| Event {
+        addr: "/gui_event".into(),
+        args: vec![ids[button].clone(), json!(1), json!(0), json!("click")],
+    };
+    assert_eq!(e.event(&press("gone:cancel"), 1).save, None);
+    let out = e.event(&back, 1);
+    assert!(
+        !serde_json::to_string(&out.answer)
+            .unwrap()
+            .contains("Ignore"),
+        "once"
+    );
+    *crate::file::FileWindow::disk_mut(&mut e) =
+        Some(crate::on_disk::OnDisk::whole(&at, b"as read"));
+    e.event(&back, 1);
+    assert_eq!(e.event(&press("gone:ok"), 1).save, Some(at));
+    assert!(dir.is_dir(), "its folder is there again");
     std::fs::remove_dir_all(&dir).unwrap();
 }
 

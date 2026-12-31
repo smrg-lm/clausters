@@ -1009,10 +1009,12 @@ impl Headers {
     /// **The layout of the file at `path` as it is now**, the same one while
     /// the file is the same: a take handed over again after the file was
     /// written anew has another, which is what its reader opens it again by.
+    /// **A file gone is the one last read**, which a reader that has it open
+    /// goes on reading, and which is silent in one that has not.
     pub fn layout(&mut self, path: &str) -> Result<Arc<Layout>, String> {
         let version = clausters_core::platform::files::version(path);
         if let Some((held, layout)) = self.read.get(path)
-            && *held == version
+            && (*held == version || !clausters_core::platform::files::exists(path))
         {
             return Ok(Arc::clone(layout));
         }

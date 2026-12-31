@@ -106,6 +106,16 @@ pub enum Step {
         /// Where the copy goes.
         to: String,
     },
+    /// **Put a file that is gone back, and wait for it**: written at `path`
+    /// from the file held open since it was read
+    /// (`clausters_core::platform::files::Kept`), and left alone where a file
+    /// is there by then.
+    PutBack {
+        /// Where it goes.
+        path: String,
+        /// The file held.
+        kept: clausters_core::platform::files::Kept,
+    },
     /// **Write cue points into a file just written, and wait for it**: a
     /// take's markers, each a frame and a label (empty for none), added to
     /// the sound file a save wrote (`clausters_core::formats::pcm::write_cue_points`)
@@ -172,6 +182,7 @@ impl Step {
             | Step::Measure { .. }
             | Step::Replace { .. }
             | Step::Copy { .. }
+            | Step::PutBack { .. }
             | Step::Store { .. }
             | Step::Mark { .. } => true,
             Step::Send(_) | Step::AwaitDone { .. } | Step::Sync(_) => false,
@@ -184,7 +195,7 @@ impl Step {
         match self {
             Step::Render(render) => Some(&render.label),
             Step::Measure { label, .. } => Some(label),
-            Step::Store { .. } => Some("Save"),
+            Step::Store { .. } | Step::PutBack { .. } => Some("Save"),
             _ => None,
         }
     }
@@ -229,7 +240,9 @@ impl Step {
                 .collect(),
             Step::Replace { to, held, .. } => vec![to, held],
             Step::Copy { to, .. } => vec![to],
-            Step::Store { path, .. } | Step::Mark { path, .. } => vec![path],
+            Step::PutBack { path, .. } | Step::Store { path, .. } | Step::Mark { path, .. } => {
+                vec![path]
+            }
             Step::Send(_) | Step::AwaitDone { .. } | Step::Sync(_) => Vec::new(),
         }
     }
@@ -1126,6 +1139,7 @@ pub fn steps_json(steps: &[Step]) -> Value {
                     json!({"replace": {"from": from, "to": to, "held": held}})
                 }
                 Step::Copy { from, to } => json!({"copy": {"from": from, "to": to}}),
+                Step::PutBack { path, .. } => json!({"putBack": {"path": path}}),
                 Step::Mark { path, points } => json!({"mark": {"path": path, "points": points}}),
                 // a text document reads as itself, and any other as hex, as
                 // a render's score does
@@ -1385,6 +1399,7 @@ mod tests {
                 Step::Measure { peaks, .. } => format!("measure {peaks}"),
                 Step::Replace { to, .. } => format!("replace {to}"),
                 Step::Copy { to, .. } => format!("copy {to}"),
+                Step::PutBack { path, .. } => format!("put back {path}"),
                 Step::Store { path, .. } => format!("store {path}"),
                 Step::Mark { path, .. } => format!("mark {path}"),
             })

@@ -285,6 +285,7 @@ mod tests {
             Step::Measure { peaks, .. } => format!("measure {peaks}"),
             Step::Replace { to, .. } => format!("replace {to}"),
             Step::Copy { to, .. } => format!("copy {to}"),
+            Step::PutBack { path, .. } => format!("put back {path}"),
             Step::Store { path, .. } => format!("store {path}"),
             Step::Mark { path, .. } => format!("mark {path}"),
         };

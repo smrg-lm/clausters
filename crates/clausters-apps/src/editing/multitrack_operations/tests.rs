@@ -1446,7 +1446,7 @@ fn a_multitrack_changed_on_disk_is_read_again_when_the_window_comes_back() {
     f.gesture(ids["open"], 2, "chosen", json!(["Multitrack", path]));
     assert_eq!(f.path(), json!(path));
     std::fs::write(&path, file("second-1.wav")).unwrap();
-    let back = f.gesture(39, 3, "activated", json!([1]));
+    let mut back = f.gesture(39, 3, "activated", json!([1]));
     assert!(
         back.effects.iter().any(|effect| effect["kind"] == "echo"
             && effect["answer"]["reason"] == "held.json changed on disk and was read again"),
@@ -1456,6 +1456,30 @@ fn a_multitrack_changed_on_disk_is_read_again_when_the_window_comes_back() {
     let snapshot = f.editing.multitrack_query(f.member, "snapshot").to_string();
     assert!(snapshot.contains("second-1.wav"), "{snapshot}");
     assert!(!snapshot.contains("first-1.wav"), "{snapshot}");
+    // gone: the window asks, and Save writes it there again
+    while let Some(work) = back.render.take() {
+        back = f.land(work.run, Err("no such take".into()));
+    }
+    std::fs::remove_file(&path).unwrap();
+    let back = f.gesture(39, 4, "activated", json!([1]));
+    let said = json!(back.effects).to_string();
+    assert!(
+        said.contains("no longer in") && said.contains("Ignore"),
+        "{said}"
+    );
+    let saving = f.gesture(ids["gone:ok"], 5, "click", json!([]));
+    assert!(
+        saving.effects.iter().all(|e| e["kind"] != "say"),
+        "{saving:?}"
+    );
+    let storage = saving.render.expect("the file is written");
+    let [Step::Store { path: to, contents }] = &storage.steps[..] else {
+        panic!("{storage:?}");
+    };
+    std::fs::write(to, contents).unwrap();
+    f.land(storage.run, Ok(()));
+    let again = std::fs::read_to_string(&path).unwrap();
+    assert!(again.contains("second-1.wav"), "{again}");
 }
 
 /// **A take written anew is read again when the window comes back**: what was

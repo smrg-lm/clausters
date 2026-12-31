@@ -99,6 +99,10 @@ fn carry_one(
             clausters_core::platform::files::copy(from, to)
                 .map_err(|e| format!("copying {from} to {to} failed: {e}"))?;
         }
+        Step::PutBack { path, kept } => {
+            kept.put_back(path)
+                .map_err(|e| format!("saving {path} again failed: {e}"))?;
+        }
         Step::Store { path, contents } => {
             clausters_core::platform::files::write(path, contents)
                 .map_err(|e| format!("writing {path} failed: {e}"))?;

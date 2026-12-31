@@ -374,6 +374,9 @@ pub struct Outcome {
     pub read_again: Vec<(i64, String)>,
     /// **Open files to close**, each with nothing to save, one after another.
     pub close_files: Vec<i64>,
+    /// **Open files to save over their own**, each with the sample format it
+    /// is written in, one after another, the one in view staying in view.
+    pub save_files: Vec<(i64, String)>,
     /// **The files a closed file leaves to delete**: its renders, its
     /// history gone with it.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -499,20 +502,22 @@ impl Converse for AudioEditor {
     /// **The question of which to keep**, asked of the file in view: one the
     /// window has parked is said, and its Save asks before it writes over
     /// the change.
-    fn ask_changed(&mut self, path: &str, _out: &mut Outcome) -> (Option<String>, Vec<Correction>) {
-        let in_view = self.file.disk.as_ref().is_some_and(|d| d.path() == path);
-        if !in_view || !self.has_dialogs() {
-            let name = [crate::files::name(path).to_string()];
-            return (crate::on_disk::said(&name, &[], &[]), Vec::new());
+    fn ask_on_disk(&mut self, asked: &crate::on_disk::Asked) -> (Option<String>, Vec<Correction>) {
+        use crate::on_disk::Asked;
+        let (form, asks) = match asked {
+            Asked::Changed(path) => (
+                dialogs::Form::Changed,
+                self.file.disk.as_ref().is_some_and(|d| d.path() == path),
+            ),
+            Asked::Gone(_) => (dialogs::Form::Gone, true),
+        };
+        if !asks || !self.has_dialogs() {
+            return (asked.told(), Vec::new());
         }
-        let says = [(
-            crate::forms::SAYS.to_string(),
-            crate::on_disk::differs(path),
-        )]
-        .into();
+        let says = [(crate::forms::SAYS.to_string(), asked.says())].into();
         (
             None,
-            crate::forms::corrections(self.window_state.dialogs.open(dialogs::Form::Changed, says)),
+            crate::forms::corrections(self.window_state.dialogs.open(form, says)),
         )
     }
 
@@ -1959,6 +1964,10 @@ impl AudioEditor {
     ) -> Result<(Vec<Step>, Vec<Moved>), String> {
         let path = self.save_target(to, format)?;
         let frames = self.length();
+        let mut moved = Vec::new();
+        // the file the take was opened from is gone: what it held goes where
+        // the take is worked on, and is read there from now on
+        let back = self.put_back_aside(&mut moved)?;
         let list = self.render_list(0, frames)?;
         let elsewhere = self.window_state.shared.elsewhere();
         if let Some(why) = elsewhere.refuses(&path) {
@@ -1969,8 +1978,7 @@ impl AudioEditor {
             .filter(|(_, source)| same_file(&source.path, &path))
             .map(|(id, source)| (*id, source.clone()))
             .collect::<Vec<_>>();
-        let mut moved = Vec::new();
-        let steps = if !read.is_empty() {
+        let mut steps = if !read.is_empty() {
             let held = format!(
                 "{}/{}-{}-replaced.w64",
                 self.workspace()?,
@@ -2011,8 +2019,52 @@ impl AudioEditor {
             steps.extend(self.mark_step(&path));
             steps
         };
+        steps.splice(0..0, back);
         self.file.target = path;
         Ok((steps, moved))
+    }
+
+    /// **The file on disk a take reads, once it is gone**: the step that puts
+    /// what it held in the working folder, and every list that names it reading
+    /// it there from now on, by the rule of a file a save takes the place of.
+    /// None while the file is there, for a take that does not read it, and
+    /// where nothing holds what it had.
+    fn put_back_aside(&mut self, moved: &mut Vec<Moved>) -> Result<Option<Step>, String> {
+        let Some(disk) = &self.file.disk else {
+            return Ok(None);
+        };
+        let gone = disk.look() == crate::on_disk::Found::Gone;
+        let Some(kept) = disk.kept().filter(|_| gone).cloned() else {
+            return Ok(None);
+        };
+        let from = disk.path().to_string();
+        let elsewhere = self.window_state.shared.elsewhere();
+        let read: Vec<_> = (self.file.sources.iter())
+            .chain(elsewhere.read.iter().map(|(id, source)| (id, source)))
+            .filter(|(_, source)| same_file(&source.path, &from))
+            .map(|(id, source)| (*id, source.clone()))
+            .collect();
+        if read.is_empty() {
+            return Ok(None);
+        }
+        let held = format!(
+            "{}/{}-{}-gone.{}",
+            self.workspace()?,
+            self.file.id.0,
+            self.file.next_revision + 1,
+            (std::path::Path::new(&from).extension())
+                .and_then(|extension| extension.to_str())
+                .unwrap_or("wav")
+        );
+        for (id, mut source) in read {
+            let was = std::mem::replace(&mut source.path, held.clone());
+            source.render = true;
+            if let Some(own) = self.file.sources.get_mut(&id) {
+                *own = source.clone();
+            }
+            moved.push((id, was, source));
+        }
+        Ok(Some(Step::PutBack { path: held, kept }))
     }
 
     /// **What a save in `format` cuts**, in the words the status bar says: a

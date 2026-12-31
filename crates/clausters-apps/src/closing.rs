@@ -136,8 +136,10 @@ pub struct Question<'a> {
     pub title: &'a str,
     /// The button that goes on ([`SAVE`]).
     pub accept: &'a str,
-    /// The button apart ([`DISCARD`]).
-    pub apart: &'a str,
+    /// The button apart ([`DISCARD`]); none for a question with two answers.
+    pub apart: Option<&'a str>,
+    /// The button that leaves things as they are ([`CANCEL`]).
+    pub cancel: &'a str,
     /// Which of the two loses something.
     pub loses: Loses,
 }
@@ -146,7 +148,8 @@ pub struct Question<'a> {
 pub const UNSAVED: Question = Question {
     title: "Save changes?",
     accept: "Save",
-    apart: "Don't save",
+    apart: Some("Don't save"),
+    cancel: "Cancel",
     loses: Loses::Apart,
 };
 
@@ -155,7 +158,8 @@ pub const UNSAVED: Question = Question {
 pub const OVER: Question = Question {
     title: "Save over this file?",
     accept: "Save over it",
-    apart: "Save as...",
+    apart: Some("Save as..."),
+    cancel: "Cancel",
     loses: Loses::Accept,
 };
 
@@ -164,7 +168,8 @@ pub const OVER: Question = Question {
 pub const LEFT_OUT: Question = Question {
     title: "Leave part of it out?",
     accept: "Write the copy",
-    apart: "Save as...",
+    apart: Some("Save as..."),
+    cancel: "Cancel",
     loses: Loses::Neither,
 };
 
@@ -173,7 +178,8 @@ pub const LEFT_OUT: Question = Question {
 pub const REPLACED: Question = Question {
     title: "Replace the files there?",
     accept: "Replace",
-    apart: "Another folder...",
+    apart: Some("Another folder..."),
+    cancel: "Cancel",
     loses: Loses::Accept,
 };
 
@@ -182,28 +188,29 @@ impl Question<'_> {
     /// name: what a dialog is built with, and what one that asks several
     /// questions is corrected with as each comes up.
     #[must_use]
-    pub fn props(&self, says: &str) -> [(Option<&'static str>, Value); 4] {
+    pub fn props(&self, says: &str) -> Vec<(Option<&'static str>, Value)> {
         let asks = self.loses == Loses::Accept;
         let (apart, accept) = match self.loses {
             Loses::Accept => ("outline", "destructive"),
             Loses::Apart => ("destructive", "default"),
             Loses::Neither => ("outline", "default"),
         };
-        [
-            (None, json!({"title": self.title, "description": says})),
+        let mut props = vec![(None, json!({"title": self.title, "description": says}))];
+        props.extend(self.apart.map(|label| {
             (
                 Some(DISCARD),
-                json!({"label": self.apart, "variant": apart, "default": false}),
-            ),
-            (
-                Some(CANCEL),
-                json!({"label": "Cancel", "variant": "outline", "default": asks}),
-            ),
-            (
-                Some(SAVE),
-                json!({"label": self.accept, "variant": accept, "default": !asks}),
-            ),
-        ]
+                json!({"label": label, "variant": apart, "default": false}),
+            )
+        }));
+        props.push((
+            Some(CANCEL),
+            json!({"label": self.cancel, "variant": "outline", "default": asks}),
+        ));
+        props.push((
+            Some(SAVE),
+            json!({"label": self.accept, "variant": accept, "default": !asks}),
+        ));
+        props
     }
 }
 
@@ -231,17 +238,25 @@ pub fn asking(
     id: impl Fn(&str) -> Option<i32>,
 ) -> Value {
     let spring = json!({"type": "separator", "weight": 1, "line": false});
-    let [_, apart, cancel, go] = question.props(says).map(|(name, mut props)| {
-        if let (Some(name), Some(map)) = (name, props.as_object_mut()) {
-            map.insert("type".into(), json!("button"));
-            map.insert("id".into(), json!(id(name)));
+    // the button apart at the start, the others at the end
+    let (mut apart, mut end) = (Vec::new(), vec![spring]);
+    for (name, mut props) in question.props(says) {
+        let (Some(name), Some(map)) = (name, props.as_object_mut()) else {
+            continue;
+        };
+        map.insert("type".into(), json!("button"));
+        map.insert("id".into(), json!(id(name)));
+        if name == SAVE
+            && let Value::Object(accept) = &accept
+        {
+            map.extend(accept.clone());
         }
-        props
-    });
-    let mut go = go;
-    if let (Some(button), Value::Object(props)) = (go.as_object_mut(), accept) {
-        button.extend(props);
+        match name {
+            DISCARD => apart.push(props),
+            _ => end.push(props),
+        }
     }
+    apart.extend(end);
     let buttons = json!({
         "type": "layout",
         "flow": "row",
@@ -249,7 +264,7 @@ pub fn asking(
         "pack": true,
         "margin": 0,
         "gap": FOOTER_GAP,
-        "children": [apart, spring, cancel, go],
+        "children": apart,
     });
     json!({
         "type": "layout",
@@ -548,9 +563,13 @@ mod tests {
     #[test]
     fn a_question_marks_the_button_that_loses_something() {
         let drawn = |question: Question| {
-            let [_, (_, apart), (_, cancel), (_, accept)] = question.props("");
-            let lost = |button: &Value| button["variant"] == "destructive";
-            (lost(&apart), lost(&accept), cancel["default"] == true)
+            let props = question.props("");
+            let of = |name: &str| {
+                let found = props.iter().find(|(of, _)| *of == Some(name));
+                found.map_or(Value::Null, |(_, props)| props.clone())
+            };
+            let lost = |name: &str| of(name)["variant"] == "destructive";
+            (lost(DISCARD), lost(SAVE), of(CANCEL)["default"] == true)
         };
         assert_eq!(drawn(UNSAVED), (true, false, false));
         assert_eq!(drawn(OVER), (false, true, true));

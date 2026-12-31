@@ -1228,6 +1228,8 @@ impl NotesEditor {
                 }
                 Form::Close => crate::file::save_then_go(self, out),
                 Form::Over => crate::file::save_over(self, out),
+                // the file gone from the disk, written again
+                Form::Gone => crate::file::save(self, out).0,
                 // the copy, with what it leaves out said
                 Form::LeftOut => {
                     out.save = Some(open.value(forms::PATH).to_string());
@@ -2424,16 +2426,16 @@ impl Converse for NotesEditor {
         out.file = Some(change);
     }
 
-    fn ask_changed(&mut self, path: &str, _out: &mut Outcome) -> (Option<String>, Vec<Correction>) {
-        let says = crate::on_disk::differs(path);
+    fn ask_on_disk(&mut self, asked: &crate::on_disk::Asked) -> (Option<String>, Vec<Correction>) {
         if !self.dialogs.numbered(dialogs::forms()) {
-            return (Some(says), Vec::new());
+            return (asked.told(), Vec::new());
         }
-        let values = [(forms::SAYS.to_string(), says)].into();
-        (
-            None,
-            forms::corrections(self.dialogs.open(dialogs::Form::Changed, values)),
-        )
+        let form = match asked {
+            crate::on_disk::Asked::Changed(_) => dialogs::Form::Changed,
+            crate::on_disk::Asked::Gone(_) => dialogs::Form::Gone,
+        };
+        let values = [(forms::SAYS.to_string(), asked.says())].into();
+        (None, forms::corrections(self.dialogs.open(form, values)))
     }
 
     fn is_button(&self, widget: i64) -> bool {

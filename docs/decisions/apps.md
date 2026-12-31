@@ -2408,8 +2408,9 @@ showing samples no longer there.
 editor: when the window comes back, a file whose document has nothing
 unsaved is read again by the window's own open of it, and said; the first
 with unsaved work asks `on_disk::CHANGED` (Read again, Save as..., Cancel);
-a window asking something else, or a file gone, only says. An editor's part
-is `Converse::unsaved_in`, `read_changed` and `ask_changed`: the audio
+the files gone are asked about together (`on_disk::GONE_FILES`, below); a
+window asking something else only says. An editor's part
+is `Converse::unsaved_in`, `read_changed` and `ask_on_disk`: the audio
 editor closes and opens the file again among its others, and asks only of
 the file in view. Nothing watches the disk while the window is in front:
 looking when it comes back costs nothing at rest, which a watch does not,
@@ -2423,6 +2424,19 @@ is then unsaved again: the code element holds its history itself and the
 field keeps it. A change made while a window stays in front (a script that
 writes the file the code editor shows) is seen when the window is left and
 comes back.
+
+**A file gone (2026-12-31).** It was only said, and an audio editor could not
+be used with it: what it plays is read from the file. The question is Save or
+Ignore, with nothing lost by either. A document is written again from what the
+window holds. A take is not held in memory, so its file is **kept open** from
+the moment it is read (`platform::files::Kept`): a system keeps what an open
+file holds after its name is gone, and it costs one handle for each file
+open, where a copy would cost the size of the take. With nothing unsaved it is
+put back byte for byte with its own date, so nothing measured of it is measured
+again; with changes, what it held goes to the working folder first and the
+take is rendered over it, so an undo past the save still reads it. A page's
+storage reads a file by its name and keeps nothing of one that is gone, so
+there a Save of a take says that it cannot be had.
 
 ## A project is open in one program at a time (2026-12-06)
 

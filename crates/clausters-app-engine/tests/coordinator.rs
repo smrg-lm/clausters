@@ -44,6 +44,8 @@ struct Client {
     frames: usize,
     /// The clipboard document the host would hold.
     clipboard: Option<String>,
+    /// What the window was told, as JSON.
+    said: Vec<String>,
     next_token: u64,
     /// The ends that landed before they were waited for, by token.
     ended: std::collections::HashMap<u64, Result<Value, String>>,
@@ -72,6 +74,7 @@ impl Client {
             member: 0,
             frames: samples.len(),
             clipboard: None,
+            said: Vec::new(),
             next_token: 1,
             ended: Default::default(),
         }
@@ -147,6 +150,7 @@ impl Client {
     /// What a run said that the host keeps: the clipboard's document.
     fn take_in(&mut self, ran: &Ran) {
         for effect in &ran.effects {
+            self.said.push(effect.to_string());
             if effect["kind"] == "clipboard" {
                 self.clipboard = effect["document"].as_str().map(str::to_string);
             }
@@ -192,6 +196,31 @@ impl Client {
             json!(verb),
         ];
         self.deliver(args)
+    }
+
+    /// A press of the button `widget`.
+    fn press(&mut self, seq: i64, widget: i64) -> Result<Value, String> {
+        let version = json!(self.editing.version());
+        self.deliver(vec![json!(widget), json!(seq), version, json!("click")])
+    }
+
+    /// The window comes back to the front.
+    fn came_back(&mut self, seq: i64) {
+        let version = json!(self.editing.version());
+        let args = vec![
+            json!(WINDOW),
+            json!(seq),
+            version,
+            json!("activated"),
+            json!(1),
+        ];
+        self.deliver(args).unwrap();
+    }
+
+    /// The path of the file in view.
+    fn shown(&mut self) -> String {
+        let path = self.binding()["file"]["path"].clone();
+        path.as_str().unwrap_or_default().to_string()
     }
 
     /// **The action of one `/gui_event`**, its clipboard lease taken first,
@@ -975,4 +1004,108 @@ fn a_region_heard_alone_is_rendered_as_it_is_selected() {
     run(&mut client, select(0.3));
     assert!(!rendered(&mut client));
     std::fs::remove_dir_all(directory).unwrap();
+}
+
+/// **Files moved while they are open**, the window told as it comes back: it
+/// asks about them together. Ignored, each is looked at and closed like any
+/// other, the next one in view gone too or not.
+#[test]
+fn files_moved_on_the_disk_are_ignored_and_closed() {
+    let directory = scratch("moved");
+    let (mut client, ids) = with_files_moved(&directory);
+    let asked = client.said.concat();
+    assert!(
+        asked.contains("ramp.wav") && asked.contains("c.wav"),
+        "{asked}"
+    );
+    client.press(8, ids["gone:cancel"]).unwrap();
+    let verb = |client: &mut Client, call: Value| {
+        client.run(json!({"verb": "verb", "call": call, "window": true}), None)
+    };
+    verb(&mut client, json!({"verb": "focus_file", "index": 1})).unwrap();
+    assert!(client.shown().ends_with("b.wav"));
+    // the one in view, by the menu, with changes in none
+    client.said.clear();
+    client.verb(9, "close_file").unwrap();
+    assert!(client.shown().ends_with("ramp.wav"));
+    assert!(
+        client.said.concat().contains("publish"),
+        "the window is drawn"
+    );
+    verb(&mut client, json!({"verb": "close_file", "index": 1})).unwrap();
+    client.verb(10, "close_file").unwrap();
+    assert_eq!(client.binding()["empty"], true);
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+/// **Files moved while they are open, saved again**: one with nothing
+/// unsaved as it was, byte for byte, and one with changes as its take is now,
+/// whose undo still has what it was opened from.
+#[test]
+fn files_moved_on_the_disk_are_saved_again_where_they_were() {
+    let directory = scratch("moved-saved");
+    let (mut client, ids) = with_files_moved(&directory);
+    let held = std::fs::read(directory.join("away/b.wav")).unwrap();
+    client.press(8, ids["gone:ok"]).unwrap();
+    assert_eq!(std::fs::read(directory.join("in/b.wav")).unwrap(), held);
+    assert_eq!(std::fs::read(directory.join("in/c.wav")).unwrap(), held);
+    assert_close(
+        &read(directory.join("in/ramp.wav").to_str().unwrap()),
+        &without(0, 10),
+        "the take with its cut",
+    );
+    assert!(client.shown().ends_with("c.wav"), "what was in view");
+    let verb = |client: &mut Client, call: Value| {
+        client.run(json!({"verb": "verb", "call": call, "window": true}), None)
+    };
+    verb(&mut client, json!({"verb": "focus_file", "index": 0})).unwrap();
+    assert_eq!(client.binding()["dirty"], false);
+    client.verb(9, "undo").unwrap();
+    assert_close(
+        &client.heard(),
+        &(0..FRAMES).map(ramp).collect::<Vec<_>>(),
+        "undone",
+    );
+    // nothing left to say of any
+    client.said.clear();
+    client.came_back(10);
+    assert!(
+        !client.said.concat().contains("no longer"),
+        "{:?}",
+        client.said
+    );
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+/// Three files open in a window with its dialogs, the first with a cut, their
+/// folder moved, and the window told it came back: it asks.
+fn with_files_moved(
+    directory: &std::path::Path,
+) -> (Client, std::collections::BTreeMap<String, i64>) {
+    let folder = directory.join("in");
+    std::fs::create_dir(&folder).unwrap();
+    let mut client = Client::new(directory);
+    let first = folder.join("ramp.wav");
+    std::fs::rename(&client.take, &first).unwrap();
+    client.take = first.to_string_lossy().into_owned();
+    client.open();
+    let ids: std::collections::BTreeMap<String, i64> = clausters_apps::audio::dialogs::names()
+        .into_iter()
+        .zip(400..)
+        .collect();
+    client.member(json!({"verb": "window", "widget": PICTURE, "dialogs": ids, "filesWidget": 14}));
+    client
+        .gesture(1, "delete", &[json!(0.0), json!(10.0)])
+        .unwrap();
+    for name in ["b.wav", "c.wav"] {
+        let other = folder.join(name).to_string_lossy().into_owned();
+        write(&other, &[0.25; FRAMES]);
+        client
+            .run(json!({"verb": "openFile", "paths": [other]}), None)
+            .unwrap();
+    }
+    std::fs::rename(&folder, directory.join("away")).unwrap();
+    client.said.clear();
+    client.came_back(7);
+    (client, ids)
 }

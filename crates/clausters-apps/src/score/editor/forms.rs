@@ -43,7 +43,7 @@ impl ScoreEditor {
                 [("value".to_string(), param.initial().to_string())].into()
             }
             Form::Page => dialogs::page_of(&self.setup()),
-            Form::Close | Form::Over | Form::Changed => BTreeMap::new(),
+            Form::Close | Form::Over | Form::Changed | Form::Gone => BTreeMap::new(),
             // a save offers the score's file and an export one beside it, of
             // its own kind; an open asks
             Form::File(file) => {
@@ -159,6 +159,8 @@ impl ScoreEditor {
             // asked for one first
             Form::Close => crate::file::save_then_go(self, out),
             Form::Over => crate::file::save_over(self, out),
+            // the file gone from the disk, written again
+            Form::Gone => crate::file::save(self, out).0,
             // the file another program changed, read again over this
             // window's work
             Form::Changed => {

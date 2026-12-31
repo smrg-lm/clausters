@@ -38,6 +38,9 @@ pub enum Form {
     /// had unsaved work in it** ([`crate::on_disk::CHANGED`]): the file read
     /// again, or this window's under another name.
     Changed,
+    /// **Whether what is gone from the disk is saved again**
+    /// ([`crate::on_disk::GONE_FILES`]), or left as it is.
+    Gone,
     /// **How many times the boxes held are repeated**, and whether the
     /// copies are linked.
     Repeat,
@@ -183,6 +186,7 @@ impl Spec for Form {
             Form::MidiOptions => "import_midi",
             Form::Over => "over",
             Form::Changed => "changed",
+            Form::Gone => "gone",
             Form::Repeat => "repeat",
             Form::Strip => "strip_silence",
             Form::Render => "render",
@@ -205,6 +209,7 @@ impl Spec for Form {
             Form::FindAudio | Form::FindNotes => "Find the missing file",
             Form::Over => crate::closing::OVER.title,
             Form::Changed => crate::on_disk::CHANGED.title,
+            Form::Gone => crate::on_disk::GONE_FILES.title,
             Form::Repeat => "Repeat",
             Form::Strip => "Strip silence",
             Form::Render => "Render",
@@ -262,6 +267,7 @@ impl Spec for Form {
             | Form::MidiOptions
             | Form::Over
             | Form::Changed
+            | Form::Gone
             | Form::Repeat
             | Form::Strip
             | Form::Render
@@ -298,6 +304,7 @@ impl Spec for Form {
             Form::Over => Some((crate::closing::OVER, "")),
             Form::RenderOver => Some((crate::closing::REPLACED, "")),
             Form::Changed => Some((crate::on_disk::CHANGED, "")),
+            Form::Gone => Some((crate::on_disk::GONE_FILES, "")),
             Form::RemoveSources => Some((IN_USE, "")),
             Form::RemoveUnused => Some((UNUSED, "")),
             _ => None,
@@ -312,6 +319,7 @@ impl Spec for Form {
             Form::AudioOptions | Form::MidiOptions => "Import",
             Form::Over
             | Form::Changed
+            | Form::Gone
             | Form::RenderOver
             | Form::RemoveSources
             | Form::RemoveUnused => "OK",
@@ -343,7 +351,8 @@ pub fn of_notes() -> Vec<&'static str> {
 const IN_USE: crate::closing::Question = crate::closing::Question {
     title: "Remove sources in use?",
     accept: "Remove with its boxes",
-    apart: "Select its boxes",
+    apart: Some("Select its boxes"),
+    cancel: "Cancel",
     loses: crate::closing::Loses::Accept,
 };
 
@@ -352,7 +361,8 @@ const IN_USE: crate::closing::Question = crate::closing::Question {
 const UNUSED: crate::closing::Question = crate::closing::Question {
     title: "Remove unused sources?",
     accept: "Remove",
-    apart: "Select in the list",
+    apart: Some("Select in the list"),
+    cancel: "Cancel",
     loses: crate::closing::Loses::Accept,
 };
 
@@ -360,7 +370,7 @@ const UNUSED: crate::closing::Question = crate::closing::Question {
 pub use crate::kinds::MULTITRACKS;
 
 /// The forms the window holds, in the order of their pages.
-const FORMS: [Form; 21] = [
+const FORMS: [Form; 22] = [
     Form::SaveAs,
     Form::Open,
     Form::ImportAudio,
@@ -371,6 +381,7 @@ const FORMS: [Form; 21] = [
     Form::MidiOptions,
     Form::Over,
     Form::Changed,
+    Form::Gone,
     Form::Repeat,
     Form::Strip,
     Form::Render,

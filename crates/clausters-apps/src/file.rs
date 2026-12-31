@@ -274,6 +274,7 @@ pub fn save<W: FileWindow>(
         Some(path) => match at_stake(window, &path) {
             Some(why) => window.ask_over(why),
             None => {
+                crate::on_disk::make_room(window.disk(), &path);
                 out.set_save(path);
                 (None, Vec::new())
             }

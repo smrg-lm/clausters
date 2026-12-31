@@ -11,8 +11,10 @@
 //!   ([`back`]): a file whose document has nothing unsaved is read again as
 //!   its own open reads it, and one with unsaved work asks which to keep --
 //!   the file read again, this window's under another name, or this
-//!   window's as it is. A file gone is said, once. Nothing watches the disk
-//!   meanwhile: the window looks when it is come back to.
+//!   window's as it is. **Files gone**, moved, renamed or deleted, are asked
+//!   about together ([`GONE_FILES`]): saved again where they were, or ignored,
+//!   and then they stay open and close like any other. Nothing watches the
+//!   disk meanwhile: the window looks when it is come back to.
 //! - **A Save over a file that would lose something asks**
 //!   ([`OnDisk::at_stake`]): another name, no save, or over it all the same.
 //!   A path somebody named is an answer already: the file dialog asked before
@@ -25,7 +27,7 @@
 use std::sync::Arc;
 
 use crate::files::name;
-use clausters_core::platform::files::{self, Metadata};
+use clausters_core::platform::files::{self, Kept, Metadata};
 
 /// **The window's word that it came back, or was put away**: `"activated"
 /// 1|0`, from every window ([`crate::chrome::window`]).
@@ -47,8 +49,9 @@ pub struct OnDisk {
 enum Held {
     /// The whole of a document.
     Whole(Arc<[u8]>),
-    /// Its time and its size; `None` for a file that was not there.
-    Stamp(Option<Metadata>),
+    /// Its time and its size; `None` for a file that was not there. The file
+    /// is held open, since nothing else has its contents once it is gone.
+    Stamp(Option<Metadata>, Kept),
 }
 
 /// What became of the file since.
@@ -89,7 +92,7 @@ impl OnDisk {
         let now = files::metadata(path).ok();
         OnDisk {
             path: path.into(),
-            held: Held::Stamp(now),
+            held: Held::Stamp(now, Kept::of(path)),
             seen: now,
             more: None,
         }
@@ -114,8 +117,24 @@ impl OnDisk {
     pub fn bytes(&self) -> Option<&[u8]> {
         match &self.held {
             Held::Whole(bytes) => Some(bytes),
-            Held::Stamp(_) => None,
+            Held::Stamp(..) => None,
         }
+    }
+
+    /// **The file held open**, for a take's: what puts it back where it was
+    /// ([`Kept::put_back`]) once another program moved or deleted it.
+    #[must_use]
+    pub fn kept(&self) -> Option<&Kept> {
+        match &self.held {
+            Held::Whole(_) => None,
+            Held::Stamp(_, kept) => Some(kept),
+        }
+    }
+
+    /// Whether it holds something the window does not write.
+    #[must_use]
+    pub fn holds_more(&self) -> bool {
+        self.more.is_some()
     }
 
     /// **What became of it since.** One that is there and cannot be read is
@@ -124,7 +143,7 @@ impl OnDisk {
     pub fn look(&self) -> Found {
         let now = match files::metadata(&self.path) {
             Ok(now) => now,
-            Err(_) if matches!(self.held, Held::Stamp(None)) => return Found::Same,
+            Err(_) if matches!(self.held, Held::Stamp(None, _)) => return Found::Same,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Found::Gone,
             Err(_) => return Found::Changed,
         };
@@ -133,7 +152,7 @@ impl OnDisk {
                 now.len == bytes.len() as u64
                     && files::read(&self.path).is_ok_and(|there| *there == **bytes)
             }
-            Held::Stamp(was) => *was == Some(now),
+            Held::Stamp(was, _) => *was == Some(now),
         };
         if same { Found::Same } else { Found::Changed }
     }
@@ -142,7 +161,7 @@ impl OnDisk {
     /// while its time and its size are the ones last looked at.
     fn news(&mut self) -> Found {
         let now = files::metadata(&self.path).ok();
-        let missed = matches!(self.held, Held::Stamp(None)) && now.is_none();
+        let missed = matches!(self.held, Held::Stamp(None, _)) && now.is_none();
         if missed || (self.seen.is_some() && self.seen == now) {
             return Found::Same;
         }
@@ -207,6 +226,16 @@ pub fn same_file(a: &str, b: &str) -> bool {
     plain(a) == plain(b) || Path::new(a) == Path::new(b)
 }
 
+/// **The folders above `path` made again**, for a save over the window's
+/// `file` when it went with the folder it was in. A folder that is not there
+/// for any other path is that save's to say.
+pub fn make_room(file: Option<&OnDisk>, path: &str) {
+    if file.is_some_and(|file| same_file(&file.path, path) && file.look() == Found::Gone) {
+        // the save says why it could not be written
+        let _ = files::make_room(path);
+    }
+}
+
 /// A file told as gone, which no file is.
 const GONE: Metadata = Metadata {
     len: u64::MAX,
@@ -269,12 +298,45 @@ pub struct Back {
     /// The files read again, each as the window's own open reads it: their
     /// documents had nothing unsaved.
     pub again: Vec<String>,
-    /// The file the window asks about ([`CHANGED`]): another program changed
-    /// it and the window has unsaved work in it.
-    pub ask: Option<String>,
+    /// What the window asks: which to keep of a file another program changed
+    /// while the window has unsaved work in it, or what becomes of the files
+    /// gone.
+    pub ask: Option<Asked>,
     /// The line that says the rest: what was read again, what changed with
     /// no question left to ask about it, and what is gone.
     pub said: Option<String>,
+}
+
+/// **What a window asks of its files on disk**, one question at a time.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Asked {
+    /// Which to keep of the file at this path ([`CHANGED`]).
+    Changed(String),
+    /// Whether the files at these paths are saved again ([`GONE_FILES`]).
+    Gone(Vec<String>),
+}
+
+impl Asked {
+    /// What the question says under its title.
+    #[must_use]
+    pub fn says(&self) -> String {
+        match self {
+            Asked::Changed(path) => differs(path),
+            Asked::Gone(paths) => vanished(paths),
+        }
+    }
+
+    /// The line a window with no form to ask in says instead.
+    #[must_use]
+    pub fn told(&self) -> Option<String> {
+        let names = |paths: &[String]| -> Vec<String> {
+            paths.iter().map(|path| name(path).to_string()).collect()
+        };
+        match self {
+            Asked::Changed(path) => said(&names(std::slice::from_ref(path)), &[], &[]),
+            Asked::Gone(paths) => said(&[], &names(paths), &[]),
+        }
+    }
 }
 
 /// **What the window does of the files it `found` changed or gone**, given
@@ -282,25 +344,32 @@ pub struct Back {
 /// whether the window can `ask` now (no question of its own up): a file
 /// with nothing unsaved is read again; the first with unsaved work is asked
 /// about, and the others' changes said, as everything is while the window
-/// asks something else; a file gone is said.
+/// asks something else; the files gone are asked about together, and said
+/// where another question comes first.
 #[must_use]
 pub fn back(found: Vec<(String, Found)>, ask: bool, unsaved: impl Fn(&str) -> bool) -> Back {
     let mut back = Back::default();
     let (mut changed, mut gone, mut again) = (Vec::new(), Vec::new(), Vec::new());
+    let named = |paths: &[String]| -> Vec<String> {
+        paths.iter().map(|path| name(path).to_string()).collect()
+    };
     for (path, found) in found {
         match found {
             Found::Same => {}
-            Found::Gone => gone.push(name(&path).to_string()),
+            Found::Gone => gone.push(path),
             Found::Changed if !ask => changed.push(name(&path).to_string()),
             Found::Changed if !unsaved(&path) => {
                 again.push(name(&path).to_string());
                 back.again.push(path);
             }
-            Found::Changed if back.ask.is_none() => back.ask = Some(path),
+            Found::Changed if back.ask.is_none() => back.ask = Some(Asked::Changed(path)),
             Found::Changed => changed.push(name(&path).to_string()),
         }
     }
-    back.said = said(&changed, &gone, &again);
+    if ask && back.ask.is_none() && !gone.is_empty() {
+        back.ask = Some(Asked::Gone(std::mem::take(&mut gone)));
+    }
+    back.said = said(&changed, &named(&gone), &again);
     back
 }
 
@@ -315,6 +384,52 @@ pub fn differs(path: &str) -> String {
     )
 }
 
+/// How many files a question names before it counts the others.
+const NAMED: usize = 6;
+
+/// **What the window that asks about files gone says**, over [`GONE_FILES`].
+#[must_use]
+pub fn vanished(paths: &[String]) -> String {
+    if let [path] = paths {
+        return format!(
+            "\"{}\" is no longer in {}: another program moved, renamed or deleted it. \
+             Save writes it there again; Ignore leaves it open as it is.",
+            name(path),
+            folder_said(path)
+        );
+    }
+    let mut names: Vec<String> = (paths.iter().take(NAMED))
+        .map(|path| format!("\"{}\"", name(path)))
+        .collect();
+    if paths.len() > NAMED {
+        names.push(format!("{} more", paths.len() - NAMED));
+    }
+    format!(
+        "{} are no longer where this window read them: another program moved, renamed \
+         or deleted them. Save writes them there again; Ignore leaves them open as they are.",
+        names.join(", ")
+    )
+}
+
+/// The folder a file is in, as a sentence names it.
+fn folder_said(path: &str) -> String {
+    match std::path::Path::new(path).parent() {
+        Some(folder) if !folder.as_os_str().is_empty() => folder.display().to_string(),
+        _ => "its folder".into(),
+    }
+}
+
+/// **The question a window asks of its files gone from the disk**: saved
+/// again where they were, or left open as they are. Neither answer loses
+/// anything.
+pub const GONE_FILES: crate::closing::Question = crate::closing::Question {
+    title: "Save what is gone from the disk?",
+    accept: "Save",
+    apart: None,
+    cancel: "Ignore",
+    loses: crate::closing::Loses::Neither,
+};
+
 /// **The question a window asks of a file another program changed while it
 /// had unsaved work in it**: read it again, losing that work, or keep the
 /// work under another name; Cancel keeps it as it is, and a Save then asks
@@ -322,7 +437,8 @@ pub fn differs(path: &str) -> String {
 pub const CHANGED: crate::closing::Question = crate::closing::Question {
     title: "Read the file again?",
     accept: "Read again",
-    apart: "Save as...",
+    apart: Some("Save as..."),
+    cancel: "Cancel",
     loses: crate::closing::Loses::Accept,
 };
 
@@ -375,7 +491,7 @@ mod tests {
         let unsaved = |path: &str| path != "/w/a.mid";
         let came = back(found.clone(), true, unsaved);
         assert_eq!(came.again, ["/w/a.mid"]);
-        assert_eq!(came.ask.as_deref(), Some("/w/b.mid"));
+        assert_eq!(came.ask, Some(Asked::Changed("/w/b.mid".into())));
         assert_eq!(
             came.said.as_deref(),
             Some(
@@ -389,6 +505,24 @@ mod tests {
             busy.said.as_deref(),
             Some("a.mid, b.mid, c.mid changed on disk; d.mid is no longer on disk")
         );
+        // the files gone are one question, and nothing else is said of them
+        let gone = |names: &[&str]| -> Vec<(String, Found)> {
+            (names.iter().map(|name| (format!("/w/{name}"), Found::Gone))).collect()
+        };
+        let went = back(gone(&["d.mid", "e.mid"]), true, unsaved);
+        assert_eq!(went.said, None);
+        let Some(Asked::Gone(paths)) = &went.ask else {
+            panic!("{went:?}");
+        };
+        assert_eq!(paths, &["/w/d.mid", "/w/e.mid"]);
+        let says = went.ask.as_ref().unwrap().says();
+        assert!(
+            says.starts_with("\"d.mid\", \"e.mid\" are no longer"),
+            "{says}"
+        );
+        let one = back(gone(&["d.mid"]), true, unsaved).ask.unwrap();
+        assert!(one.says().starts_with("\"d.mid\" is no longer in /w"));
+        assert_eq!(one.told().as_deref(), Some("d.mid is no longer on disk"));
     }
 
     fn scratch(name: &str) -> std::path::PathBuf {
@@ -455,6 +589,32 @@ mod tests {
         let mut none = OnDisk::stamped("/nowhere/at/all.wav");
         assert_eq!(told([&mut none].into_iter()), None);
         std::fs::remove_file(&path).unwrap();
+    }
+
+    /// **A take gone is put back as it was**, its folder with it, and is then
+    /// the same file; one that is there again is left alone.
+    #[test]
+    fn a_take_gone_is_put_back_as_it_was() {
+        let folder = scratch("gone");
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("take.wav");
+        let at = path.to_str().unwrap();
+        std::fs::write(&path, b"the samples").unwrap();
+        let file = OnDisk::stamped(at);
+        let moved = scratch("elsewhere.wav");
+        std::fs::rename(&path, &moved).unwrap();
+        std::fs::remove_dir(&folder).unwrap();
+        assert_eq!(file.look(), Found::Gone);
+        file.kept().unwrap().put_back(at).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"the samples");
+        assert_eq!(file.look(), Found::Same, "with the date it had");
+        std::fs::write(&path, b"another").unwrap();
+        file.kept().unwrap().put_back(at).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"another");
+        for file in [&path, &moved] {
+            std::fs::remove_file(file).unwrap();
+        }
+        std::fs::remove_dir(&folder).unwrap();
     }
 
     /// **What the window does not write is at stake too**, changed or not.

@@ -923,6 +923,88 @@ pub fn copy(from: impl AsRef<Path>, to: impl AsRef<Path>) -> io::Result<()> {
     }
 }
 
+/// **A file held open for what it holds**, so its contents are there still
+/// once its name is not: moved, renamed or deleted by another program. The
+/// page's storage reads a file by its name, so there it holds nothing.
+#[derive(Clone, Debug, Default)]
+pub struct Kept(#[cfg(not(target_arch = "wasm32"))] Option<std::sync::Arc<std::fs::File>>);
+
+impl Kept {
+    /// The file at `path`, held; one that cannot be opened holds nothing.
+    #[must_use]
+    pub fn of(path: impl AsRef<Path>) -> Kept {
+        #[cfg(not(target_arch = "wasm32"))]
+        return Kept(std::fs::File::open(path).ok().map(std::sync::Arc::new));
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = path;
+            Kept()
+        }
+    }
+
+    /// **The file put back at `path`**, whole and with its own date, the
+    /// folders above it made where they went too. A file that is there by then
+    /// is left as it is.
+    ///
+    /// # Errors
+    /// When its contents are not to be had any more, or cannot be written.
+    pub fn put_back(&self, path: impl AsRef<Path>) -> io::Result<()> {
+        let path = path.as_ref();
+        if exists(path) {
+            return Ok(());
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(held) = &self.0 {
+            make_room(path)?;
+            let mut from = held.try_clone()?;
+            from.seek(SeekFrom::Start(0))?;
+            let mut whole = Whole::create(path)?;
+            let mut piece = vec![0u8; 1 << 20];
+            loop {
+                match from.read(&mut piece)? {
+                    0 => break,
+                    read => whole.write_all(&piece[..read])?,
+                }
+            }
+            whole.finish()?;
+            // its date tells it is the same file, which a look at it asks
+            if let Ok(modified) = held.metadata().and_then(|m| m.modified()) {
+                let put = std::fs::File::options().write(true).open(path)?;
+                let _ = put.set_modified(modified);
+            }
+            return Ok(());
+        }
+        Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            "what it held is gone with it",
+        ))
+    }
+}
+
+/// Two are the same when they hold the same open file.
+impl PartialEq for Kept {
+    fn eq(&self, other: &Self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        return match (&self.0, &other.0) {
+            (Some(a), Some(b)) => std::sync::Arc::ptr_eq(a, b),
+            (a, b) => a.is_none() && b.is_none(),
+        };
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = other;
+            true
+        }
+    }
+}
+
+/// Makes the folders above `path` that are not there.
+pub fn make_room(path: impl AsRef<Path>) -> io::Result<()> {
+    match path.as_ref().parent() {
+        Some(folder) if !folder.as_os_str().is_empty() && !exists(folder) => create_dir_all(folder),
+        _ => Ok(()),
+    }
+}
+
 /// Removes the file at `path`.
 pub fn remove_file(path: impl AsRef<Path>) -> io::Result<()> {
     imp::remove_file(path.as_ref())

@@ -1913,10 +1913,20 @@ code that keeps it lives.
   the work), Save as... (which keeps it under another name) or Cancel, the
   default, which keeps it as it is, and a Save then asks before it writes
   over the change. A window asking something else when it comes back only
-  says what changed; a file gone is said. The editor's own save over the
+  says what changed. The editor's own save over the
   file is no change. An application's file read again starts a new
   history, as an open does; the code editor's is one step of its history,
   which an undo takes back to the text it had.
+- **A file moved, renamed or deleted while it is open asks once whether it
+  is saved again** (`on_disk::GONE_FILES`: Save or Ignore), one question for
+  every file of the window that went. Save writes each where it was, the
+  folder above it made again if that went too: a document from what the
+  window holds, a take with nothing unsaved byte for byte from the file held
+  open since it was read, and one with changes as it is now. Ignore leaves
+  them open. **A file gone never stops the window**: the others are shown,
+  it goes on playing, and it closes as any other, asking only when it has
+  changes of its own. *(Found 2026-12-31: closing a moved file did nothing
+  on the screen, since the next one to show was gone too.)*
 
 - **A Save over a file that would lose something asks first** (`Save over
   this file?`: Save as..., Cancel, Save over it, with Cancel the default).

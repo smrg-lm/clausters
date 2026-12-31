@@ -696,7 +696,9 @@ impl AudioEditor {
                 [(forms::PATH.to_string(), own)].into()
             }
             Form::Gain | Form::Normalize => [(dialogs::DB.to_string(), "0".to_string())].into(),
-            Form::Depth | Form::Open | Form::Close | Form::Over | Form::Changed => BTreeMap::new(),
+            Form::Depth | Form::Open | Form::Close | Form::Over | Form::Changed | Form::Gone => {
+                BTreeMap::new()
+            }
         };
         (
             None,
@@ -760,10 +762,39 @@ impl AudioEditor {
         self.file.disk.as_ref()?.at_stake(&target, None)
     }
 
+    /// **The files gone from the disk, saved again where they were**: one
+    /// with nothing unsaved as it was, byte for byte, and one with changes as
+    /// its take is now. One a Save would ask about first (a file decoded, or
+    /// holding what the take does not) is put back as it was, and keeps its
+    /// changes unsaved.
+    fn save_gone(&mut self, out: &mut Outcome) {
+        out.file_action = Some(FileAction {
+            verb: FileVerb::FocusFile,
+            file: self.file.id.0,
+        });
+        let files = std::iter::once(&self.file).chain(self.open_files.parked.values());
+        for file in files {
+            let Some(disk) = &file.disk else { continue };
+            if disk.look() != crate::on_disk::Found::Gone {
+                continue;
+            }
+            if file.dirty && !file.untitled() && !disk.holds_more() {
+                crate::on_disk::make_room(Some(disk), disk.path());
+                out.save_files.push((file.id.0, file.save_format()));
+            } else if let Some(kept) = disk.kept() {
+                out.planned_steps.push(Step::PutBack {
+                    path: disk.path().to_string(),
+                    kept: kept.clone(),
+                });
+            }
+        }
+    }
+
     /// The take written over its file, asking nothing.
     fn save_over(&mut self, out: &mut Outcome) -> (Option<String>, Vec<Correction>) {
         match self.save_target(None, &self.file.save_format()) {
-            Ok(_) => {
+            Ok(target) => {
+                crate::on_disk::make_room(self.file.disk.as_ref(), &target);
                 out.save_requested = true;
                 (None, Vec::new())
             }
@@ -927,6 +958,11 @@ impl AudioEditor {
                 _ => {}
             }
         }
+        // **The files gone from the disk saved again**, where they were
+        if open.form == Form::Gone && said == Said::Accept {
+            self.save_gone(out);
+            return (None, forms::corrections(self.window_state.dialogs.hide()));
+        }
         // **Save over it**, or another name, which keeps both
         if open.form == Form::Over {
             match said {
@@ -977,7 +1013,7 @@ impl AudioEditor {
                     }
                 }
                 // answered above
-                Form::Close | Form::Over | Form::Changed => None,
+                Form::Close | Form::Over | Form::Changed | Form::Gone => None,
                 // **where, then the depth**: the path chosen is kept by the
                 // depth form, which opens on the depth the file is saved in
                 Form::SaveAs => {

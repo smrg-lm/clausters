@@ -23,6 +23,11 @@ impl MultitrackEditor {
         if let Some(why) = self.stake() {
             return self.ask_over(why);
         }
+        let file = self.file();
+        let to = file.save_to.clone().unwrap_or_else(|| file.path.clone());
+        if let Some(to) = to {
+            crate::on_disk::make_room(file.disk.as_ref(), &to);
+        }
         out.save = true;
         (None, Vec::new())
     }
@@ -158,6 +163,13 @@ impl MultitrackEditor {
                     Converse::read_changed(self, &path, out);
                 }
                 (None, crate::forms::corrections(self.dialogs.hide()))
+            }
+            // the file gone from the disk, written again
+            Said::Accept if open.form == dialogs::Form::Gone => {
+                let mut corrections = crate::forms::corrections(self.dialogs.hide());
+                let (reason, shown) = self.save_from_window(out);
+                corrections.extend(shown);
+                (reason, corrections)
             }
             Said::Accept if open.form == dialogs::Form::Over => {
                 out.save = true;

@@ -128,7 +128,11 @@ impl Platform for Native {
     }
 
     fn write(&self, path: PathBuf, text: String, code: i32) {
-        let done = clausters_core::platform::files::write(&path, &text).map_err(|e| e.to_string());
+        use clausters_core::platform::files;
+        // the folders above it made, as a page's write makes them
+        let done = files::make_room(&path)
+            .and_then(|()| files::write(&path, &text))
+            .map_err(|e| e.to_string());
         let _ = self.tx.send(Msg::Written { path, code, done });
     }
 

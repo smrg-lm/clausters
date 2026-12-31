@@ -63,6 +63,35 @@ impl Session {
             }
             return Ok(tasks);
         }
+        // **Files saved over their own together**, each brought into view for
+        // its save, the way a close asks about each, and the one that was in
+        // view brought back
+        if !outcome.save_files.is_empty() {
+            let mut tasks = vec![effect("echo", json!({"answer": outcome.answer.take()}))];
+            let shown = outcome.file_action.take();
+            for (file, format) in std::mem::take(&mut outcome.save_files) {
+                tasks.push(Task::VerbTake(FileAction {
+                    verb: FileVerb::FocusFile,
+                    file,
+                }));
+                tasks.push(Task::Operation {
+                    command: Some(AudioCommand::Save { path: None, format }),
+                    prepared: None,
+                    repairing: false,
+                });
+                tasks.push(Task::TakeCompleted);
+            }
+            tasks.extend(shown.map(Task::VerbTake));
+            // the files put back as they were
+            let steps = std::mem::take(&mut outcome.planned_steps);
+            if !steps.is_empty() {
+                tasks.insert(1, Task::Steps(steps));
+            }
+            if lease {
+                tasks.push(Task::Effect(Said::Lease));
+            }
+            return Ok(tasks);
+        }
         // **Files closed together**, each as the hand closes one
         if !outcome.close_files.is_empty() {
             let closed = std::mem::take(&mut outcome.close_files).into_iter();

@@ -293,6 +293,9 @@ enum Ask {
     /// Which to keep of the window's file, which another program changed
     /// while the window had unsaved changes to it.
     Changed(i32),
+    /// Whether the files gone from the disk ([`App::gone`]) are saved again,
+    /// asked in the window of the first.
+    Gone(i32),
 }
 
 /// A question the session was asked, by its request id.
@@ -371,6 +374,8 @@ pub struct App {
     writing: HashMap<i32, String>,
     /// The question up in a file window's close form.
     asking: Option<(i32, Ask)>,
+    /// The windows of the files gone from the disk that [`Ask::Gone`] is about.
+    gone: Vec<i32>,
     /// What a file's save goes on to once it is written.
     after_save: HashMap<i32, Ask>,
     docs: Option<Docs>,
@@ -477,6 +482,7 @@ impl App {
             keep_comes: false,
             writing: HashMap::new(),
             asking: None,
+            gone: Vec::new(),
             after_save: HashMap::new(),
             docs: None,
             docs_shown: true,
@@ -1565,17 +1571,32 @@ impl App {
         };
         let (win, dirty) = (file.win, file.dirty);
         let at = path.to_string_lossy().into_owned();
-        let back = on_disk::back(vec![(at, found)], self.asking.is_none(), |_| dirty);
+        // the files are looked at one by one, and the ones gone are asked
+        // about together
+        let gathers = found == Found::Gone && matches!(self.asking, Some((_, Ask::Gone(_))));
+        let asks = self.asking.is_none() || gathers;
+        let back = on_disk::back(vec![(at, found)], asks, |_| dirty);
         if let (Some(text), false) = (now, back.again.is_empty()) {
             self.read_again(win, path, text);
         }
-        if let Some(at) = &back.ask {
-            self.ask(
-                win,
-                Ask::Changed(win),
-                &on_disk::CHANGED,
-                &on_disk::differs(at),
-            );
+        match &back.ask {
+            Some(asked @ on_disk::Asked::Changed(_)) => {
+                self.ask(win, Ask::Changed(win), &on_disk::CHANGED, &asked.says());
+            }
+            Some(on_disk::Asked::Gone(_)) => {
+                if !gathers {
+                    self.gone.clear();
+                }
+                self.gone.push(win);
+                let paths: Vec<String> = (self.gone.iter())
+                    .filter_map(|win| self.files.iter().find(|f| f.win == *win)?.path.as_ref())
+                    .map(|path| path.to_string_lossy().into_owned())
+                    .collect();
+                let first = self.gone[0];
+                let says = on_disk::Asked::Gone(paths).says();
+                self.ask(first, Ask::Gone(first), &on_disk::GONE_FILES, &says);
+            }
+            None => {}
         }
         if let Some(said) = back.said {
             self.post("info", &format!("{said}\n"));
@@ -1807,6 +1828,13 @@ impl App {
                     self.platform.read(path, Read::Again(win));
                 }
             }
+            // the files gone, written again where they were
+            (Ask::Gone(_), closing::Choice::Save) => {
+                for win in std::mem::take(&mut self.gone) {
+                    self.write_now(win);
+                }
+            }
+            (Ask::Gone(_), closing::Choice::Discard) => {}
             // the work under another name, which keeps both files
             (Ask::Changed(win), closing::Choice::Discard) => self.save(Some(win), true),
             (Ask::CloseTab(win), closing::Choice::Save) => {
@@ -1823,7 +1851,7 @@ impl App {
         match self.after_save.remove(&win) {
             Some(Ask::CloseTab(win)) => self.close_now(win),
             Some(Ask::Quit) => self.quit_file(true),
-            Some(Ask::Over(_) | Ask::Changed(_)) | None => {}
+            Some(Ask::Over(_) | Ask::Changed(_) | Ask::Gone(_)) | None => {}
         }
     }
 
@@ -3967,6 +3995,17 @@ mod tests {
         assert!(!app.files[0].dirty);
         app.on_read("/a.py".into(), Read::Look, Err("gone".into()));
         assert_eq!(said(&app), Some(None));
+        // gone, and another with it: one question over both, whose Save
+        // writes them again
+        assert_eq!(app.asking, Some((win, Ask::Gone(win))));
+        app.open_window(Some("/b.py".into()), "b.py".into(), "b".into());
+        app.on_read("/b.py".into(), Read::Look, Err("gone".into()));
+        assert_eq!(app.asking, Some((win, Ask::Gone(win))));
+        assert_eq!(app.gone.len(), 2);
+        app.saving.clear();
+        app.answer(win, closing::Choice::Save);
+        assert_eq!(app.saving.len(), 2);
+        assert!(app.gone.is_empty() && app.asking.is_none());
     }
 
     /// **A file in no language of the session is plain text**: its code

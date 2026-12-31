@@ -3285,15 +3285,18 @@ impl Converse for ScoreEditor {
         out.file = Some(change);
     }
 
-    fn ask_changed(&mut self, path: &str, _out: &mut Outcome) -> (Option<String>, Vec<Correction>) {
-        let says = crate::on_disk::differs(path);
+    fn ask_on_disk(&mut self, asked: &crate::on_disk::Asked) -> (Option<String>, Vec<Correction>) {
         if !self.dialogs.numbered(dialogs::forms()) {
-            return (Some(says), Vec::new());
+            return (asked.told(), Vec::new());
         }
-        let values = [(crate::forms::SAYS.to_string(), says)].into();
+        let form = match asked {
+            crate::on_disk::Asked::Changed(_) => dialogs::Form::Changed,
+            crate::on_disk::Asked::Gone(_) => dialogs::Form::Gone,
+        };
+        let values = [(crate::forms::SAYS.to_string(), asked.says())].into();
         (
             None,
-            crate::forms::corrections(self.dialogs.open(dialogs::Form::Changed, values)),
+            crate::forms::corrections(self.dialogs.open(form, values)),
         )
     }
 

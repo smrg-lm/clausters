@@ -146,9 +146,14 @@ the window read or saved it:
   - **Save as...** saves your version under another name;
   - **Cancel**, the default, keeps your version as it is. A later Save over
     the file then asks first, as above.
-- **If the file is gone**, the window says so, and keeps what it shows.
+- **If the file is gone** (moved, renamed or deleted), the window asks "Save
+  what is gone from the disk?", once for every file of its that went:
+  - **Save** writes them again where they were, and makes their folder again
+    if it went too. A take with no changes comes back exactly as it was;
+  - **Ignore** leaves them open. They can still be played, edited, saved and
+    closed.
 
-Only the first file with unsaved changes asks; and a window that comes back with
+Only the first file with unsaved changes asks which version to keep; and a window that comes back with
 a question already up only says what changed. A save the window made itself is
 not a change.
 
