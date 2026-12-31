@@ -2434,7 +2434,9 @@ file holds after its name is gone, and it costs one handle for each file
 open, where a copy would cost the size of the take. With nothing unsaved it is
 put back byte for byte with its own date, so nothing measured of it is measured
 again; with changes, what it held goes to the working folder first and the
-take is rendered over it, so an undo past the save still reads it. A page's
+take is rendered over it, so an undo past the save still reads it. Ignored, it
+goes to the working folder too: an edit is a render of what the take reads,
+and one of a file that is not there would be of silence. A page's
 storage reads a file by its name and keeps nothing of one that is gone, so
 there a Save of a take says that it cannot be had.
 

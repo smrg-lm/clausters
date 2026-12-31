@@ -1046,9 +1046,13 @@ impl AudioEditor {
                 _ => {}
             }
         }
-        // **The files gone from the disk saved again**, where they were
-        if open.form == Form::Gone && said == Said::Accept {
-            self.save_gone(out);
+        // **The files gone from the disk saved again**, where they were, or
+        // what they held kept where the takes are worked on
+        if open.form == Form::Gone && matches!(said, Said::Accept | Said::Cancel) {
+            match said {
+                Said::Accept => self.save_gone(out),
+                _ => self.set_aside(out),
+            }
             return (None, forms::corrections(self.window_state.dialogs.hide()));
         }
         // **Save over it**, or another name, which keeps both

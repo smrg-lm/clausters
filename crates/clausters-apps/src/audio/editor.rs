@@ -464,11 +464,19 @@ impl Converse for AudioEditor {
     /// an open measures them, the folder made again, and the host draws the
     /// take from its samples until they land; a render is samples, which
     /// nothing makes again, so a take that reads one is said, once, and an
-    /// operation over it refuses ([`GONE`]) until an undo goes past it.
+    /// operation over it refuses ([`GONE`]) until an undo goes past it. A file
+    /// opened and gone is kept there ([`Self::set_aside`]) unless the window
+    /// asks about it.
     fn came_back(&mut self, out: &mut Outcome) -> Option<String> {
         use clausters_core::platform::files;
         if !self.open_files.open {
             return None;
+        }
+        self.follow_moves();
+        let asks =
+            (self.window_state.dialogs.up()).is_some_and(|open| open.form == dialogs::Form::Gone);
+        if !asks {
+            self.set_aside(out);
         }
         let held = std::iter::once(&self.file).chain(self.open_files.parked.values());
         let mut lost = Vec::new();
@@ -476,7 +484,8 @@ impl Converse for AudioEditor {
             let read = file.contents.parts.sources();
             for (id, source) in &file.sources {
                 if !files::exists(&source.path) {
-                    if source.render
+                    // what the hand is asked about is not lost
+                    if (source.render || !asks)
                         && read.contains(id)
                         && self.window_state.gone.insert(source.path.clone())
                     {
@@ -484,6 +493,7 @@ impl Converse for AudioEditor {
                     }
                     continue;
                 }
+                self.window_state.gone.remove(&source.path);
                 if source.frames > 0 && !files::exists(&source.peaks) {
                     out.planned_steps
                         .push(measured(source, &renders::operation("open_file")));
@@ -1563,7 +1573,10 @@ impl AudioEditor {
             .sources()
             .iter()
             .filter_map(|id| self.file.sources.get(id))
-            .any(|source| self.window_state.gone.contains(&source.path));
+            .any(|source| {
+                self.window_state.gone.contains(&source.path)
+                    && !clausters_core::platform::files::exists(&source.path)
+            });
         if gone {
             return Err(GONE.to_string());
         }
@@ -1967,7 +1980,7 @@ impl AudioEditor {
         let mut moved = Vec::new();
         // the file the take was opened from is gone: what it held goes where
         // the take is worked on, and is read there from now on
-        let back = self.put_back_aside(&mut moved)?;
+        let back = self.put_back_aside(self.file.id, &mut moved)?;
         let list = self.render_list(0, frames)?;
         let elsewhere = self.window_state.shared.elsewhere();
         if let Some(why) = elsewhere.refuses(&path) {
@@ -2024,22 +2037,34 @@ impl AudioEditor {
         Ok((steps, moved))
     }
 
-    /// **The file on disk a take reads, once it is gone**: the step that puts
-    /// what it held in the working folder, and every list that names it reading
-    /// it there from now on, by the rule of a file a save takes the place of.
-    /// None while the file is there, for a take that does not read it, and
-    /// where nothing holds what it had.
-    fn put_back_aside(&mut self, moved: &mut Vec<Moved>) -> Result<Option<Step>, String> {
-        let Some(disk) = &self.file.disk else {
+    /// **The file on disk the open file `of` reads, once it is gone**: the
+    /// step that puts what it held in the working folder, and every list that
+    /// names it reading it there from now on, by the rule of a file a save
+    /// takes the place of. None while the file is there, for a take that does
+    /// not read it, and where nothing holds what it had.
+    fn put_back_aside(
+        &mut self,
+        of: FileId,
+        moved: &mut Vec<Moved>,
+    ) -> Result<Option<Step>, String> {
+        let elsewhere = self.window_state.shared.elsewhere();
+        let folder = self.workspace().map(str::to_string);
+        let file = if of == self.file.id {
+            &mut self.file
+        } else if let Some(parked) = self.open_files.parked.get_mut(&of) {
+            parked
+        } else {
+            return Ok(None);
+        };
+        let Some(disk) = &file.disk else {
             return Ok(None);
         };
         let gone = disk.look() == crate::on_disk::Found::Gone;
-        let Some(kept) = disk.kept().filter(|_| gone).cloned() else {
+        let Some(kept) = disk.kept().filter(|kept| gone && kept.holds()).cloned() else {
             return Ok(None);
         };
         let from = disk.path().to_string();
-        let elsewhere = self.window_state.shared.elsewhere();
-        let read: Vec<_> = (self.file.sources.iter())
+        let read: Vec<_> = (file.sources.iter())
             .chain(elsewhere.read.iter().map(|(id, source)| (id, source)))
             .filter(|(_, source)| same_file(&source.path, &from))
             .map(|(id, source)| (*id, source.clone()))
@@ -2049,9 +2074,9 @@ impl AudioEditor {
         }
         let held = format!(
             "{}/{}-{}-gone.{}",
-            self.workspace()?,
-            self.file.id.0,
-            self.file.next_revision + 1,
+            folder?,
+            file.id.0,
+            file.next_revision + 1,
             (std::path::Path::new(&from).extension())
                 .and_then(|extension| extension.to_str())
                 .unwrap_or("wav")
@@ -2059,12 +2084,34 @@ impl AudioEditor {
         for (id, mut source) in read {
             let was = std::mem::replace(&mut source.path, held.clone());
             source.render = true;
-            if let Some(own) = self.file.sources.get_mut(&id) {
+            if let Some(own) = file.sources.get_mut(&id) {
                 *own = source.clone();
             }
             moved.push((id, was, source));
         }
         Ok(Some(Step::PutBack { path: held, kept }))
+    }
+
+    /// **What every open file gone from the disk held, kept in the working
+    /// folder**, where the takes go on reading it: they are edited, played and
+    /// saved as before. What a window does with files gone when they are not
+    /// saved again where they were.
+    pub(super) fn set_aside(&mut self, out: &mut Outcome) {
+        let open: Vec<FileId> = std::iter::once(self.file.id)
+            .chain(self.open_files.parked.keys().copied())
+            .collect();
+        let mut moved = Vec::new();
+        for file in open {
+            // with no working folder there is nowhere, and an edit says so
+            if let Ok(Some(step)) = self.put_back_aside(file, &mut moved) {
+                out.planned_steps.push(step);
+            }
+        }
+        for (id, from, source) in moved {
+            self.window_state.shared.moved(id, &from, &source);
+            // nothing reads it until it is there
+            self.window_state.gone.insert(source.path);
+        }
     }
 
     /// **What a save in `format` cuts**, in the words the status bar says: a

@@ -1019,6 +1019,13 @@ fn files_moved_on_the_disk_are_ignored_and_closed() {
         "{asked}"
     );
     client.press(8, ids["gone:cancel"]).unwrap();
+    // it goes on being edited, from what it held
+    assert!(client.shown().ends_with("c.wav"));
+    client
+        .gesture(20, "reverse", &[json!(0.0), json!(10.0)])
+        .unwrap();
+    assert_close(&client.heard(), &[0.25; FRAMES], "a take of one value");
+    client.verb(21, "undo").unwrap();
     let verb = |client: &mut Client, call: Value| {
         client.run(json!({"verb": "verb", "call": call, "window": true}), None)
     };

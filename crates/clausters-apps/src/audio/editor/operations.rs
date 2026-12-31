@@ -363,7 +363,7 @@ impl Application for AudioEditor {
                 // what took it.
                 access = if steps
                     .iter()
-                    .any(|step| matches!(step, Step::Replace { .. }))
+                    .any(|step| matches!(step, Step::Replace { .. } | Step::PutBack { .. }))
                 {
                     Access::Write
                 } else {

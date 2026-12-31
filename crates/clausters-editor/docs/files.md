@@ -151,7 +151,7 @@ the window read or saved it:
   - **Save** writes them again where they were, and makes their folder again
     if it went too. A take with no changes comes back exactly as it was;
   - **Ignore** leaves them open. They can still be played, edited, saved and
-    closed.
+    closed: an audio editor keeps what they held in its working folder.
 
 Only the first file with unsaved changes asks which version to keep; and a window that comes back with
 a question already up only says what changed. A save the window made itself is

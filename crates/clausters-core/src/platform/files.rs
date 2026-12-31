@@ -942,6 +942,15 @@ impl Kept {
         }
     }
 
+    /// Whether it holds anything to put back.
+    #[must_use]
+    pub fn holds(&self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        return self.0.is_some();
+        #[cfg(target_arch = "wasm32")]
+        false
+    }
+
     /// **The file put back at `path`**, whole and with its own date, the
     /// folders above it made where they went too. A file that is there by then
     /// is left as it is.
