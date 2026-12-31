@@ -29,12 +29,13 @@ use std::collections::HashMap;
 use clausters_core::wire::osc::OscType;
 use serde_json::{Map, Value};
 
-use crate::host::graphics::controls::{self, ButtonLook, ToggleView};
+use crate::host::graphics::controls;
 use crate::host::graphics::post::{self, Kind, Pos, Post};
 use crate::host::graphics::textedit;
 use crate::host::graphics::textedit::Unit;
 use crate::host::menu::Entry;
 use crate::host::pointer::Pointer;
+use crate::host::strip::{self, Slot, Tool};
 use crate::host::widget::element::{Claim, Ctx, Element, Events, Input, Key, KeyInput, Verb};
 use crate::host::widget::size::{Natural, control_box};
 use crate::host::widget::{TextSize, parse};
@@ -72,8 +73,8 @@ pub struct PostView {
     held: Option<((Pos, Pos), Unit)>,
     /// The scroll bar's thumb a press holds.
     thumb: Option<controls::ThumbGrip>,
-    /// Whether a press holds the clear tool, drawn held until the release.
-    clearing: bool,
+    /// The tool a press holds, drawn held until the release.
+    held_tool: Option<usize>,
     /// The rows of the lines measured, at the width and size they were.
     rows: RefCell<Rows>,
 }
@@ -96,17 +97,7 @@ struct Geometry {
     size: f32,
     /// The strip of tools, when it carries one: along its top, or the slot
     /// of its window's header.
-    strip: Option<Strip>,
-}
-
-/// The strip's tools, where they are.
-#[derive(Clone, Copy, Debug)]
-struct Strip {
-    rect: Rect,
-    clear: Rect,
-    autoscroll: Rect,
-    /// The host's text size, which the tools are drawn at.
-    ui: f32,
+    strip: Option<Slot>,
 }
 
 pub(super) fn build(
@@ -131,7 +122,7 @@ impl PostView {
             sel: None,
             held: None,
             thumb: None,
-            clearing: false,
+            held_tool: None,
             rows: RefCell::default(),
         };
         for (key, value) in props {
@@ -142,7 +133,7 @@ impl PostView {
 
     /// Where its parts are in `rect`; its strip of tools along its top, or
     /// in `header`, the slot of its window's header.
-    fn geometry(&self, rect: Rect, scale: f32, m: &Metrics, header: Option<Rect>) -> Geometry {
+    fn geometry(&self, rect: Rect, scale: f32, m: &Metrics, header: Option<Slot>) -> Geometry {
         let size = self.text_size.at(m, scale);
         let bar_w = m.scrollbar_w;
         let pad = m.pad;
@@ -159,18 +150,13 @@ impl PostView {
                     rect.w,
                     (rect.h - strip.h).max(1.0),
                 );
-                (Some(strip), below)
+                let slot = Slot {
+                    rect: strip,
+                    row: false,
+                };
+                (Some(slot), below)
             }
         };
-        let strip = strip.map(|s| {
-            let y = s.y + ((s.h - row) * 0.5).max(0.0);
-            Strip {
-                rect: s,
-                clear: Rect::new(s.x, y, row, row),
-                autoscroll: Rect::new(s.x + row, y, row, row),
-                ui,
-            }
-        });
         Geometry {
             strip,
             text: Rect::new(
@@ -430,48 +416,24 @@ impl PostView {
         self.follow = (n, 0) >= end && self.autoscroll;
     }
 
-    /// **Its strip of tools**: clear and autoscroll, on the strip's ground
-    /// along its top, or in its window's header, whose ground the header
-    /// draws.
-    fn paint_strip(&self, d: &mut Draw, ctx: &Ctx, s: &Strip) {
-        let kept = d.mesh.clip();
-        d.mesh
-            .set_clip(Some(kept.map_or(s.rect, |k| k.intersect(s.rect))));
-        if ctx.header.is_none() {
-            let (mesh, m, theme) = d.parts();
-            mesh.rect(s.rect, theme.status_bar);
-            let r = s.rect;
-            mesh.rect(
-                Rect::new(r.x, r.y + r.h - m.divider_w, r.w, m.divider_w),
-                theme.separator,
-            );
+    /// **One of its tools performed**, from its strip or a menu, and reported.
+    fn perform(&mut self, name: &str) -> Option<Events> {
+        match name {
+            "clear" => {
+                self.clear();
+                Some(Events::message(vec![OscType::String("clear".into())]))
+            }
+            "autoscroll" => Some(self.toggle_autoscroll()),
+            _ => None,
         }
-        let inset = (d.m.pad * 0.5).round();
-        let flat = ButtonLook {
-            flat: true,
-            held: self.clearing,
-            ..ButtonLook::default()
-        };
-        let clear = controls::icon("eraser", CLEAR);
-        controls::button(d, None, Some(clear), s.clear.inset(inset), flat, s.ui);
-        controls::toggle(
-            d,
-            self.autoscroll,
-            None,
-            Some(controls::icon("arrow-down-to-line", font::symbol::DOWN)),
-            s.autoscroll.inset(inset),
-            ToggleView::Button,
-            false,
-            s.ui,
-        );
-        d.mesh.set_clip(kept);
     }
 
     fn paint(&self, d: &mut Draw, ctx: &Ctx) {
         let g = self.geometry(ctx.rect, ctx.scale, ctx.metrics, ctx.header);
         self.drawn.set(Some(g));
-        if let Some(s) = &g.strip {
-            self.paint_strip(d, ctx, s);
+        if let Some(slot) = g.strip {
+            let placed = strip::place(self.strip_tools(), Vec::new(), slot, ctx.metrics);
+            placed.draw(d, self.held_tool, ctx.header.is_none());
         }
         let (mesh, _, theme) = d.parts();
         let kept = mesh.clip();
@@ -659,6 +621,19 @@ impl Element for PostView {
         self.tools
     }
 
+    fn strip_tools(&self) -> Vec<Tool<'_>> {
+        vec![
+            Tool::new("clear", "Clear", "eraser", CLEAR),
+            Tool::new(
+                "autoscroll",
+                "Autoscroll",
+                "arrow-down-to-line",
+                font::symbol::DOWN,
+            )
+            .switch(self.autoscroll),
+        ]
+    }
+
     /// One click places nothing but clears the selection, two select a
     /// word, three a line; Shift extends; the bar scrolls.
     /// **The I-beam over the lines**, which a press selects; the arrow over
@@ -681,18 +656,13 @@ impl Element for PostView {
 
     fn press(&mut self, at: (f64, f64), input: &Input) -> Claim {
         let g = self.geometry(input.rect, input.scale, input.metrics, input.header);
-        if let Some(s) = g.strip {
-            if s.clear.contains(at.0, at.1) {
-                self.clear();
-                self.clearing = true;
-                return Claim::events(Events::message(vec![OscType::String("clear".into())]));
-            }
-            if s.autoscroll.contains(at.0, at.1) {
-                return Claim::events(self.toggle_autoscroll());
-            }
-            if s.rect.contains(at.0, at.1) {
+        if let Some(slot) = g.strip.filter(|s| s.rect.contains(at.0, at.1)) {
+            let placed = strip::place(self.strip_tools(), Vec::new(), slot, input.metrics);
+            let Some(hit) = placed.hit(at) else {
                 return Claim::take();
-            }
+            };
+            self.held_tool = hit.tool;
+            return Claim::events(self.perform(&hit.verb).unwrap_or_else(Events::none));
         }
         // the scroll bar: its thumb in hand, brought to the pointer first
         // when the press was off it
@@ -745,7 +715,7 @@ impl Element for PostView {
     fn release(&mut self, _at: (f64, f64), _inside: bool, _input: &Input) -> Events {
         self.held = None;
         self.thumb = None;
-        self.clearing = false;
+        self.held_tool = None;
         Events::none()
     }
 
@@ -824,19 +794,12 @@ impl Element for PostView {
 
     /// `clear` and `autoscroll` from the menu or a script.
     fn command(&mut self, name: &str, _input: &mut KeyInput) -> Option<Events> {
-        match name {
-            "clear" => {
-                self.clear();
-                Some(Events::none())
-            }
-            "autoscroll" => Some(self.toggle_autoscroll()),
-            _ => None,
-        }
+        self.perform(name)
     }
 
     fn context_menu(&mut self, _at: (f64, f64), _input: &Input) -> Option<(Vec<Entry>, Events)> {
         let copy = Entry::action("Copy", "copy");
-        let entries = vec![
+        let mut entries = vec![
             if self.selected().is_some() {
                 copy
             } else {
@@ -844,9 +807,8 @@ impl Element for PostView {
             },
             Entry::action("Select All", "select_all"),
             Entry::separator(),
-            Entry::action("Clear", "clear"),
-            Entry::check("Autoscroll", "autoscroll", self.autoscroll),
         ];
+        entries.extend(strip::entries(&self.strip_tools()));
         Some((entries, Events::none()))
     }
 

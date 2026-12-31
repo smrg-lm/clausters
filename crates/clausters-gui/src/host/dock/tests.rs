@@ -7,6 +7,7 @@ use clausters_gui_draw::paint::Mesh;
 
 use super::call::Call;
 use super::*;
+use crate::host::menu::Entry;
 
 /// The size roles the tests lay out with: the shipped ones, a divider of
 /// `divider` pixels.
@@ -44,6 +45,13 @@ fn handle(d: &Dock, group: usize) -> Rect {
     } else {
         part(d, group, BarPart::Title)
     }
+}
+
+/// Opens the menu a hand asked for, as whoever holds the dock does, over a
+/// pane that does `own`.
+fn answer_menu(d: &mut Dock, own: Vec<Entry>) {
+    let (pane, at) = d.take_menu_asked().expect("a menu asked for");
+    d.open_pane_menu(pane, at, own);
 }
 
 /// The height of a tab strip in these tests.
@@ -665,6 +673,7 @@ fn a_panels_menu_moves_and_closes_its_window() {
         ws.moved(f64::from(button.x + 2.0), f64::from(button.y + 2.0));
         ws.pressed();
         ws.released();
+        answer_menu(ws, Vec::new());
         let placed = ws.menu_placed();
         let menu = ws.menu().expect("open").clone();
         let row = menu.stack.levels[0]
@@ -686,16 +695,17 @@ fn a_panels_menu_moves_and_closes_its_window() {
     ws.moved(f64::from(button.x + 2.0), f64::from(button.y + 2.0));
     ws.pressed();
     ws.released();
+    answer_menu(&mut ws, Vec::new());
     assert!(ws.menu().is_some());
     ws.moved(5.0, 390.0 - f64::from(strip(&ws)));
     assert_eq!(ws.pressed(), None);
     assert!(ws.menu().is_none());
     // Escape takes it down too
-    ws.open_pane_menu(1, super::bar::MenuAt::Point(10.0, 10.0));
+    ws.open_pane_menu(1, super::bar::MenuAt::Point(10.0, 10.0), Vec::new());
     assert!(ws.escape());
     assert!(ws.menu().is_none());
     ws.take_dirty();
-    ws.open_pane_menu(1, super::bar::MenuAt::Point(10.0, 10.0));
+    ws.open_pane_menu(1, super::bar::MenuAt::Point(10.0, 10.0), Vec::new());
     ws.picked(super::bar::Target::Pane(1), "close");
     assert_eq!(ws.take_dirty().close, [1]);
     ws.picked(super::bar::Target::Pane(2), "page:new");
@@ -712,7 +722,7 @@ fn the_menu_is_drawn_in_a_batch_over_the_tabs() {
     let theme = Theme::default();
     let bars = ws.picture(&theme, &[], None);
     assert!(!bars.chrome.is_empty() && bars.hand.is_empty());
-    ws.open_pane_menu(1, super::bar::MenuAt::Point(10.0, 10.0));
+    ws.open_pane_menu(1, super::bar::MenuAt::Point(10.0, 10.0), Vec::new());
     let open = ws.picture(&theme, &[], None);
     assert!(!open.hand.is_empty(), "the menu is over them");
     assert_eq!(
@@ -748,6 +758,7 @@ fn a_floating_panel_has_a_bar_and_a_way_back() {
     ws.moved(f64::from(button.x + 2.0), f64::from(button.y + 2.0));
     ws.pressed();
     ws.released();
+    answer_menu(&mut ws, Vec::new());
     let menu = ws.menu().expect("open").clone();
     assert_eq!(menu.stack.levels[0].entries[0].label, "Back into the Dock");
     ws.close_menu();
@@ -992,7 +1003,9 @@ fn a_pane_with_a_header_fills_its_panels_bar() {
     assert_eq!(kinds, [BarPart::Grip, BarPart::Menu, BarPart::Close]);
     let grip = part(&ws, 0, BarPart::Grip);
     let menu = part(&ws, 0, BarPart::Menu);
-    let band = ws.band(1).expect("a band");
+    let Some(Docked::Bar(band)) = ws.docked(1) else {
+        panic!("in the bar");
+    };
     assert_eq!(band.h, s as f32);
     assert_eq!(band.left, grip.x + grip.w);
     assert_eq!(band.right, 600.0 - menu.x);
@@ -1002,7 +1015,78 @@ fn a_pane_with_a_header_fills_its_panels_bar() {
     assert_eq!(ws.at(f64::from(grip.x + 2.0), 5.0), None);
     ws.set_header(1, false);
     assert_eq!(ws.rect(1).map(|r| r.y), Some(s), "under the bar again");
-    assert!(ws.band(1).is_none());
+    assert!(ws.docked(1).is_none());
+}
+
+/// **Tabs take the bar, and the pane's tools a row under it**: beside a tab,
+/// its own or another window's, the pane is under the bar, and it fills the bar again once it is alone.
+#[test]
+fn a_pane_with_a_header_is_under_its_panels_tabs() {
+    let mut ws = dock((600, 300), 1.0, &[1, 2]);
+    let s = strip(&ws);
+    ws.set_header(1, true);
+    assert!(matches!(ws.docked(1), Some(Docked::Bar(_))));
+    ws.land(2, Landing::Join { of: 1, at: None })
+        .expect("joins");
+    ws.select(1).expect("a pane");
+    let under =
+        |ws: &Dock| ws.docked(1) == Some(Docked::UnderTabs) && ws.rect(1).map(|r| r.y) == Some(s);
+    assert!(under(&ws));
+    // behind the other tab it is where it was: a change of tab moves nothing
+    ws.select(2).expect("a pane");
+    assert!(under(&ws) && !ws.shown(1));
+    ws.select(1).expect("a pane");
+    // the tabs have the whole room of the bar
+    let g = ws.groups()[0].clone();
+    assert!(!matches!(
+        ws.bar_of(&g).middle,
+        crate::host::graphics::bar::Middle::Pane
+    ));
+    ws.remove(2);
+    assert_eq!(ws.rect(1).map(|r| r.y), Some(0));
+    assert!(matches!(ws.docked(1), Some(Docked::Bar(_))));
+    // a document is its tab even alone, and becoming one moves the pane
+    ws.take_dirty();
+    ws.set_tab(1, true);
+    assert!(under(&ws));
+    assert!(ws.take_dirty().layout, "the pane is somewhere else");
+    // a pane with no tools stays where it was
+    ws.set_header(1, false);
+    ws.take_dirty();
+    ws.set_tab(1, false);
+    assert!(!ws.take_dirty().layout);
+}
+
+/// **A panel's menu is about one window, and leads with what that window
+/// does**: the one shown, by the button, and the one whose tab is pressed. A
+/// pick of one shows that window and hands its verb over.
+#[test]
+fn a_panels_menu_leads_with_what_its_window_does() {
+    let mut ws = dock((800, 400), 4.0, &[1, 2]);
+    ws.land(2, Landing::Join { of: 1, at: None })
+        .expect("joins");
+    ws.select(1).expect("a pane");
+    let press = |ws: &mut Dock, r: Rect| ws.moved(f64::from(r.x + 3.0), f64::from(r.y + 3.0));
+    let button = part(&ws, 0, BarPart::Menu);
+    press(&mut ws, button);
+    ws.pressed();
+    ws.released();
+    assert_eq!(ws.take_menu_asked().map(|(p, _)| p), Some(1));
+    let tab = part(&ws, 0, BarPart::Tab(1));
+    press(&mut ws, tab);
+    assert!(ws.context_pressed());
+    // a verb of the pane's by a name the dock has too is still the pane's
+    answer_menu(&mut ws, vec![Entry::action("Close It", "close")]);
+    let entries = &ws.menu().expect("open").stack.levels[0].entries;
+    assert_eq!(entries[0].label, "Close It");
+    assert_eq!(entries[1], Entry::separator());
+    let verb = entries[0].verb.clone().expect("a verb");
+    ws.take_dirty();
+    ws.picked(super::bar::Target::Pane(2), &verb);
+    let dirty = ws.take_dirty();
+    assert_eq!(dirty.own, [(2, "close".to_string())]);
+    assert!(dirty.close.is_empty());
+    assert!(ws.shown(2), "its tab is the one shown");
 }
 
 /// **A pane its owner says may not be closed has no close mark**, on its
@@ -1029,7 +1113,7 @@ fn a_pane_that_may_not_be_closed_has_no_close_mark() {
         "no mark on its tab"
     );
     assert!(kinds(&ws, 0).contains(&BarPart::TabClose(1)));
-    ws.open_pane_menu(1, bar::MenuAt::Point(10.0, 10.0));
+    ws.open_pane_menu(1, bar::MenuAt::Point(10.0, 10.0), Vec::new());
     let labels: Vec<String> = ws.menu().unwrap().stack.levels[0]
         .entries
         .iter()
@@ -1384,7 +1468,7 @@ fn a_panel_that_stays_is_moved_to_no_page_or_window() {
         },
     );
     let labels = |ws: &Dock, pane: i32| {
-        ws.pane_menu(pane)
+        ws.pane_menu(pane, Vec::new())
             .unwrap()
             .iter()
             .map(|e| format!("{e:?}"))

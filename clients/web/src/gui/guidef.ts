@@ -1888,7 +1888,8 @@ export function view(
      * **The child whose strip of tools is the window's header** -- a `docs`
      * element's way back and find, a `post` with `tools` -- drawn in a band
      * along the window's top rather than along the child's, and in a dock in
-     * its panel's bar, so a panel has one header.
+     * its panel's bar, so a panel has one header; where the bar shows tabs,
+     * in a row under them. The panel's menu begins with the same tools.
      */
     header?: number;
     /** `false`: a hand may not close the window (in a dock, no close mark). */
@@ -3669,7 +3670,7 @@ export function docs(
  * `tools: true` gives it a strip of tools along its top: clear (which reports
  * `"clear"`) and autoscroll (which reports `"autoscroll" 1` or `0`). A window
  * that names it as its `header` draws that strip in its header, in a dock its
- * panel's bar.
+ * panel's bar or a row under its tabs.
  */
 export function post(
     options: WidgetOptions & {

@@ -391,10 +391,7 @@ pub(super) fn collect_widgets(
                     clock: inputs.world.clocks.at(p.widget.id),
                     text_fit: p.text_fit,
                     covered: p.covered,
-                    header: inputs
-                        .header
-                        .filter(|h| p.widget.id == Some(h.id))
-                        .map(|h| h.slot),
+                    header: inputs.header.and_then(|h| h.given(p.widget.id)),
                 };
                 // Curves above a sampled body draw in the overlay pass, so
                 // a texture never paints over the annotation.

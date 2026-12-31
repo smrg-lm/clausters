@@ -816,10 +816,7 @@ fn element_ctx<'a>(
         clock: inputs.world.clocks.at(widget.id),
         text_fit,
         covered,
-        header: inputs
-            .header
-            .filter(|h| widget.id == Some(h.id))
-            .map(|h| h.slot),
+        header: inputs.header.and_then(|h| h.given(widget.id)),
     }
 }
 

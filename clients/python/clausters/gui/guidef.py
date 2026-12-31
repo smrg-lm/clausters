@@ -1404,7 +1404,9 @@ def view(*children, title: str | None = None, w: int | None = None, h: int | Non
     ``header`` names the child whose **strip of tools is the window's
     header** -- a ``docs`` element's way back and find, a ``post`` with
     ``tools`` -- drawn in a band along the window's top rather than along
-    the child's, and in a dock in its panel's bar, so a panel has one header.
+    the child's, and in a dock in its panel's bar, so a panel has one header;
+    where the bar shows tabs, in a row under them. The panel's menu begins
+    with the same tools.
 
     ``closable=False`` says a hand may not close the window (in a dock, no
     close mark on its tab or its bar), and ``modified`` that its work has
@@ -2799,7 +2801,7 @@ def post(*, keep: int | None = None, wrap: bool | None = None,
     ``tools=True`` gives it a strip of tools along its top: clear (which
     reports ``"clear"``) and autoscroll (which reports ``"autoscroll" 1``
     or ``0``). A window that names it as its ``header`` draws that strip in
-    its header, in a dock its panel's bar."""
+    its header, in a dock its panel's bar or a row under its tabs."""
     extra = _drop_none(keep=keep, text_size=text_size)
     if wrap is not None:
         extra["wrap"] = 1 if wrap else 0

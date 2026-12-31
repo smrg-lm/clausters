@@ -64,13 +64,8 @@ pub struct Tab {
 pub enum Middle {
     /// A title, cut to an ellipsis where it runs out of room.
     Title(String),
-    /// A tab per window, `active` the one shown; with `half`, the tabs keep
-    /// to half the room and the rest is the pane's (its tools).
-    Tabs {
-        tabs: Vec<Tab>,
-        active: usize,
-        half: bool,
-    },
+    /// A tab per window, `active` the one shown.
+    Tabs { tabs: Vec<Tab>, active: usize },
     /// Nothing of the bar's own: a pane draws its tools there.
     Pane,
 }
@@ -140,7 +135,7 @@ pub fn parts(bar: &Bar, r: Rect, m: &Metrics) -> Vec<(Part, Rect)> {
     match &bar.middle {
         Middle::Title(_) => out.push((Part::Title, Rect::new(x, r.y, end - x, h))),
         Middle::Pane => {}
-        Middle::Tabs { tabs, half, .. } => {
+        Middle::Tabs { tabs, .. } => {
             // a tab: its inset, its name, a gap, its close mark and a gap --
             // a long name is cut, not followed, at the widest a tab grows
             let close = m.tab_close;
@@ -149,7 +144,6 @@ pub fn parts(bar: &Bar, r: Rect, m: &Metrics) -> Vec<(Part, Rect)> {
                 .map(|t| tab_width(&t.name, size, m, t.closable))
                 .collect();
             let room = (end - x).max(0.0);
-            let room = if *half { room * 0.5 } else { room };
             let least = tab_width("\u{2026}", size, m, true);
             let total: f32 = natural.iter().sum();
             let each = (room / natural.len().max(1) as f32).max(least);
@@ -242,7 +236,7 @@ pub fn draw(mesh: &mut Mesh, bar: &Bar, r: Rect, lit: Option<Part>, m: &Metrics,
                 }
             }
             Part::Tab(i) => {
-                let Middle::Tabs { tabs, active, .. } = &bar.middle else {
+                let Middle::Tabs { tabs, active } = &bar.middle else {
                     continue;
                 };
                 // the tab shown stands on the panel's own ground, its line
@@ -270,7 +264,7 @@ pub fn draw(mesh: &mut Mesh, bar: &Bar, r: Rect, lit: Option<Part>, m: &Metrics,
             // a tab whose work has changes not kept shows a dot in its
             // place, which turns into the mark under the hand
             Part::TabClose(i) => {
-                let Middle::Tabs { tabs, active, .. } = &bar.middle else {
+                let Middle::Tabs { tabs, active } = &bar.middle else {
                     continue;
                 };
                 let under = lit == Some(Part::Tab(i)) || hot;
@@ -473,7 +467,6 @@ mod tests {
                 },
             ],
             active: 0,
-            half: false,
         });
         assert_eq!(
             names(&tabs),

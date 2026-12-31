@@ -13,8 +13,12 @@
 //! tab) is a list of the popup
 //! layer ([`popup::Stack`]), placed by its one [`popup::layout`] and drawn by
 //! the frame's own list painter, over the dock's surface rather than over a
-//! window's. A pick is a move the dock makes, or -- closing a window, taking
-//! it out, putting it back -- one it hands its front ([`super::Dirty`]).
+//! window's. It is about one window, the one shown or the one whose tab was
+//! pressed, and leads with what that window does: the dock asks for it
+//! ([`super::Dirty::menu`]), and whoever holds the dock opens it with those
+//! entries. A pick is a move the dock makes, or -- closing a window, taking
+//! it out, putting it back, a verb of its own -- one it hands its front
+//! ([`super::Dirty`]).
 //!
 //! A window taken out of the dock keeps its bar, as a **floating panel**
 //! ([`Dock::floating`]): its title, its menu and its close mark, with no
@@ -34,6 +38,10 @@ pub enum MenuAt {
     Point(f32, f32),
 }
 
+/// What leads a verb of a panel's menu that is the pane's own rather than
+/// the dock's.
+const OWN: &str = "own:";
+
 /// What a menu is about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Target {
@@ -52,12 +60,11 @@ impl Dock {
     /// **A panel's bar, described** ([`bar::Bar`]): what its windows say
     /// it shows. A floating panel is a window of its own: its title and its
     /// buttons, no grip, no fold. A panel of several windows or of a
-    /// document shows a tab each; over a pane that fills the header the
-    /// middle is the pane's, and its tabs keep to half of it.
+    /// document shows a tab each; of one that is not, its title, or nothing
+    /// where the pane fills the middle with its tools.
     pub(crate) fn bar_of(&self, group: &GroupPlace) -> bar::Bar {
         let shown = group.panes.get(group.active).copied();
-        let headed = shown.is_some_and(|p| self.is_headed(p));
-        let single = self.floating || !self.shows_tabs(&group.panes);
+        let single = !self.is_tabbed(group);
         let middle = if !single {
             bar::Middle::Tabs {
                 tabs: group
@@ -70,9 +77,8 @@ impl Dock {
                     })
                     .collect(),
                 active: group.active,
-                half: headed,
             }
-        } else if headed {
+        } else if shown.is_some_and(|p| self.fills_bar(group, p)) {
             bar::Middle::Pane
         } else {
             bar::Middle::Title(shown.map(|p| self.title(p)).unwrap_or_default())
@@ -177,7 +183,7 @@ impl Dock {
                     .find(|(p, _)| *p == BarPart::Menu)
                     .map(|(_, r)| r)
                     .unwrap_or(g.strip);
-                self.open_pane_menu(shown, MenuAt::Below(button));
+                self.dirty.menu = Some((shown, MenuAt::Below(button)));
             }
         }
     }
@@ -196,24 +202,44 @@ impl Dock {
         popup::layout(&menu.stack, None, self.area(), self.metrics())
     }
 
-    /// **Opens the menu of pane `pane`'s panel**, about that pane.
-    pub fn open_pane_menu(&mut self, pane: i32, at: MenuAt) {
-        // inside a window, the window's own popup layer shows it
-        if self.leaves == Leaves::Subtrees {
-            if self.pane_menu(pane).is_some() {
-                self.dirty.menu = Some((pane, at));
-            }
-            return;
-        }
-        if let Some(entries) = self.pane_menu(pane) {
+    /// **The menu a hand asked for** since this was last called: the pane it
+    /// is about and where it opens. Whoever holds the dock reads what that
+    /// pane does ([`crate::host::Host::header_entries`]) and opens it with
+    /// [`open_pane_menu`](Self::open_pane_menu).
+    pub fn take_menu_asked(&mut self) -> Option<(i32, MenuAt)> {
+        self.dirty.menu.take()
+    }
+
+    /// **Opens the menu of pane `pane`'s panel**, about that pane, whose own
+    /// entries are `own`.
+    pub fn open_pane_menu(&mut self, pane: i32, at: MenuAt, own: Vec<Entry>) {
+        if let Some(entries) = self.pane_menu(pane, own) {
             self.open_menu(entries, at, Target::Pane(pane));
         }
     }
 
-    /// **The entries of the menu of pane `pane`'s panel**: its tabs, its
-    /// splits, the pages and its own window for a window of the host's
-    /// dock, and its close. `None` for a pane no panel shows.
-    pub fn pane_menu(&self, pane: i32) -> Option<Vec<Entry>> {
+    /// **The entries of the menu of pane `pane`'s panel**: what the pane
+    /// itself does (`own`, its verbs marked so that a pick hands them back),
+    /// then its tabs, its splits, the pages and its own window for a window
+    /// of the host's dock, and its close. `None` for a pane no panel shows.
+    pub fn pane_menu(&self, pane: i32, own: Vec<Entry>) -> Option<Vec<Entry>> {
+        let panels = self.panel_entries(pane)?;
+        let mut entries: Vec<Entry> = own
+            .into_iter()
+            .map(|e| Entry {
+                verb: e.verb.map(|verb| format!("{OWN}{verb}")),
+                ..e
+            })
+            .collect();
+        if !entries.is_empty() {
+            entries.push(Entry::separator());
+        }
+        entries.extend(panels);
+        Some(entries)
+    }
+
+    /// The entries of a panel's menu that are the dock's.
+    fn panel_entries(&self, pane: i32) -> Option<Vec<Entry>> {
         let g = self.groups.iter().find(|g| g.panes.contains(&pane))?;
         if self.floating {
             let mut entries = vec![Entry::action("Back into the Dock", "dock")];
@@ -348,7 +374,8 @@ impl Dock {
     }
 
     /// **What a menu's pick does**: a move of the layout or a page, made
-    /// here, or a window closed or taken out, handed to the front.
+    /// here, or a window closed or taken out, handed to the front, as a verb
+    /// of the pane's own is, its tab shown.
     pub fn picked(&mut self, target: Target, verb: &str) {
         match target {
             Target::Pane(pane) => {
@@ -388,6 +415,9 @@ impl Dock {
                     _ => {
                         if let Some(to) = verb.strip_prefix("page:").and_then(|i| i.parse().ok()) {
                             self.move_to_page(pane, to);
+                        } else if let Some(own) = verb.strip_prefix(OWN) {
+                            let _ = self.select(pane);
+                            self.dirty.own.push((pane, own.to_string()));
                         } else if let Some(p) =
                             verb.strip_prefix("show:").and_then(|i| i.parse().ok())
                         {

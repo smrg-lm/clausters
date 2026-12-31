@@ -162,7 +162,9 @@ pub(super) fn brought(host: &mut Host, ctx: &GestureCtx, verb: &str) -> Option<V
     Some(out)
 }
 
-/// **The menu of panel `pane` of dock `id`**, in the window's popup layer.
+/// **The menu of panel `pane` of dock `id`**, in the window's popup layer. A
+/// panel is a subtree of this window and has no header, so the menu is the
+/// dock's alone.
 fn open_menu(
     host: &mut Host,
     ctx: &GestureCtx,
@@ -171,7 +173,7 @@ fn open_menu(
     at: MenuAt,
     out: &mut Vec<GestureEffect>,
 ) {
-    let Some(entries) = of(host, ctx.def_id, id).and_then(|d| d.pane_menu(pane)) else {
+    let Some(entries) = of(host, ctx.def_id, id).and_then(|d| d.pane_menu(pane, Vec::new())) else {
         return;
     };
     let anchor = match at {

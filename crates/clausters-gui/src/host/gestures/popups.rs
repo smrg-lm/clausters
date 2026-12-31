@@ -17,6 +17,7 @@
 use clausters_core::wire::osc::OscType;
 
 use super::super::Host;
+use super::super::header;
 use super::super::menu::{self, Entry, EntryKind};
 use super::super::menubar::{self, Title};
 use super::super::popup::{self, Anchor, Keyed, Owner, Stack, Walk};
@@ -322,9 +323,7 @@ fn pick(host: &mut Host, ctx: &GestureCtx, out: &mut Vec<GestureEffect>, path: V
         }
         Owner::Own(id) => {
             if let Some(verb) = verb {
-                out.extend(host.as_picked(&verb, label, |host| {
-                    super::Gestures::default().context_command(host, ctx, id, &verb)
-                }));
+                out.extend(own_picked(host, ctx, id, &verb, label));
             }
         }
         Owner::Ruler { id, span } => {
@@ -369,6 +368,34 @@ fn pick(host: &mut Host, ctx: &GestureCtx, out: &mut Vec<GestureEffect>, path: V
         }
         Owner::Keys | Owner::Dock | Owner::Status | Owner::Server => {}
     }
+}
+
+/// **A pick of an entry that is element `id`'s own**, `label` being what the
+/// entry says: its context menu's, or its panel's menu's.
+fn own_picked(
+    host: &mut Host,
+    ctx: &GestureCtx,
+    id: i32,
+    verb: &str,
+    label: String,
+) -> Vec<GestureEffect> {
+    host.as_picked(verb, label, |host| {
+        super::Gestures::default().context_command(host, ctx, id, verb)
+    })
+}
+
+/// **`verb` picked of what the header of window `ctx` does**
+/// ([`Host::header_entries`](crate::host::Host::header_entries)), performed
+/// by the element whose strip it is.
+pub fn header_command(host: &mut Host, ctx: &GestureCtx, verb: &str) -> Vec<GestureEffect> {
+    let found = host.window_def(ctx.def_id).and_then(header::entries);
+    let Some((id, entries)) = found else {
+        return Vec::new();
+    };
+    let entry = entries
+        .into_iter()
+        .find(|e| e.verb.as_deref() == Some(verb));
+    entry.map_or_else(Vec::new, |e| own_picked(host, ctx, id, verb, e.label))
 }
 
 /// **The element under `(cx, cy)` answering with a context menu of its own**

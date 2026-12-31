@@ -58,7 +58,8 @@ The documentation is hidden with the x on its bar (or View → Documentation) an
 comes back with `F1` or `Ctrl+D`. `F1` and the house button open its start page,
 which lists the chapters of every book the editor has: its own, and those of the
 packages the session uses. The bar says which book and chapter is on screen;
-the book's name there opens its whole table of contents.
+the book's name there opens its whole table of contents. While other panels are
+tabs over it, that bar is a row under the tabs, with its buttons at the end.
 
 ## The window
 
@@ -70,8 +71,11 @@ tab over the documentation (beside the post window while the documentation is
 closed): a plot, a curve's editor, a window a script shows. Any panel can be
 dragged by its tab, or by the handle at the start of its bar, onto another
 panel, to join its tabs or to go beside it; the places it can go to are shown
-while dragging, and the line between two panels is dragged to resize them. The
-editor opens with the panels where they were left, folded or open as they were.
+while dragging, and the line between two panels is dragged to resize them. A
+panel's menu (the button at the end of its bar, or the secondary button on a
+tab) begins with what that tab does, such as Clear and Autoscroll for the post
+window or Back and Find for the documentation, and goes on with moving, splitting
+and closing it. The editor opens with the panels where they were left, folded or open as they were.
 
 A file dragged from the desktop's file manager or the project's tree onto the
 **tabs** (or onto the panel shown while no file is open) opens in a tab where it

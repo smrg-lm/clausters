@@ -1362,8 +1362,8 @@ class GuiHost:
         among the tabs of another's group (``at`` optional);
         ``{"verb": "split", "pane": id, "side": "left" | "right" | "top" |
         "bottom", "of": id}`` puts a pane beside another's group;
-        ``{"verb": "pointer", "kind": "press" | "move" | "release", "x": ...,
-        "y": ...}`` plays a hand on the dock's surface, on its tabs and
+        ``{"verb": "pointer", "kind": "press" | "move" | "release" |
+        "context", "x": ..., "y": ...}`` plays a hand on the dock's surface, on its tabs and
         dividers or, through them, on a pane, in the surface's device pixels;
         ``{"verb": "fold", "pane": id, "folded": True}`` folds the panel
         holding a pane to its bar, in a column, when its window says

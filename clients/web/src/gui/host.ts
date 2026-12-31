@@ -1696,9 +1696,9 @@ export class GuiHost {
      * another's group (`at` optional); `{ verb: "split", pane, side, of }`
      * (`side` one of `"left"`, `"right"`, `"top"`, `"bottom"`) puts a pane
      * beside another's group; `{ verb: "pointer", kind, x, y }` (`kind` one
-     * of `"press"`, `"move"`, `"release"`) plays a hand on the dock's
-     * surface, on its tabs and dividers or, through them, on a pane, in the
-     * surface's device pixels; `{ verb: "fold", pane, folded }` folds the
+     * of `"press"`, `"move"`, `"release"`, `"context"`, the secondary
+     * button's) plays a hand on the dock's surface, on its tabs and dividers
+     * or, through them, on a pane, in the surface's device pixels; `{ verb: "fold", pane, folded }` folds the
      * panel holding a pane to its bar, in a column, when its window says
      * `dockFold`, and `folded: false` opens it; `{ verb: "capture", path }` writes the dock's
      * picture; `{ verb: "undock", pane }` takes a pane out -- natively into

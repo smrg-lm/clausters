@@ -176,10 +176,10 @@ pub struct Ctx<'a> {
     /// **Where this element draws its strip, when its window took that strip
     /// as its header** ([`Element::strip`]): the middle of the header band
     /// along the window's top, outside the element's own rect -- in a dock,
-    /// the middle of its panel's bar. `None` for every other element, and
+    /// the middle of its panel's bar, or a row under the panel's tabs. `None` for every other element, and
     /// for this one when its window names no header: it then draws its strip
     /// along its own top, as it always did.
-    pub header: Option<Rect>,
+    pub header: Option<crate::host::strip::Slot>,
 }
 
 /// **What an element's picture was drawn reading that is not its own**
@@ -1370,7 +1370,7 @@ pub struct Input<'a> {
     pub clicks: u32,
     /// Where this element's strip stands as its window's header (see
     /// [`Ctx::header`]), so a press lands on the parts that were painted.
-    pub header: Option<Rect>,
+    pub header: Option<crate::host::strip::Slot>,
 }
 
 /// The modifier keys a gesture was made with.
@@ -2794,7 +2794,7 @@ pub trait Element: fmt::Debug {
     /// its own geometry.
     fn hit_area(&self, input: &Input) -> HitArea {
         // a strip drawn as the window's header is the element's too
-        HitArea::Rect(input.header.map_or(input.rect, |h| h.union(input.rect)))
+        HitArea::Rect((input.header).map_or(input.rect, |h| h.rect.union(input.rect)))
     }
 
     /// Whether the pointer at `at` is on this element's **own samples** -- the
@@ -3319,6 +3319,14 @@ pub trait Element: fmt::Debug {
     /// names rather than in its own rect.
     fn strip(&self) -> bool {
         false
+    }
+
+    /// **The tools of its strip** ([`strip`](Element::strip)), as they stand
+    /// now: what is drawn, what a press finds and what its panel's menu lists.
+    /// Each one's verb is performed by [`command`](Element::command), or is
+    /// its owner's.
+    fn strip_tools(&self) -> Vec<crate::host::strip::Tool<'_>> {
+        Vec::new()
     }
 
     /// **The verb this element performs when it is used**, for a tool: a

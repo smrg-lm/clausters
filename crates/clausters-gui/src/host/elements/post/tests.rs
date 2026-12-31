@@ -374,3 +374,29 @@ fn autoscroll_off_leaves_the_view_where_it_is() {
     write(&mut v, "out", "more\n");
     assert!(at(&v).starts_with(&before));
 }
+
+/// **Where the tools are, a press finds them**: at the start of its own strip,
+/// and at the end of a row under its panel's tabs; each held until the
+/// release. Its context menu lists the same ones.
+#[test]
+fn its_tools_are_where_its_strip_is_placed() {
+    let m = Metrics::default();
+    let mut v = view(r#"{"tools": 1}"#);
+    let row = Slot {
+        rect: Rect::new(0.0, 0.0, 300.0, 30.0),
+        row: true,
+    };
+    let mut inp = input(&m, 1, false);
+    inp.header = Some(row);
+    let end = (f64::from(row.rect.w - 4.0), 15.0);
+    v.press(end, &inp);
+    assert!(!v.autoscroll, "autoscroll is the last at the end");
+    assert_eq!(v.held_tool, Some(1));
+    v.release(end, true, &inp);
+    assert_eq!(v.held_tool, None);
+    v.press((4.0, 15.0), &inp);
+    assert_eq!(v.held_tool, None, "nothing at the start of the row");
+    let (entries, _) = v.context_menu((5.0, 60.0), &inp).expect("a menu");
+    let labels: Vec<&str> = entries.iter().map(|e| &*e.label).collect();
+    assert_eq!(labels[labels.len() - 2..], ["Clear", "Autoscroll"]);
+}

@@ -310,7 +310,7 @@ pub(crate) trait Docked: Front {
         }
         shell.hidden.remove(&def);
         host.set_popup_area(def, None);
-        host.set_header_band(def, None);
+        host.set_header_docked(def, None);
         // out of the dock, a window carves its own bar and speaks for itself
         host.set_status_away(def, false);
         host.set_status_voice(def, None);
@@ -436,9 +436,15 @@ pub(crate) trait Docked: Front {
         let mut fronted = Vec::new();
         let mut moved = false;
         for which in self.shells().which() {
-            let Some(shell) = self.shells_mut().get_mut(which) else {
+            let (shells, host) = self.shells_and_host();
+            let Some(shell) = shells.get_mut(which) else {
                 continue;
             };
+            // a panel's menu leads with what the window it is about does
+            if let Some((def, at)) = shell.layout.take_menu_asked() {
+                let own = host.header_entries(def);
+                shell.layout.open_pane_menu(def, at, own);
+            }
             let dirty = shell.layout.take_dirty();
             fronted.extend(shell.layout.fronted());
             let panes = shell.layout.panes();
@@ -480,12 +486,12 @@ pub(crate) trait Docked: Front {
                 }
             }
             if dirty.layout || dirty.chrome {
-                // a pane filling its panel's header is told where the bar
-                // leaves it room, which its tabs and its title move
+                // a pane with a header is told where its panel has it, in
+                // the bar or under the tabs, which its neighbours move
                 for def in panes {
                     let (shells, host) = self.shells_and_host();
-                    let band = shells.get(which).and_then(|s| s.layout.band(def));
-                    if host.set_header_band(def, band) && self.window_open(def) {
+                    let at = shells.get(which).and_then(|s| s.layout.docked(def));
+                    if host.set_header_docked(def, at) && self.window_open(def) {
                         self.redraw(def);
                     }
                 }
@@ -560,7 +566,8 @@ pub(crate) trait Docked: Front {
     /// **What a hand asked of the windows of a shell**: each pane taken out
     /// gets a floating panel of its own, each one put back is a pane again,
     /// and each one closed closes as a window's own close mark would close
-    /// it (its owner asked first where it asks).
+    /// it (its owner asked first where it asks); one asked to do something of
+    /// its own does it, its tab shown by then.
     fn hand_over(&mut self, lp: Self::Loop<'_>, handed: Handed) {
         for def in handed.dismiss {
             if self.host_mut().close_popup(def) && self.window_open(def) {
@@ -573,6 +580,9 @@ pub(crate) trait Docked: Front {
                     self.warn(&format!("dock: {e}"));
                 }
             }
+        }
+        for (def, verb) in handed.own {
+            self.perform_header(def, &verb);
         }
         for def in handed.close {
             self.close_by_hand(lp, def);
@@ -867,6 +877,8 @@ pub(crate) trait Docked: Front {
         let layout = &mut shell.layout;
         let motion = layout.moved(x, y);
         let to = match kind {
+            // a panel's bar opens its menu
+            PointerKind::Context if layout.context_pressed() => None,
             PointerKind::Move | PointerKind::Context => motion.to.map(|(def, _)| def),
             PointerKind::Press => layout.pressed(),
             PointerKind::Release => layout.released(),

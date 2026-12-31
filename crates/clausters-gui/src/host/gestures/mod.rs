@@ -614,7 +614,7 @@ mod popups;
 
 pub use chrome::{COLLAPSED, SPLIT};
 pub use keys::ClipVerb;
-pub use popups::MENU;
+pub use popups::{MENU, header_command};
 pub use wheel::{Lines, Wheel, WheelDelta};
 mod press;
 mod ruler_menu;

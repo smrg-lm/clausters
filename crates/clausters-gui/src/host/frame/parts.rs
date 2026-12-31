@@ -556,11 +556,8 @@ pub(super) fn draws_in(p: &layout::Placed<'_>, inputs: &FrameInputs, rect: Rect)
             && r.y - pad < rect.y + rect.h
             && rect.y < r.y + r.h + pad
     };
-    let header = inputs
-        .header
-        .filter(|h| p.widget.id == Some(h.id))
-        .map(|h| h.slot);
-    meets(p.rect) || header.is_some_and(meets)
+    let header = inputs.header.and_then(|h| h.given(p.widget.id));
+    meets(p.rect) || header.is_some_and(|h| meets(h.rect))
 }
 
 /// **Where the widgets `ids` are drawn**, each where it is placed and cut by

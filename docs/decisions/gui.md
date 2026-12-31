@@ -4526,3 +4526,25 @@ so its summary is measured again when the view is told to reload.
 
 *The alternative, a list named by the clients (`segments`)*, would have made
 each of them measure, name and remove files, twice, for what one host does.
+
+## A panel's tabs put the tools of its window in a row under them (2026-12-31)
+
+A window's strip of tools fills the middle of its panel's bar while the
+window is alone there. Tabs need the same room, and sharing it leaves neither
+enough: a few names already fill the bar of a side panel. So the tabs take
+the whole middle, and the tools of the window shown go in a row under them,
+where it is at the start and the tools at the end.
+
+**The dock knows no tool and no element.** It says where the header of each
+pane is, in the bar or under the tabs, from one predicate that also places
+the pane and fills the bar, so the three cannot disagree. The element says
+what its tools are and performs them, and is not told of panels or tabs. What
+is between them is one component that places, draws and hits any strip and
+gives the same tools as a menu's entries, so a panel's menu and its strip
+cannot list different things.
+
+**A panel's menu is asked for and then opened**: the dock says which window it
+is about, and whoever holds the dock opens it with what that window does at
+that moment. Keeping the entries in the dock would have meant telling it of
+every change of a history or a switch. A window outside a dock is unchanged:
+its strip is along its own top, laid out as it declares it.

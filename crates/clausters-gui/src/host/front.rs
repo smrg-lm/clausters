@@ -600,6 +600,16 @@ pub(crate) trait Front {
         self.apply_gesture_effects(effects);
     }
 
+    /// **What the header of window `def` does, picked in its panel's menu**
+    /// ([`crate::host::gestures::header_command`]).
+    fn perform_header(&mut self, def: i32, verb: &str) {
+        let Some(ctx) = self.window_ctx(def) else {
+            return;
+        };
+        let effects = crate::host::gestures::header_command(self.host_mut(), &ctx, verb);
+        self.apply_gesture_effects(effects);
+    }
+
     /// **The position cursor its owner put at `secs`** on widget `id` of
     /// window `def`, brought into view.
     fn show_placed(&mut self, def: i32, id: i32, secs: f64) {

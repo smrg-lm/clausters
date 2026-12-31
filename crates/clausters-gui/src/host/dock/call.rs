@@ -35,8 +35,8 @@ pub enum Call {
     /// `{"verb": "split", "pane": id, "side": "left" | "right" | "top" |
     /// "bottom", "of": id}`: put a pane on a side of another's group.
     Split { pane: i32, side: Side, of: i32 },
-    /// `{"verb": "pointer", "kind": "press" | "move" | "release", "x", "y",
-    /// "panel": id?}`: a hand on the dock's surface, in its device pixels --
+    /// `{"verb": "pointer", "kind": "press" | "move" | "release" |
+    /// "context", "x", "y", "panel": id?}`: a hand on the dock's surface, in its device pixels --
     /// on its chrome or, through it, on a pane, as the platform's pointer is.
     /// With `panel`, on the floating panel of that window taken out.
     Pointer {
@@ -141,7 +141,7 @@ impl Call {
                     .get("kind")
                     .and_then(Value::as_str)
                     .and_then(PointerKind::named)
-                    .ok_or_else(|| bad("`kind` is press, move or release"))?;
+                    .ok_or_else(|| bad("`kind` is press, move, release or context"))?;
                 let at = |key: &str| {
                     call.get(key)
                         .and_then(Value::as_f64)

@@ -11,6 +11,7 @@
 use super::super::Host;
 use super::super::layers::Layer;
 use super::super::popup;
+use super::super::strip::Slot;
 use super::super::widget::WidgetKind;
 use super::super::widget::element::{Claim, Element, Events, Input, Mods, OnRuler, TimeSpace};
 use super::effects::{deliver, deliver_args, deliver_part, emit};
@@ -101,10 +102,9 @@ pub(super) fn input<'a>(
 
 /// **The slot of the window's header**, when element `id` is the one whose
 /// strip it is ([`crate::host::header`]).
-pub(super) fn header_slot(host: &Host, ctx: &GestureCtx, id: i32) -> Option<Rect> {
+pub(super) fn header_slot(host: &Host, ctx: &GestureCtx, id: i32) -> Option<Slot> {
     host.header_place(ctx.def_id, ctx.fb_w, ctx.fb_h)
-        .filter(|h| h.id == id)
-        .map(|h| h.slot)
+        .and_then(|h| h.given(Some(id)))
 }
 
 /// The coordinate system this address stands on: a container's axis for a body

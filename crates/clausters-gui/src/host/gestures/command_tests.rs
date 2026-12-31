@@ -8,7 +8,7 @@ use clausters_editing::verbs::ActionTarget;
 
 use super::super::Host;
 use super::super::interact;
-use super::super::menu::EntryKind;
+use super::super::menu::{Entry, EntryKind};
 use super::super::popup::Owner;
 use super::super::protocol::{ClientId, GUI_DEF};
 use super::super::widget::WidgetKind;
@@ -222,6 +222,48 @@ fn a_press_in_the_header_reaches_the_element_whose_strip_it_is() {
             .iter()
             .any(|(id, args)| *id == 5 && args.first() == Some(&OscType::String("clear".into()))),
         "{effects:?}"
+    );
+}
+
+/// **What a header does is its window's entries too**, for its panel's menu:
+/// one picked there is performed by the element whose strip it is, and
+/// reported as a press on the tool is; what it no longer offers does nothing.
+#[test]
+fn an_entry_of_a_header_is_performed_by_its_element() {
+    let mut host = host_from(
+        r#"{"type":"window","margin":0,"header":5,"children":[
+            {"id":5,"type":"post","tools":1,"out":"a line"}]}"#,
+    );
+    let ctx = ctx();
+    let labels = |host: &Host| -> Vec<(String, bool)> {
+        let entries = host.header_entries(1);
+        let state = |e: &Entry| e.kind == EntryKind::Check(true);
+        entries
+            .iter()
+            .map(|e| (e.label.clone(), state(e)))
+            .collect()
+    };
+    let told = |effects: &[GestureEffect], tag: &str| {
+        (emitted(effects).iter())
+            .any(|(id, args)| *id == 5 && args.first() == Some(&OscType::String(tag.into())))
+    };
+    assert_eq!(
+        labels(&host),
+        [
+            ("Clear".to_string(), false),
+            ("Autoscroll".to_string(), true)
+        ]
+    );
+    let effects = header_command(&mut host, &ctx, "autoscroll");
+    assert!(told(&effects, "autoscroll"), "{effects:?}");
+    assert!(!labels(&host)[1].1, "read when the menu opens");
+    let effects = header_command(&mut host, &ctx, "clear");
+    assert!(told(&effects, "clear"), "{effects:?}");
+    assert!(header_command(&mut host, &ctx, "close").is_empty());
+    let plain = host_from(r#"{"type":"window","children":[{"id":5,"type":"post"}]}"#);
+    assert!(
+        plain.header_entries(1).is_empty(),
+        "a window with no header"
     );
 }
 

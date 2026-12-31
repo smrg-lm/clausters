@@ -135,10 +135,14 @@ pub struct Dirty {
     /// The dock's own menu opened: the last floating thing opened wins, so
     /// the front takes down what the panes float.
     pub floated: bool,
-    /// **The menu of a panel of a dock inside a window**, asked for: the
-    /// pane it is about and where it opens, for the window's popup layer
-    /// to show ([`Dock::pane_menu`]).
+    /// **A panel's menu asked for**: the pane it is about and where it
+    /// opens. The host's dock shows it itself ([`Dock::open_pane_menu`]), a
+    /// dock inside a window in the window's popup layer
+    /// ([`Dock::pane_menu`]).
     pub menu: Option<(i32, bar::MenuAt)>,
+    /// **Verbs picked that are a pane's own** ([`Dock::pane_menu`]), each
+    /// with its pane: the front has the pane's header element perform it.
+    pub own: Vec<(i32, String)>,
 }
 
 /// **Which shell** a front means: the dock's, or the floating panel of a
@@ -151,13 +155,14 @@ pub enum Which {
 
 /// What a hand asked of the windows of the shells, gathered from each one's
 /// [`Dirty`] for the front to carry out: the panes taken out, those closed,
-/// those put back.
+/// those put back, and what one was asked to do itself.
 #[derive(Debug, Default)]
 pub struct Handed {
     pub out: Vec<i32>,
     pub close: Vec<i32>,
     pub back: Vec<i32>,
     pub dismiss: Vec<i32>,
+    pub own: Vec<(i32, String)>,
 }
 
 impl Handed {
@@ -167,6 +172,7 @@ impl Handed {
         self.close.extend(dirty.close);
         self.back.extend(dirty.back);
         self.dismiss.extend(dirty.dismiss);
+        self.own.extend(dirty.own);
     }
 }
 
@@ -178,7 +184,7 @@ pub struct GroupPlace {
     pub strip: Rect,
     pub body: PaneRect,
     /// The strip and the body together: where a pane that fills its
-    /// panel's header with its own tools ([`Dock::set_header`]) is drawn.
+    /// panel's bar with its own tools ([`Dock::fills_bar`]) is drawn.
     pub whole: PaneRect,
     pub panes: Vec<i32>,
     pub active: usize,
@@ -214,7 +220,7 @@ pub struct PaneLook {
     pub docked: bool,
 }
 
-pub use super::header::Band;
+pub use super::header::{Band, Docked};
 
 /// A divider as measured: the gap between part `before` and the next of the
 /// split at `split`, and what the parts of that split measure along it.
@@ -644,15 +650,18 @@ impl Dock {
             self.tabbed.remove(&def_id)
         };
         if changed {
+            // a pane with tools of its own fills the bar or stands under it
+            self.dirty.layout |= self.headed.contains(&def_id);
             self.dirty.chrome = true;
         }
     }
 
-    /// **Says whether pane `def_id` fills its panel's header with tools of
-    /// its own** (`header`): the pane is then drawn over its panel's whole
-    /// rectangle, its header band under the bar, and the bar leaves it the
-    /// middle -- the dock draws the grip, the tabs if any and its buttons,
-    /// and the pane its tools between them ([`Dock::band`]).
+    /// **Says whether pane `def_id` has a strip of tools for its panel's
+    /// header** (`header`): alone in its panel it is drawn over the panel's
+    /// whole rectangle, its header band under the bar, and the bar leaves it
+    /// the middle -- the dock draws the grip and its buttons, and the pane
+    /// its tools between them ([`Dock::docked`]). Where the panel shows tabs
+    /// the pane is under the bar, and its tools in a row of its own.
     pub fn set_header(&mut self, def_id: i32, header: bool) {
         let changed = if header {
             self.headed.insert(def_id)
@@ -762,29 +771,40 @@ impl Dock {
         self.stays.contains(&def_id)
     }
 
-    /// Whether pane `def_id` fills its panel's header ([`Dock::set_header`]).
-    pub(crate) fn is_headed(&self, def_id: i32) -> bool {
-        self.headed.contains(&def_id)
+    /// **Whether pane `def_id` fills the bar of its panel `group`**: it has
+    /// a strip of tools ([`Dock::set_header`]) and the bar shows no tabs.
+    /// The one answer to where the pane is drawn, what the bar shows and
+    /// where the tools go.
+    pub(crate) fn fills_bar(&self, group: &GroupPlace, def_id: i32) -> bool {
+        self.headed.contains(&def_id) && !self.is_tabbed(group)
     }
 
-    /// **Where pane `def_id`'s header band is, and what of it is its own**:
-    /// the band's height and, in the pane's pixels, the room the bar keeps
-    /// at its start (the grip and the tabs) and at its end (the buttons).
-    /// `None` for a pane that fills no header, or that no panel shows.
-    pub fn band(&self, def_id: i32) -> Option<Band> {
-        if !self.is_headed(def_id) {
+    /// Whether the bar of `group` shows tabs: a floating panel, a window of
+    /// its own, never does.
+    pub(crate) fn is_tabbed(&self, group: &GroupPlace) -> bool {
+        !self.floating && self.shows_tabs(&group.panes)
+    }
+
+    /// **Where the header of pane `def_id` is** ([`Docked`]): in its panel's
+    /// bar -- the bar's height and, in the pane's pixels, the room it keeps at
+    /// its start (the grip) and at its end (the buttons) -- or in a row under
+    /// its tabs, which it is behind another's tab too, so a tab brought to the
+    /// front moves nothing. `None` for a pane with no strip of tools, or in no
+    /// panel of the page shown.
+    pub fn docked(&self, def_id: i32) -> Option<Docked> {
+        let group = self.groups.iter().find(|g| g.panes.contains(&def_id))?;
+        if !self.headed.contains(&def_id) {
             return None;
         }
-        let group = self
-            .groups
-            .iter()
-            .find(|g| g.panes.get(g.active) == Some(&def_id))?;
+        if !self.fills_bar(group, def_id) {
+            return Some(Docked::UnderTabs);
+        }
         let (from, to) = self.slot(group);
-        Some(Band {
+        Some(Docked::Bar(Band {
             h: group.strip.h,
             left: from - group.strip.x,
             right: group.strip.x + group.strip.w - to,
-        })
+        }))
     }
 
     /// Whether a panel holding `panes` shows them as tabs: several, or one
@@ -1031,9 +1051,9 @@ impl Dock {
     }
 
     /// Where pane `def_id` of `group` is drawn: its panel's body, or the
-    /// whole panel for one that fills its header.
+    /// whole panel for one that fills its bar.
     fn pane_rect(&self, group: &GroupPlace, def_id: i32) -> PaneRect {
-        if self.is_headed(def_id) {
+        if self.fills_bar(group, def_id) {
             group.whole
         } else {
             group.body
@@ -1408,7 +1428,7 @@ impl Dock {
                 BarPart::Tab(i) | BarPart::TabClose(i) => self.groups[group].panes[i],
                 _ => self.groups[group].panes[self.groups[group].active],
             };
-            self.open_pane_menu(pane, bar::MenuAt::Point(x as f32, y as f32));
+            self.dirty.menu = Some((pane, bar::MenuAt::Point(x as f32, y as f32)));
             return true;
         }
         false

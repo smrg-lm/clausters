@@ -149,6 +149,7 @@ pub mod menu;
 pub mod menubar;
 pub mod popup;
 pub mod recent;
+pub mod strip;
 // The record of what is unsaved in a working folder.
 #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
 pub mod kept;
@@ -787,11 +788,10 @@ pub struct Host {
     /// **The markers' and sections' cards up**, each over its ruler's window
     /// ([`ruler_card`]).
     ruler_cards: Vec<ruler_card::Up>,
-    /// **Each pane's header band**, as the front that docks it measures it
-    /// ([`Dock::band`](dock::Dock::band)): under its panel's bar, with the
-    /// room the bar keeps at each end. A window with none and a header has
-    /// a band of its own ([`header::place`]).
-    header_bands: HashMap<i32, dock::Band>,
+    /// Where the dock of each pane that names a header has it, as the dock
+    /// says ([`dock::Dock::docked`]): in its panel's bar or under its tabs.
+    /// A window with none here is in no dock, and its band is its own.
+    headers_docked: HashMap<i32, dock::Docked>,
     /// **The windows whose owner was asked to close them and has not answered
     /// since** ([`close_request`](Self::close_request)): a second request
     /// while one is unanswered closes the window, so an owner that stopped
@@ -1108,7 +1108,7 @@ impl Host {
             dialogs_up: HashMap::new(),
             pressed_at: HashMap::new(),
             ruler_cards: Vec::new(),
-            header_bands: HashMap::new(),
+            headers_docked: HashMap::new(),
             close_asked: Default::default(),
             #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
             dependents: HashMap::new(),
@@ -1893,7 +1893,7 @@ impl Host {
         let m = self.metrics_for(def_id);
         // The host's bands come off: the header along the top, the status bar
         // along the bottom and the menu bar under the header.
-        let header = header::place(tree, self.header_bands.get(&def_id).copied(), area, m);
+        let header = header::place(tree, self.headers_docked.get(&def_id).copied(), area, m);
         let area = header::content(header.as_ref(), area);
         let area = status::content(tree, self.status_away.contains(&def_id), area, m);
         menubar::content(tree, area, m)
@@ -1905,7 +1905,7 @@ impl Host {
         let area = clausters_gui_draw::rect::Rect::new(0.0, 0.0, fb_w as f32, fb_h as f32);
         header::place(
             self.window_def(def_id)?,
-            self.header_bands.get(&def_id).copied(),
+            self.headers_docked.get(&def_id).copied(),
             area,
             self.metrics_for(def_id),
         )
@@ -1952,14 +1952,24 @@ impl Host {
         self.window_def(def_id).and_then(header::element).is_some()
     }
 
-    /// Pane `def_id`'s header band as its dock measures it (`None`: a band
-    /// of its own, if it names a header). Answers whether it changed.
-    pub(crate) fn set_header_band(&mut self, def_id: i32, band: Option<dock::Band>) -> bool {
-        let was = match band {
-            Some(b) => self.header_bands.insert(def_id, b),
-            None => self.header_bands.remove(&def_id),
+    /// **What the header of window `def_id` does, as the entries of a menu**
+    /// ([`header::entries`]): what a dock's menu about that window leads
+    /// with. A pick is performed by [`gestures::header_command`].
+    pub fn header_entries(&self, def_id: i32) -> Vec<menu::Entry> {
+        let tree = self.window_def(def_id);
+        tree.and_then(header::entries)
+            .map(|(_, entries)| entries)
+            .unwrap_or_default()
+    }
+
+    /// Where the dock of pane `def_id` has its header (`None`: a band of its
+    /// own, if it names one). Answers whether it changed.
+    pub(crate) fn set_header_docked(&mut self, def_id: i32, at: Option<dock::Docked>) -> bool {
+        let was = match at {
+            Some(at) => self.headers_docked.insert(def_id, at),
+            None => self.headers_docked.remove(&def_id),
         };
-        was != band
+        was != at
     }
 
     /// **Where window `def_id`'s popups may go**: the area its front gave

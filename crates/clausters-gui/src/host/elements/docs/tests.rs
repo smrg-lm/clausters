@@ -485,12 +485,13 @@ fn a_code_block_is_dragged_copied_and_selected_by_the_mouse() {
 fn the_folder_button_performs_its_owners_verb() {
     let m = Metrics::default();
     let mut v = panel();
-    let parts = |v: &DocsView| v.geometry(RECT, 1.0, &m, None).parts;
-    assert!(!parts(&v).iter().any(|(p, _)| *p == Part::Folder));
+    let tool = |v: &DocsView, verb: &str| {
+        let slot = v.geometry(RECT, 1.0, &m, None).strip;
+        v.placed(slot, &m).tool(verb)
+    };
+    assert_eq!(tool(&v, "docs_folder"), None);
     v.set("folder", &Value::from("docs_folder"));
-    let parts = parts(&v);
-    let rect = |part| parts.iter().find(|(p, _)| *p == part).unwrap().1;
-    let (folder, find) = (rect(Part::Folder), rect(Part::Find));
+    let (folder, find) = (tool(&v, "docs_folder").unwrap(), tool(&v, "find").unwrap());
     assert_eq!(folder.x + folder.w, RECT.w, "the folder ends the strip");
     assert_eq!(find.x + find.w, folder.x, "find stands before it");
     let at = (f64::from(folder.x + 2.0), f64::from(folder.y + 2.0));
@@ -642,8 +643,8 @@ fn a_tool_of_the_strip_is_drawn_held() {
         mesh.colors_by_y().any(|(_, c)| c == theme.toggled)
     };
     assert!(!lit(&v));
-    let g = v.geometry(RECT, 1.0, &m, None);
-    let (_, home) = g.parts.iter().find(|(p, _)| *p == Part::Home).unwrap();
+    let slot = v.geometry(RECT, 1.0, &m, None).strip;
+    let home = v.placed(slot, &m).tool("home").unwrap();
     let at = (
         f64::from(home.x + home.w * 0.5),
         f64::from(home.y + home.h * 0.5),
@@ -748,4 +749,46 @@ fn a_match_is_marked_as_tall_as_its_line() {
         let row = &flow.rows[flow.row_at(r.y + r.h * 0.5)];
         assert_eq!((r.y, r.h), (row.y, row.h), "a selection's");
     }
+}
+
+/// **The way back is offered only when there is one**, in the strip and in
+/// its panel's menu alike, and the verb each entry has is the one it performs.
+#[test]
+fn its_tools_say_what_can_be_done_now() {
+    let m = Metrics::default();
+    let mut v = panel();
+    let live = |v: &DocsView, label: &str| {
+        let entries = strip::entries(&v.strip_tools());
+        entries.iter().find(|e| e.label == label).unwrap().enabled
+    };
+    v.go(Page::Home);
+    let first = v.pos;
+    assert!(live(&v, "Back") == (first > 0) && !live(&v, "Forward"));
+    let mut clip = Clip::default();
+    let mut command = |v: &mut DocsView, name: &str| {
+        let mut input = KeyInput {
+            mods: Mods::default(),
+            clipboard: &mut clip,
+            cursor: None,
+            range: None,
+            now_ms: 0.0,
+        };
+        v.command(name, &mut input).is_some()
+    };
+    let all: Vec<String> = (v.strip_tools().iter())
+        .map(|tool| tool.verb.to_string())
+        .collect();
+    for verb in &all {
+        assert!(command(&mut v, verb), "{verb} is its own");
+    }
+    // a press that finds nothing usable does nothing
+    let slot = v.geometry(RECT, 1.0, &m, None).strip;
+    let last = v.history.len();
+    v.pos = last - 1;
+    let forward = v.placed(slot, &m).tool("forward").unwrap();
+    v.press(
+        (f64::from(forward.x + 3.0), f64::from(forward.y + 3.0)),
+        &input(&m),
+    );
+    assert_eq!((v.pos, v.held_tool), (last - 1, None));
 }

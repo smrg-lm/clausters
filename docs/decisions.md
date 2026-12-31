@@ -301,6 +301,7 @@ quoted title lands here, on the link to the entry.
 - [What is unsaved is kept in the working folder and opens again with no question (2026-12-30)](decisions/gui.md#what-is-unsaved-is-kept-in-the-working-folder-and-opens-again-with-no-question-2026-12-30)
 - [What does not fit is refused, and nothing open is let go of for it (2026-12-30)](decisions/gui.md#what-does-not-fit-is-refused-and-nothing-open-is-let-go-of-for-it-2026-12-30)
 - [Long samples are a list of one part, and the host decides it (2026-12-30)](decisions/gui.md#long-samples-are-a-list-of-one-part-and-the-host-decides-it-2026-12-30)
+- [A panel's tabs put the tools of its window in a row under them (2026-12-31)](decisions/gui.md#a-panels-tabs-put-the-tools-of-its-window-in-a-row-under-them-2026-12-31)
 
 ## [The document and the applications](decisions/apps.md)
 

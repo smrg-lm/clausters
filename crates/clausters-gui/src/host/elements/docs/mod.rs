@@ -43,6 +43,7 @@ use crate::host::graphics::docs::markdown::{Block, Run, parse, pictures, slugify
 use crate::host::graphics::textedit::{self, Caret};
 use crate::host::pointer::Pointer;
 use crate::host::popup::{Flow, NoteLine, rows_of};
+use crate::host::strip::{self, Crumb, Slot, Tool};
 use crate::host::widget::TextSize;
 use crate::host::widget::element::{Claim, Ctx, Element, Events, Input, Key, KeyInput, Verb};
 use crate::host::widget::parse as props;
@@ -171,17 +172,9 @@ enum Scope {
     All,
 }
 
-/// A part of the strips along the top, for the hand.
+/// A part of the find bar, for the hand.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Part {
-    Back,
-    Forward,
-    Home,
-    /// The book on the trail: its contents.
-    Book,
-    Find,
-    /// The documentation folder: the verb its owner names performed.
-    Folder,
     Field,
     Previous,
     Next,
@@ -193,14 +186,12 @@ enum Part {
 /// Where the parts of the panel are.
 #[derive(Clone, Debug)]
 struct Geometry {
-    strip: Rect,
+    strip: Slot,
     bar: Option<Rect>,
     page: Rect,
     /// The page's text, inside its margins.
     text: Rect,
     parts: Vec<(Part, Rect)>,
-    /// Where the trail is written.
-    trail: Rect,
     /// Where the count of matches is written.
     count: Option<Rect>,
     ui: f32,
@@ -231,8 +222,10 @@ pub struct DocsView {
     scroll: Cell<f32>,
     /// The scroll bar's thumb a press holds.
     thumb: Option<controls::ThumbGrip>,
-    /// The part of the strips a press holds, drawn held until the release.
+    /// The part of the find bar a press holds, drawn held until the release.
     pressed: Option<Part>,
+    /// The tool of the strip it holds, drawn so too.
+    held_tool: Option<usize>,
     /// **A code block's bar a press holds**: the block, and its thumb.
     pan_thumb: Option<(usize, controls::ThumbGrip)>,
     /// The copy button a press holds, drawn held until the release.
@@ -333,6 +326,7 @@ impl DocsView {
             scroll: Cell::new(0.0),
             thumb: None,
             pressed: None,
+            held_tool: None,
             pan_thumb: None,
             copy_held: None,
             reveal: RefCell::new(None),
@@ -749,10 +743,49 @@ impl DocsView {
         })
     }
 
+    /// **Its strip in `slot`**: its tools, and where the page is.
+    fn placed(&self, slot: Slot, m: &Metrics) -> strip::Placed<'_> {
+        let (book, label) = self.trail();
+        let step = |text: String, verb| Crumb {
+            text: text.into(),
+            verb,
+        };
+        let trail = (book.map(|b| step(b, Some("contents"))).into_iter())
+            .chain([step(label, None)])
+            .collect();
+        strip::place(self.strip_tools(), trail, slot, m)
+    }
+
+    /// **One of its commands performed**, from its strip, a menu or a script;
+    /// `None` for what it has none of.
+    fn perform(&mut self, name: &str) -> Option<Events> {
+        match name {
+            "find" => self.open_find(Scope::Page),
+            "search" => self.open_find(Scope::All),
+            "back" => {
+                self.step(-1);
+            }
+            "forward" => {
+                self.step(1);
+            }
+            "home" => self.go(Page::Home),
+            // the whole table of contents of the book the page is in
+            "contents" => {
+                if let Page::Doc { path, .. } = self.page()
+                    && let Some(prefix) = self.book_of(path).map(|b| b.prefix.clone())
+                {
+                    self.go(Page::Book(prefix));
+                }
+            }
+            _ => return None,
+        }
+        Some(Events::none())
+    }
+
     /// Where the parts are in `rect`, the strip along its top -- or in
     /// `header`, the slot of its window's header, when its window took the
     /// strip as its header ([`crate::host::header`]).
-    fn geometry(&self, rect: Rect, scale: f32, m: &Metrics, header: Option<Rect>) -> Geometry {
+    fn geometry(&self, rect: Rect, scale: f32, m: &Metrics, header: Option<Slot>) -> Geometry {
         let ui = m.text_scale;
         let size = self.text_size.at(m, scale);
         let row = control_box(ui, m);
@@ -760,33 +793,14 @@ impl DocsView {
             Some(slot) => (slot, rect.y),
             None => {
                 let strip = Rect::new(rect.x, rect.y, rect.w, row.min(rect.h));
-                (strip, strip.y + strip.h)
+                let slot = Slot {
+                    rect: strip,
+                    row: false,
+                };
+                (slot, strip.y + strip.h)
             }
         };
-        // the strip's controls, a line of control centred in it
-        let sy = strip.y + ((strip.h - row) * 0.5).max(0.0);
         let mut parts = Vec::new();
-        let square = row;
-        let mut x = strip.x;
-        for part in [Part::Back, Part::Forward, Part::Home] {
-            parts.push((part, Rect::new(x, sy, square, row)));
-            x += square;
-        }
-        // find, then the folder at the end, as the reference's header
-        let mut end = strip.x + strip.w;
-        if self.folder.is_some() {
-            end -= square;
-            parts.push((Part::Folder, Rect::new(end, sy, square, row)));
-        }
-        let find = Rect::new(end - square, sy, square, row);
-        parts.push((Part::Find, find));
-        let (book, _) = self.trail();
-        let trail_x = x + m.pad;
-        if let Some(b) = &book {
-            let w = (font::width(b, ui) + 2.0 * m.pad).min((find.x - trail_x).max(0.0));
-            parts.push((Part::Book, Rect::new(trail_x, sy, w, row)));
-        }
-        let trail = Rect::new(trail_x, sy, (find.x - trail_x - m.pad).max(0.0), row);
         let mut count = None;
         // **The find bar**, as the reference's: `find_h` high, its field and
         // its controls `find_field_h` high in its middle, a gap between them
@@ -842,7 +856,6 @@ impl DocsView {
             page,
             text,
             parts,
-            trail,
             count,
             ui,
             size,
@@ -1171,8 +1184,6 @@ impl DocsView {
         let (scroll, laid) = self.settle(&g);
         let kept = d.mesh.clip();
         let clip = |r: Rect| kept.map_or(r, |k| k.intersect(r));
-        // what the strip may draw on: its own rect, and the header's slot
-        let strip_clip = ctx.header.map_or(ctx.rect, |h| h.union(ctx.rect));
         {
             let (mesh, m, theme) = d.parts();
             mesh.set_clip(Some(clip(ctx.rect)));
@@ -1238,44 +1249,7 @@ impl DocsView {
             if let Some(bar) = self.bar(&g, m) {
                 controls::scroll_thumb(mesh, bar.thumb, m, theme);
             }
-            // the strip along the top, or in the window's header, whose
-            // ground and line the header draws
-            mesh.set_clip(Some(clip(strip_clip)));
-            if ctx.header.is_none() {
-                mesh.rect(g.strip, theme.status_bar);
-                mesh.rect(
-                    Rect::new(
-                        g.strip.x,
-                        g.strip.y + g.strip.h - m.divider_w,
-                        g.strip.w,
-                        m.divider_w,
-                    ),
-                    theme.separator,
-                );
-            }
-            let (book, label) = self.trail();
-            let ty = g.trail.y + (g.trail.h - font::height(g.ui)) * 0.5;
-            let mut x = g.trail.x + m.pad;
-            if let Some(b) = &book {
-                let w = font::width(b, g.ui);
-                font::text_ellipsis(
-                    mesh,
-                    b,
-                    x,
-                    ty,
-                    (g.trail.w - m.pad).max(0.0),
-                    g.ui,
-                    theme.text,
-                );
-                x += w + m.pad;
-                if !label.is_empty() {
-                    let sep = "\u{203A}";
-                    font::text(mesh, sep, x, ty, g.ui, theme.text_dim);
-                    x += font::width(sep, g.ui) + m.pad;
-                }
-            }
-            let room = (g.trail.x + g.trail.w - x).max(0.0);
-            font::text_ellipsis(mesh, &label, x, ty, room, g.ui, theme.text);
+            mesh.set_clip(Some(clip(ctx.rect)));
             if let Some(bar) = g.bar {
                 mesh.rect(bar, theme.status_bar);
                 mesh.rect(
@@ -1311,7 +1285,12 @@ impl DocsView {
             flat: true,
             ..ButtonLook::default()
         };
-        d.mesh.set_clip(Some(clip(strip_clip)));
+        d.mesh.set_clip(kept);
+        // the strip along the top, or in the window's header, whose ground and
+        // line the header draws
+        self.placed(g.strip, ctx.metrics)
+            .draw(d, self.held_tool, ctx.header.is_none());
+        d.mesh.set_clip(Some(clip(ctx.rect)));
         for (part, r) in &g.parts {
             let inset = |r: &Rect| {
                 let p = (d.m.pad * 0.5).round();
@@ -1323,46 +1302,17 @@ impl DocsView {
                 )
             };
             match part {
-                Part::Back
-                | Part::Find
-                | Part::Folder
-                | Part::Forward
-                | Part::Home
-                | Part::Previous
-                | Part::Next
-                | Part::Close => {
-                    let (symbol, live) = match part {
-                        Part::Back => (
-                            controls::icon("arrow-left", font::symbol::LEFT),
-                            self.pos > 0,
-                        ),
-                        Part::Forward => (
-                            controls::icon("arrow-right", font::symbol::RIGHT),
-                            self.pos + 1 < self.history.len(),
-                        ),
-                        Part::Home => (controls::icon("house", '\u{2302}'), true),
-                        Part::Find => (controls::icon("search", '?'), true),
-                        Part::Folder => (controls::icon("folder", '/'), true),
-                        Part::Previous => (controls::icon("chevron-up", font::symbol::UP), true),
-                        Part::Next => (controls::icon("chevron-down", font::symbol::DOWN), true),
-                        _ => (controls::icon("x", font::symbol::CLOSE), true),
+                Part::Previous | Part::Next | Part::Close => {
+                    let symbol = match part {
+                        Part::Previous => controls::icon("chevron-up", font::symbol::UP),
+                        Part::Next => controls::icon("chevron-down", font::symbol::DOWN),
+                        _ => controls::icon("x", font::symbol::CLOSE),
                     };
-                    if live {
-                        let look = ButtonLook {
-                            held: self.pressed == Some(*part),
-                            ..flat
-                        };
-                        controls::button(d, None, Some(symbol), inset(r), look, g.ui);
-                    } else {
-                        let (mesh, _, theme) = d.parts();
-                        font::text_centered(
-                            mesh,
-                            &symbol.to_string(),
-                            inset(r),
-                            g.ui,
-                            theme.text_disabled,
-                        );
-                    }
+                    let look = ButtonLook {
+                        held: self.pressed == Some(*part),
+                        ..flat
+                    };
+                    controls::button(d, None, Some(symbol), inset(r), look, g.ui);
                 }
                 // where to look, as one toggle group of two: drawn once, at
                 // its first segment
@@ -1412,7 +1362,6 @@ impl DocsView {
                         },
                     );
                 }
-                Part::Book => {}
             }
         }
         d.mesh.set_clip(kept);
@@ -1618,6 +1567,20 @@ impl Element for DocsView {
         true
     }
 
+    fn strip_tools(&self) -> Vec<Tool<'_>> {
+        let mut tools = vec![
+            Tool::new("back", "Back", "arrow-left", font::symbol::LEFT).live(self.pos > 0),
+            Tool::new("forward", "Forward", "arrow-right", font::symbol::RIGHT)
+                .live(self.pos + 1 < self.history.len()),
+            Tool::new("home", "Start Page", "house", '\u{2302}'),
+            Tool::new("find", "Find", "search", '?').at_end(),
+        ];
+        if let Some(verb) = &self.folder {
+            tools.push(Tool::new(verb, "Documentation Folder...", "folder", '/').at_end());
+        }
+        tools
+    }
+
     fn accepts_focus(&self) -> bool {
         true
     }
@@ -1677,30 +1640,22 @@ impl Element for DocsView {
 
     fn press(&mut self, at: (f64, f64), input: &Input) -> Claim {
         let g = self.geometry(input.rect, input.scale, input.metrics, input.header);
+        if g.strip.rect.contains(at.0, at.1) {
+            self.find_focus = false;
+            let Some(hit) = self.placed(g.strip, input.metrics).hit(at) else {
+                return Claim::take();
+            };
+            self.held_tool = hit.tool;
+            // one that is its owner's is asked of it
+            return Claim::events(
+                self.perform(&hit.verb)
+                    .unwrap_or_else(|| Events::none().and_command(&hit.verb)),
+            );
+        }
         if let Some(&(part, r)) = g.parts.iter().find(|(_, r)| r.contains(at.0, at.1)) {
             self.find_focus = part == Part::Field;
             self.pressed = Some(part);
             match part {
-                Part::Back => {
-                    self.step(-1);
-                }
-                Part::Forward => {
-                    self.step(1);
-                }
-                Part::Home => self.go(Page::Home),
-                Part::Book => {
-                    if let Page::Doc { path, .. } = self.page()
-                        && let Some(prefix) = self.book_of(path).map(|b| b.prefix.clone())
-                    {
-                        self.go(Page::Book(prefix));
-                    }
-                }
-                Part::Find => self.open_find(Scope::Page),
-                Part::Folder => {
-                    if let Some(verb) = &self.folder {
-                        return Claim::events(Events::none().and_command(verb));
-                    }
-                }
                 Part::Field => {
                     let pos = controls::caret_at(
                         r,
@@ -1822,6 +1777,7 @@ impl Element for DocsView {
         self.thumb = None;
         self.held = None;
         self.pressed = None;
+        self.held_tool = None;
         self.pan_thumb = None;
         self.copy_held = None;
         Events::none()
@@ -1962,19 +1918,7 @@ impl Element for DocsView {
 
     /// The panel's commands, for a menu or a verb.
     fn command(&mut self, name: &str, _input: &mut KeyInput) -> Option<Events> {
-        match name {
-            "find" => self.open_find(Scope::Page),
-            "search" => self.open_find(Scope::All),
-            "back" => {
-                self.step(-1);
-            }
-            "forward" => {
-                self.step(1);
-            }
-            "home" => self.go(Page::Home),
-            _ => return None,
-        }
-        Some(Events::none())
+        self.perform(name)
     }
 
     fn clone_box(&self) -> Box<dyn Element> {

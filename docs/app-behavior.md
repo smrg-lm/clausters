@@ -243,7 +243,13 @@ code that keeps it lives.
 - **A panel has one header.** Its bar is the only strip over it: the grip
   and the panel's buttons at the ends, and in the middle the tabs of its
   documents (`dock_tab`), the strip of tools its window names (`header`), or
-  the window's title -- never a title row with a bar of tools under it. A
+  the window's title -- never a title row with a bar of tools under it.
+  **Tabs take the whole middle, and the tools of the window shown go in a row
+  under them**, where it is and then its tools at the end
+  (`dock::Dock::docked`): a tab gathered into a panel takes no tool away, and
+  one taken out puts them back in the bar. *(Found 2026-12-31: a session
+  window opened as a tab over the documentation or the post window covered
+  their tools with the bar.)* A
   window whose loss nothing could undo (an editor's post window) says it may
   not be closed (`closable`), rather than offering a close mark it would have
   to refuse.
@@ -514,6 +520,14 @@ code that keeps it lives.
   `Files::context_menu`).
   *(Decided 2026-12-12: a box's and a track's menus offered a new track and
   the heights of every row.)*
+- **A panel's menu is about one of its windows, and leads with what that
+  window does**: the one shown, from its button, and the one whose tab is
+  pressed, from the secondary button. The entries are the tools of that
+  window's strip as they stand then (the documentation's way back and find,
+  the post window's clear and autoscroll), then the panel's own; a pick of
+  one of the window's brings its tab to the front and is performed by the
+  element that has the tool (`Host::header_entries`,
+  `gestures::header_command`).
 - **The shape of a curve's segment is chosen where the segment is.** The menu
   over a curve's line or over a break-point lists the shapes of the segment
   there, on a track's row, over a box, in a roll's lane and on a curve standing
