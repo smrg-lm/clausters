@@ -69,13 +69,16 @@ impl Session {
         if !outcome.save_files.is_empty() {
             let mut tasks = vec![effect("echo", json!({"answer": outcome.answer.take()}))];
             let shown = outcome.file_action.take();
-            for (file, format) in std::mem::take(&mut outcome.save_files) {
+            for (file, written) in std::mem::take(&mut outcome.save_files) {
                 tasks.push(Task::VerbTake(FileAction {
                     verb: FileVerb::FocusFile,
                     file,
                 }));
                 tasks.push(Task::Operation {
-                    command: Some(AudioCommand::Save { path: None, format }),
+                    command: Some(AudioCommand::Save {
+                        path: None,
+                        written,
+                    }),
                     prepared: None,
                     repairing: false,
                 });

@@ -4,6 +4,7 @@
 use super::*;
 use crate::audio::dialogs::{self, Form};
 use crate::forms::{self, Said};
+use clausters_core::dsp::dither::Dither;
 use clausters_document::Point;
 use clausters_document::timebase::Second;
 
@@ -494,11 +495,11 @@ impl AudioEditor {
         Value::Array(items)
     }
 
-    /// The sample format the file is written in, where it is known.
+    /// The sample format the file is written in, where it is known: the one
+    /// its next save writes, once an edit took it to another.
     fn written_as(&self) -> Option<&str> {
-        self.file
-            .written_format
-            .as_deref()
+        (self.file.depth.as_deref())
+            .or(self.file.written_format.as_deref())
             .or(self.file.sample_format.as_deref())
     }
 
@@ -793,6 +794,8 @@ impl AudioEditor {
                 Some(shape) => dialogs::as_it_is(shape),
                 None => return (Some(super::channels::TOO_WIDE.into()), Vec::new()),
             },
+            Form::Resample => [("rate".to_string(), self.file.rate.to_string())].into(),
+            Form::Convert => dialogs::depth_of(&self.file.save_format(), Dither::None),
             Form::Depth | Form::Open | Form::Close | Form::Over | Form::Changed | Form::Gone => {
                 BTreeMap::new()
             }
@@ -877,7 +880,7 @@ impl AudioEditor {
             }
             if file.dirty && !file.untitled() && !disk.holds_more() {
                 crate::on_disk::make_room(Some(disk), disk.path());
-                out.save_files.push((file.id.0, file.save_format()));
+                out.save_files.push((file.id.0, file.save_as()));
             } else if let Some(kept) = disk.kept() {
                 out.planned_steps.push(Step::PutBack {
                     path: disk.path().to_string(),
@@ -1074,7 +1077,10 @@ impl AudioEditor {
             }
         }
         let reason = match said {
-            Said::Field(..) => return (None, Vec::new()),
+            Said::Field(name, _) => {
+                let follow = self.window_state.dialogs.follow(&name);
+                return (None, forms::corrections(follow));
+            }
             Said::Cancel | Said::Apart => {
                 self.stays();
                 return (None, forms::corrections(self.window_state.dialogs.hide()));
@@ -1117,6 +1123,22 @@ impl AudioEditor {
                         Err(why) => Some(why),
                     }
                 }
+                Form::Resample => match dialogs::typed_rate(&open) {
+                    Ok(rate) => {
+                        out.continued = Some(self.goes_on("resample", vec![json!(rate)]));
+                        None
+                    }
+                    Err(why) => Some(why),
+                },
+                Form::Convert => match dialogs::chosen_format(&open) {
+                    Ok(format) => {
+                        let dither = dialogs::chosen_dither(&open).name();
+                        let chosen = vec![json!(format), json!(dither)];
+                        out.continued = Some(self.goes_on("convert_bit_depth", chosen));
+                        None
+                    }
+                    Err(why) => Some(why),
+                },
                 // answered above
                 Form::Close | Form::Over | Form::Changed | Form::Gone => None,
                 // **where, then the depth**: the path chosen is kept by the
@@ -1136,26 +1158,26 @@ impl AudioEditor {
                         let hidden = self.window_state.dialogs.hide();
                         return (Some(why), forms::corrections(hidden));
                     }
-                    let depth = [
-                        (forms::PATH.to_string(), path),
-                        (
-                            "format".to_string(),
-                            dialogs::format_name(&self.file.save_format()).to_string(),
-                        ),
-                    ];
-                    let shown = self.window_state.dialogs.open(Form::Depth, depth.into());
+                    let mut depth = dialogs::depth_of(&self.file.save_format(), self.file.dither);
+                    depth.insert("rate".to_string(), self.file.save_rate().to_string());
+                    depth.insert(forms::PATH.to_string(), path);
+                    let shown = self.window_state.dialogs.open(Form::Depth, depth);
                     return (None, forms::corrections(shown));
                 }
-                Form::Depth => match dialogs::chosen_format(&open) {
+                Form::Depth => match dialogs::chosen(&open) {
                     Err(why) => Some(why),
-                    Ok(format) => {
+                    Ok((format, rate, dither)) => {
                         let path = open.value(forms::PATH).to_string();
                         match self.save_target(Some(path), format) {
                             Ok(target) => {
                                 // the operation the request becomes writes
                                 // here, in the depth chosen
                                 self.file.target = target;
-                                self.file.written_format = Some(format.into());
+                                self.file.saved_as(super::format::Written {
+                                    format: format.into(),
+                                    rate,
+                                    dither,
+                                });
                                 out.save_requested = true;
                                 None
                             }
@@ -1403,13 +1425,13 @@ impl AudioFileState {
     pub fn untitled(&self) -> bool {
         self.target.is_empty()
     }
-    /// **The sample format a save writes**: the one the file was last
-    /// written in, else the one it was made or opened in
+    /// **The sample format a save writes**: the one an edit took the take to,
+    /// else the one the file was last written in, else the one it was made or opened in
     /// ([`dialogs::saved_format`]) -- a file keeps its bit depth whatever
     /// the take is processed in.
     pub(super) fn save_format(&self) -> String {
-        self.written_format
-            .clone()
+        (self.depth.clone())
+            .or_else(|| self.written_format.clone())
             .unwrap_or_else(|| dialogs::saved_format(self.sample_format.as_deref()).into())
     }
     /// **What the engine holds this take as**: another number wherever what

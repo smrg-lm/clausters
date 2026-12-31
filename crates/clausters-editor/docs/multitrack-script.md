@@ -743,7 +743,8 @@ await editor.setQuickLink(true);
 `"master"`), `destination` (`"file"`, `"file_per_track"`,
 `"file_per_region"`, `"in_place"`, `"new_track"`, `"new_lane"`),
 `originals` (`"kept"`, `"muted"`, `"removed"`), a `tail`, a file's
-`format` and the `tier` a stretched or transposed box is read with
+`format`, the `dither` of an `"int16"` one (`"triangular"` or `"shaped"`) and
+the `tier` a stretched or transposed box is read with
 (`"real_time"`, as heard, by the algorithm `real_time_stretch` chose;
 `"offline"`, the phase vocoder's offline variant). It answers the `files`
 it wrote, the `sources` they are once they land, and `stretched`, what read

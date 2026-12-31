@@ -10,6 +10,7 @@
 
 use super::*;
 use crate::multitrack::rendering::Asked;
+use clausters_core::dsp::dither::Dither;
 use clausters_core::dsp::stretch::Tier;
 use clausters_document::NodeId;
 use clausters_document::multitrack::render::{self, Destination, Originals, Render, Scope, Tap};
@@ -59,6 +60,7 @@ const ORIGINALS: [Originals; 3] = [Originals::Kept, Originals::Muted, Originals:
 pub(super) struct Pending {
     pub render: Render,
     pub format: String,
+    pub dither: Dither,
     pub into: Option<String>,
 }
 
@@ -135,6 +137,7 @@ impl MultitrackEditor {
                 render: Render::glue(held),
                 path: None,
                 format: None,
+                dither: Dither::None,
             },
             "freeze" | "unfreeze" => {
                 let tracks = self.held_tracks();
@@ -197,6 +200,7 @@ impl MultitrackEditor {
             (dialogs::TAIL, render.tail.to_string()),
             (dialogs::TAIL_FROM, self.multitrack().end().0.to_string()),
             (dialogs::FORMAT, dialogs::FORMATS[0].0.to_string()),
+            (dialogs::DITHER, crate::kinds::DITHER_WORDS[0].to_string()),
             (
                 dialogs::TIER,
                 at(
@@ -273,6 +277,7 @@ impl MultitrackEditor {
                 render: pending.render,
                 path: Some(path),
                 format: Some(pending.format),
+                dither: pending.dither,
             }));
             return (None, hidden);
         }
@@ -286,6 +291,10 @@ impl MultitrackEditor {
             .find(|(w, _)| *w == word)
             .map_or("float", |(_, f)| f)
             .to_string();
+        let dither = match open.asks(dialogs::DITHER) {
+            true => crate::kinds::dither_of(open.value(dialogs::DITHER)),
+            false => Dither::None,
+        };
         let to_files = matches!(
             render.destination,
             Destination::File | Destination::FilePerTrack | Destination::FilePerRegion
@@ -295,6 +304,7 @@ impl MultitrackEditor {
                 render,
                 path: None,
                 format: None,
+                dither: Dither::None,
             }));
             return (None, hidden);
         }
@@ -306,6 +316,7 @@ impl MultitrackEditor {
         self.rendering = Some(Pending {
             render,
             format,
+            dither,
             into: None,
         });
         let mut corrections = hidden;

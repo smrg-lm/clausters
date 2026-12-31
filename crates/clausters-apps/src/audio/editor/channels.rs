@@ -39,7 +39,8 @@ pub(super) const TOO_WIDE: &str =
 
 impl AudioFileState {
     /// **`contents` held in place of what was**, which it answers: as many
-    /// channels as they say, the ones folded and chosen still its own.
+    /// channels as they say, the ones folded and chosen still its own; at the
+    /// rate and in the depth they say ([`super::format`]).
     pub(super) fn hold(&mut self, contents: parts::Take) -> parts::Take {
         let channels = contents.channels.unwrap_or(self.opened_channels);
         if channels != self.channels {
@@ -47,6 +48,7 @@ impl AudioFileState {
             self.presentation.folded.clear();
             self.presentation.edited.clear();
         }
+        self.hold_format(&contents);
         std::mem::replace(&mut self.contents, contents)
     }
 }

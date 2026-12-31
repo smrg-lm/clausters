@@ -6795,6 +6795,39 @@ fn a_render_says_what_its_depth_cut() {
     }
 }
 
+/// **A render's file is rounded with the dither asked for**, and one of a
+/// depth that takes none is refused.
+#[test]
+fn a_render_to_16_bits_takes_a_dither() {
+    use clausters_core::dsp::dither::Dither;
+    let mut f = Fixture::new();
+    let work = f.folder.to_string_lossy().into_owned();
+    let opened: Value = serde_json::from_str(&call_json(
+        &mut f.editing,
+        &json!({"verb":"openMultitrack", "key":"cut", "multitrack":{}, "workspace": work})
+            .to_string(),
+    ))
+    .unwrap();
+    f.member = opened["member"].as_u64().unwrap() as u32;
+    f.one_region("dithered");
+    let to = f.folder.join("cd.wav").to_string_lossy().into_owned();
+    let asked = |format: &str| {
+        json!({"verb": "render", "render": {
+            "scope": {"kind": "session"}, "tap": "master",
+            "destination": "file", "originals": "kept"},
+            "path": to, "format": format, "dither": "shaped"})
+    };
+    let refused = f.import(asked("int24"));
+    assert!(refused.render.is_none());
+    assert!(matches!(refused.end, Some(Err(_))));
+    let ran = f.import(asked("int16"));
+    let batch = ran.render.expect("the render is carried out");
+    let [Step::Render(render)] = &batch.steps[..] else {
+        panic!("{:?}", batch.steps)
+    };
+    assert_eq!(render.dither, Dither::Shaped);
+}
+
 /// **A render that cannot be leaves its form up**, saying why: what was
 /// chosen in it is there to be corrected.
 #[test]

@@ -253,6 +253,8 @@ pub fn render(
         rate,
         channels: job.channels.max(1),
         format: out.format.clone(),
+        to_rate: None,
+        dither: Default::default(),
         label: out.label.clone(),
         part: crate::apply::WHOLE,
     }))

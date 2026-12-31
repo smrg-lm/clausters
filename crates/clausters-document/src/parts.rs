@@ -87,6 +87,15 @@ pub struct Take {
     /// was opened from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub channels: Option<u32>,
+    /// **Its sample rate**, once an edit took it to another; `None` for the
+    /// rate of the file it was opened from. The parts are counted at it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rate: Option<f64>,
+    /// **The sample format its samples were taken to**, by the edit that did,
+    /// and the one they were in before it. `None` says nothing of it: a save
+    /// chooses its format too, and no other edit changes it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format: Option<String>,
 }
 
 /// A block of a take that leads: the frame it is at, and how many of its
@@ -130,6 +139,12 @@ impl Take {
         if let Some(channels) = self.channels {
             said["channels"] = json!(channels);
         }
+        if let Some(rate) = self.rate {
+            said["rate"] = json!(rate);
+        }
+        if let Some(format) = &self.format {
+            said["format"] = json!(format);
+        }
         Opaque(said)
     }
 
@@ -153,6 +168,8 @@ impl Take {
             lead: (value.0.get("lead").cloned()).and_then(|lead| serde_json::from_value(lead).ok()),
             channels: (value.0.get("channels").and_then(serde_json::Value::as_u64))
                 .and_then(|channels| u32::try_from(channels).ok()),
+            rate: value.0.get("rate").and_then(serde_json::Value::as_f64),
+            format: (value.0.get("format").and_then(serde_json::Value::as_str)).map(str::to_string),
         })
     }
 

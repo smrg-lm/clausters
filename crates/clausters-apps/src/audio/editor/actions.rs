@@ -150,6 +150,8 @@ impl AudioEditor {
                         | "swap_channels"
                         | "to_mono"
                         | "channel_matrix"
+                        | "resample"
+                        | "convert_bit_depth"
                 ) || name.starts_with("spectral_")
                 {
                     state.pending = pending;

@@ -432,6 +432,9 @@ pub const AUDIO: &[Verb] = &[
     verb("swap_channels", &[], "Swap left and right"),
     verb("to_mono", &[], "Convert to mono"),
     verb("channel_matrix", &[], "Channel matrix..."),
+    // the take at another rate, and its samples in fewer bits or more
+    verb("resample", &[], "Resample..."),
+    verb("convert_bit_depth", &[], "Convert bit depth..."),
     // the processes set in a panel of their own, one in hand at a time: the
     // gain curve over the take, and a list of effects
     toggle("envelope", &[], "Gain envelope"),

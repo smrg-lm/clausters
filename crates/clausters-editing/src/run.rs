@@ -308,6 +308,8 @@ mod tests {
             rate: 48_000.0,
             channels: 2,
             format: "float".into(),
+            to_rate: None,
+            dither: Default::default(),
             label: "Reverse".into(),
             part: crate::apply::WHOLE,
         });
@@ -354,6 +356,8 @@ mod tests {
                 rate: 48_000.0,
                 channels: 1,
                 format: "float".into(),
+                to_rate: None,
+                dither: Default::default(),
                 label: String::new(),
                 part: crate::apply::WHOLE,
             })],

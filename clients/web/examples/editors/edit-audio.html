@@ -139,6 +139,7 @@ behind the dialog; in its name field it undoes the typing.
         <button id="many-channels" disabled>many channels</button>
         <button id="one-channel" disabled>one channel over another</button>
         <button id="other-channels" disabled>its channels in another order</button>
+        <button id="for-a-cd" disabled>another rate and depth</button>
         <button id="region" disabled>a region of the spectrum</button>
         <button id="take-out" disabled>take the region out</button>
         <button id="new-file" disabled>new file</button>
@@ -299,6 +300,8 @@ behind the dialog; in its name field it undoes the typing.
           $("one-channel").onclick = () => oneChannel(wide);
           $("other-channels").disabled = false;
           $("other-channels").onclick = () => otherChannels(wide).catch((e) => log(`${e}`));
+          $("for-a-cd").disabled = false;
+          $("for-a-cd").onclick = () => forACd(wide).catch((e) => log(`${e}`));
         };
 
         // An edit acts on every channel until some are chosen: a click on a
@@ -331,6 +334,21 @@ behind the dialog; in its name field it undoes the typing.
             [0.0, 0.25, 0.0, 0.25, 0.0, 0.25, 0.0, 0.25],
           ]);
           await wide.swapChannels();
+        };
+
+        // Process -> Resample... takes the whole take to another rate, and
+        // Process -> Convert bit depth... to another depth, which is heard
+        // from then on; each is one step. File -> Save As... asks for the same
+        // of the file alone, and leaves the take as it is. 16 and 8 bits can
+        // be rounded with a dither, and its noise shaped to where the ear
+        // hears least; the field is disabled in any other depth. The take is
+        // written as a CD has it, and then is itself in 8 bits, whose noise
+        // is heard as it plays; Ctrl+Z puts it back.
+        const forACd = async (wide) => {
+          await wide.save({
+            path: "out/edit_audio_cd.wav", sampleFormat: "int16", sampleRate: 44_100, dither: "shaped",
+          });
+          await wide.convertBitDepth("int8", { dither: "triangular" });
         };
 
         // Over the spectrogram a drag can select frequencies too: the keys 1

@@ -3593,3 +3593,29 @@ and keeps the rest of it.
   the application's thread sends each at the instant that sample is heard. A
   render has no such instant, and leaves them out.
 - **A page has the browser's devices alone.** Web MIDI makes no port.
+
+## A take's rate and depth are an edit, and a file's are its own (2026-12-31)
+
+The engine is 32-bit float throughout and plays at its device's rate, so it was
+not obvious that a sample rate or a bit depth could be changed at all. Both are
+of the files a take reads, and a render writes one in any of them.
+
+- **As an edit, the take is rendered at the new rate or in the new depth** and
+  reads that file, which the engine plays as any other file. Its list says the
+  rate it is counted at and the depth it was taken to, so a history holds takes
+  at several rates and an undo counts each at its own.
+- **As a choice of the file, the render that saves converts** and the take is
+  left alone. Resampling the take inside a Save As was the other way: it puts an
+  edit in the history nobody asked for, and a second save from the same take
+  would start from the converted samples.
+- **Both conversions happen in the render's step, after the graph**: the rate
+  first and the rounding last, since a filter after a rounding undoes it.
+- **The converter is not the reader that plays.** A real-time reader interpolates
+  within a block's budget; a conversion of a file has none, so it takes a
+  linear-phase filter with 140 dB of rejection.
+- **The noise shaping is designed for each rate** from the threshold in quiet,
+  by linear prediction. The published coefficient sets are for 44.1 kHz and put
+  their noise elsewhere at another rate. By the same measure (the noise weighed
+  by that threshold) the designed filter is heard less than those sets.
+- **24 bits and more take no dither**, since a step of theirs is under the noise
+  of any converter.

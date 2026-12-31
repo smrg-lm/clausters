@@ -37,6 +37,7 @@
 //! traces in boxes over it included -- so long as one quantity claims the
 //! vertical.
 
+use clausters_core::dsp::dither::Dither;
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
@@ -149,6 +150,8 @@ pub(crate) fn edits_contents(verb: &str) -> bool {
             | "swap_channels"
             | "to_mono"
             | "channel_matrix"
+            | "resample"
+            | "convert_bit_depth"
             | "paint"
     ) || crate::audio::spectral::EDITS
         .iter()
@@ -380,7 +383,7 @@ pub struct Outcome {
     pub close_files: Vec<i64>,
     /// **Open files to save over their own**, each with the sample format it
     /// is written in, one after another, the one in view staying in view.
-    pub save_files: Vec<(i64, String)>,
+    pub save_files: Vec<(i64, FileFormat)>,
     /// **The files a closed file leaves to delete**: its renders, its
     /// history gone with it.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -913,7 +916,15 @@ impl Converse for AudioEditor {
         // the steps that write the file.
         if matches!(
             message.tag.as_str(),
-            "save" | "save_as" | "new_file" | "open_file" | "gain" | "normalize" | "channel_matrix"
+            "save"
+                | "save_as"
+                | "new_file"
+                | "open_file"
+                | "gain"
+                | "normalize"
+                | "channel_matrix"
+                | "resample"
+                | "convert_bit_depth"
         ) {
             out.turn = Kind::Route;
             let (reason, corrections) = match message.tag.as_str() {
@@ -923,6 +934,8 @@ impl Converse for AudioEditor {
                 "gain" => self.open_form(dialogs::Form::Gain),
                 "normalize" => self.open_form(dialogs::Form::Normalize),
                 "channel_matrix" => self.open_form(dialogs::Form::Matrix),
+                "resample" => self.open_form(dialogs::Form::Resample),
+                "convert_bit_depth" => self.open_form(dialogs::Form::Convert),
                 _ => self.open_form(dialogs::Form::New),
             };
             out.answer = Some(conversation::answer(
@@ -1158,6 +1171,8 @@ pub(crate) struct AudioFileState {
     // How many it was opened with: what a take that says none is.
     opened_channels: u32,
     rate: f64,
+    // The rate it was opened at: what a take that says none is counted at.
+    opened_rate: f64,
     // Where a save writes: the file's path, or empty for a file not named
     // yet, whose first save asks for one.
     target: String,
@@ -1179,6 +1194,14 @@ pub(crate) struct AudioFileState {
     next_revision: u64,
     saved_revision: u64,
     written_format: Option<String>,
+    // The depth an edit took it to, which the next save writes; none once it
+    // was saved. And the one a save wrote before any edit did.
+    depth: Option<String>,
+    unconverted: Option<String>,
+    // The rate the last save wrote it at, where it is not the take's, and
+    // what it rounded 16 or 8 bits with: what the next one does too.
+    written_rate: Option<f64>,
+    dither: Dither,
     codec: Option<String>,
     sample_format: Option<String>,
     name: Option<String>,
@@ -1335,7 +1358,10 @@ struct AudioWindowState {
     curve_walked: Option<bool>,
     /// Whether the last step of the history gave the take another width or
     /// order of channels, so the window is drawn again.
-    rewidened: bool,
+    reshaped: bool,
+    // Whether a step took the take to another rate since the window was told
+    // where its cursor, its selection and its view are: frames of the old one.
+    restand: bool,
     /// Whether the process in hand is heard as the take plays
     /// ([`Self::in_hand`](AudioEditor::in_hand)).
     hearing: bool,
@@ -1420,6 +1446,7 @@ impl AudioEditor {
                 channels: channels.max(1),
                 opened_channels: channels.max(1),
                 rate: if rate > 0.0 { rate } else { 48_000.0 },
+                opened_rate: if rate > 0.0 { rate } else { 48_000.0 },
                 target: String::new(),
                 opened: None,
                 sources: Sources::new(),
@@ -1432,6 +1459,10 @@ impl AudioEditor {
                 next_revision: 1,
                 saved_revision: 1,
                 written_format: None,
+                depth: None,
+                unconverted: None,
+                written_rate: None,
+                dither: Dither::None,
                 codec: None,
                 sample_format: None,
                 name: None,
@@ -1488,7 +1519,8 @@ impl AudioEditor {
                 fx: crate::effects::Effects::default(),
                 processes_visible: false,
                 curve_walked: None,
-                rewidened: false,
+                reshaped: false,
+                restand: false,
                 hearing: true,
                 applied_over: None,
                 heard_nodes: Vec::new(),
@@ -1541,9 +1573,8 @@ impl AudioEditor {
         if let Some((path, peaks)) = self.window_state.shared.place(id) {
             (file.path, file.peaks) = (path, peaks);
         }
-        if file.rate != self.file.rate {
-            self.file.rates.insert(id, file.rate);
-        }
+        // whatever the take's is, which an edit may take to another
+        self.file.rates.insert(id, file.rate);
         if file.version == 0 {
             file.version = clausters_core::platform::files::version(&file.path);
         }
@@ -1737,6 +1768,14 @@ impl AudioEditor {
     /// How many frames the take is now.
     pub fn length(&self) -> u64 {
         self.file.contents.parts.frames()
+    }
+
+    /// [`Self::rates_of`] for the list `payload` states, at its own rate.
+    fn rates_in(&self, payload: &Value) -> parts::Rates<'_> {
+        parts::Rates {
+            join: payload["rate"].as_f64().unwrap_or(self.file.opened_rate),
+            of: &self.file.rates,
+        }
     }
 
     /// How the list counts its takes: at the editor's rate, and each take
@@ -1986,8 +2025,9 @@ impl AudioEditor {
     fn save_steps(
         &mut self,
         to: Option<String>,
-        format: &str,
+        written: &format::Written,
     ) -> Result<(Vec<Step>, Vec<Moved>), String> {
+        let format = written.format.as_str();
         let path = self.save_target(to, format)?;
         let frames = self.length();
         let mut moved = Vec::new();
@@ -2032,8 +2072,8 @@ impl AudioEditor {
                 }
                 moved.push((id, from, source));
             }
-            let mut steps = vec![renders::consolidate(&list, &out)];
-            steps.extend(self.mark_step(&fresh));
+            let mut steps = vec![written.made(renders::consolidate(&list, &out))];
+            steps.extend(self.mark_step(&fresh, written.rate));
             steps.push(Step::Replace {
                 from: fresh,
                 to: path.clone(),
@@ -2041,8 +2081,8 @@ impl AudioEditor {
             });
             steps
         } else {
-            let mut steps = vec![self.write_step(&list, &path, format, "save")];
-            steps.extend(self.mark_step(&path));
+            let mut steps = vec![written.made(self.write_step(&list, &path, format, "save"))];
+            steps.extend(self.mark_step(&path, written.rate));
             steps
         };
         steps.splice(0..0, back);
@@ -2127,7 +2167,7 @@ impl AudioEditor {
         }
     }
 
-    /// **What a save in `format` cuts**, in the words the status bar says: a
+    /// **What writing the take in `format` cuts**, in the words the status bar says: a
     /// depth of integers holds nothing past full scale, so what is louder is
     /// written at it. Read off the peaks the window draws, and nothing for a
     /// format of floats.
@@ -2149,14 +2189,13 @@ impl AudioEditor {
             loudest.max(peak.unwrap_or(0.0))
         });
         crate::kinds::cut_at_full_scale(f64::from(loudest), format)
-            .map(|cut| format!("saved: {cut}"))
     }
 
     /// **The step that writes the take's markers into the file at `path`**
-    /// a save has just written, as its cue points; none for a take with no
+    /// a save has just written at `rate`, as its cue points; none for a take with no
     /// markers.
-    fn mark_step(&self, path: &str) -> Option<Step> {
-        let points = self.cue_points();
+    fn mark_step(&self, path: &str, rate: f64) -> Option<Step> {
+        let points = self.cue_points(rate);
         (!points.is_empty()).then(|| Step::Mark {
             path: path.to_string(),
             points,
@@ -2188,11 +2227,7 @@ impl AudioEditor {
     pub(super) fn save_target(&self, to: Option<String>, format: &str) -> Result<String, String> {
         let to = to.unwrap_or_else(|| self.file.target.clone());
         if !super::dialogs::writes(format) {
-            let names: Vec<&str> = crate::kinds::FORMATS.iter().map(|(_, f)| *f).collect();
-            return Err(format!(
-                "'{format}' is not a sample format ({})",
-                names.join(", ")
-            ));
+            return Err(super::dialogs::not_written(format));
         }
         if to.is_empty() {
             return Err("a file is saved under a path".into());
@@ -2587,7 +2622,7 @@ impl AudioEditor {
         if let Some(take) = payload.get("take").and_then(Value::as_u64) {
             return self.window_state.shared.take(take);
         }
-        parts::Take::read(&Opaque(payload.clone()), &self.rates_of())
+        parts::Take::read(&Opaque(payload.clone()), &self.rates_in(payload))
     }
 
     fn keep_visibility(&self, next: &mut parts::Take) {
@@ -2614,7 +2649,8 @@ impl AudioEditor {
         };
         self.keep_visibility(&mut next);
         let was = self.file.hold(next);
-        self.window_state.rewidened |= was.channels != self.file.contents.channels;
+        self.window_state.reshaped |= self.file.reshaped(&was);
+        self.window_state.restand |= self.file.rerated(&was);
         self.window_state.curve_walked = self.curve_walked(&was);
         if let Some(revision) = payload["contentRevision"].as_u64() {
             self.file.revision = revision;
@@ -2626,7 +2662,7 @@ impl AudioEditor {
         if let Some((_, stands)) = self.step_landing(payload) {
             self.stand_stepped(stands);
         }
-        self.keep_on_take(was.parts.frames());
+        self.keep_on_take(self.file.frames_now(&was));
         self.ensure_envelope();
         true
     }
@@ -2783,6 +2819,8 @@ pub const DOMAIN: &str = PARTS;
 mod actions;
 mod alone;
 mod channels;
+mod format;
+pub use format::FileFormat;
 mod door;
 mod envelope;
 mod in_hand;

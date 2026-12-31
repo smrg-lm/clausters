@@ -160,6 +160,8 @@ The verdict is one of three:
 | `audio` | `swap_channels` | `AudioEditor.swap_channels` | `AudioEditor.swapChannels` | **api** |
 | `audio` | `to_mono` | `AudioEditor.to_mono` | `AudioEditor.toMono` | **api** |
 | `audio` | `channel_matrix` | `AudioEditor.channel_matrix` | `AudioEditor.channelMatrix` | **api**: `channel_matrix(matrix)`, a channel of the take for each one of the result or its gains; the window's verb asks with a grid of ticks |
+| `audio` | `resample` | `AudioEditor.resample` | `AudioEditor.resample` | **api**: `resample(rate)`; the window's verb asks for the rate |
+| `audio` | `convert_bit_depth` | `AudioEditor.convert_bit_depth` | `AudioEditor.convertBitDepth` | **api**: `convert_bit_depth(sample_format, dither=None)`; the window's verb asks for both, and for the dither of 16 and 8 bits alone |
 | `audio` | `toggle_panel:processes` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("processes")`, the processes' panel beside the take, the multitrack's effects browser over a list of effects, which `AudioEditor.processes` reads and sets (`processes()`, `setProcesses`) |
 | `audio` | `analyze` | `AudioEditor.analyze` | `AudioEditor.analyze` | **api** — the statistics of the take as it is, which the inspector under the file list shows; `file_info` (`fileInfo`) reads them back with the file's header |
 | `audio` | `close_unchanged_files` | `AudioEditor.close_unchanged_files` | `AudioEditor.closeUnchangedFiles` | **api** — the open files with nothing to save closed, but the one playing |

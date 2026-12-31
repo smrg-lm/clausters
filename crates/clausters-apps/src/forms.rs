@@ -50,6 +50,14 @@ pub type Ids = BTreeMap<String, i32>;
 /// **What an application's form is**: everything the mechanism needs to name,
 /// build, show and read it.
 pub trait Spec: Copy + PartialEq {
+    /// **What the field `name` waits for**: another field, and what that one
+    /// holds while this one is asked. While it holds anything else, this one
+    /// is shown disabled. `None` for a field always asked.
+    fn needs(self, name: &str) -> Option<(&'static str, &'static [&'static str])> {
+        let _ = name;
+        None
+    }
+
     /// **Whether it asks for a grid of ticks** in place of its fields: which
     /// columns each row takes, as many of each as the window draws it with
     /// ([`Dialogs::dialogs_over`]), up to [`GRID`]. A cell is a field named by
@@ -749,10 +757,28 @@ impl<F: Spec> Open<F> {
         self.values.get(name).map_or("", String::as_str)
     }
 
-    /// Whether the field `name` is asked, or shown as known ([`KNOWN`]).
+    /// Whether the field `name` is asked, or shown as known ([`KNOWN`]) or
+    /// waiting for another ([`Spec::needs`]).
     #[must_use]
     pub fn asks(&self, name: &str) -> bool {
-        !self.value(KNOWN).split(' ').any(|known| known == name)
+        let known = self.value(KNOWN).split(' ').any(|known| known == name);
+        let waits =
+            (self.form.needs(name)).is_some_and(|(of, holding)| !holding.contains(&self.value(of)));
+        !known && !waits
+    }
+
+    /// **What the window is corrected with as the field `name` changes**: the
+    /// fields that wait for it, asked or not.
+    #[must_use]
+    pub fn follow(&self, name: &str, ids: &Ids) -> Vec<(i32, Value)> {
+        let prefix = self.form.prefix();
+        (self.form.fields().iter())
+            .filter(|(field, _)| self.form.needs(field).is_some_and(|(of, _)| of == name))
+            .filter_map(|(field, _)| {
+                let id = *ids.get(&format!("{prefix}:{field}"))?;
+                Some((id, json!({"enabled": self.asks(field)})))
+            })
+            .collect()
     }
 
     /// What a question says under its title, or a file request as its title:
@@ -829,7 +855,7 @@ impl<F: Spec> Open<F> {
                     }
                     (None, None) => json!({"value": held}),
                 };
-                if self.values.contains_key(KNOWN) {
+                if self.values.contains_key(KNOWN) || self.form.needs(name).is_some() {
                     props["enabled"] = json!(self.asks(name));
                 }
                 Some((id, props))
@@ -975,6 +1001,15 @@ impl<F: Spec> Dialogs<F> {
             Some(open) if open.form.file().is_some() => self.hide(),
             _ => Vec::new(),
         }
+    }
+
+    /// What the window is corrected with once the field `name` of the form up
+    /// changed ([`Open::follow`]).
+    #[must_use]
+    pub fn follow(&self, name: &str) -> Vec<(i32, Value)> {
+        let open = self.up.as_ref();
+        open.map(|open| open.follow(name, &self.ids))
+            .unwrap_or_default()
     }
 
     /// The window is gone, and no dialog is up in it.

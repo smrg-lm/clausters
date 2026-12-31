@@ -134,6 +134,10 @@ impl MultitrackEditor {
             return (None, Vec::new());
         };
         match said {
+            Said::Field(name, _) => {
+                let follow = crate::forms::corrections(self.dialogs.follow(&name));
+                (None, follow)
+            }
             // another name, which keeps both files
             Said::Apart if matches!(open.form, dialogs::Form::Over | dialogs::Form::Changed) => {
                 self.open_save_as()
@@ -246,7 +250,6 @@ impl MultitrackEditor {
                 self.go_on(out);
                 (None, hidden)
             }
-            _ => (None, Vec::new()),
         }
     }
 

@@ -106,6 +106,8 @@ pub const TAIL: &str = "tail";
 pub const TAIL_FROM: &str = "tail_from";
 /// The render's sample format, for what it writes to files.
 pub const FORMAT: &str = "format";
+/// The render's field of what a depth of 16 bits is rounded with.
+pub const DITHER: &str = "dither";
 /// The render's field of which tier reads a box whose pitch is not its
 /// speed.
 pub const TIER: &str = "tier";
@@ -242,6 +244,7 @@ impl Spec for Form {
                 (ORIGINALS, "What it rendered is"),
                 (TAIL, "Tail"),
                 (FORMAT, "Sample format"),
+                (DITHER, "Dither (16-bit)"),
                 (TIER, "Stretched boxes are read"),
             ],
             _ => Vec::new(),
@@ -290,9 +293,15 @@ impl Spec for Form {
             (Form::Render, DESTINATION) => Some(DESTINATIONS),
             (Form::Render, ORIGINALS) => Some(ORIGINALS_KEPT),
             (Form::Render, FORMAT) => Some(FORMAT_WORDS),
+            (Form::Render, DITHER) => Some(&crate::kinds::DITHER_WORDS),
             (Form::Render, TIER) => Some(TIERS),
             _ => None,
         }
+    }
+
+    /// Only 16 bits take a dither.
+    fn needs(self, name: &str) -> Option<(&'static str, &'static [&'static str])> {
+        (self == Form::Render && name == DITHER).then_some((FORMAT, &["16-bit integer"]))
     }
 
     fn time(self, name: &str) -> Option<forms::Time> {

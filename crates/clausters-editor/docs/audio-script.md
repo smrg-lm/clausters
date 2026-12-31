@@ -134,6 +134,18 @@ await editor.undo();
 await editor.toMono();                      // the average of them all
 ```
 
+The whole take is taken to another sample rate or bit depth, each one step:
+
+```python
+editor.resample(44_100)
+editor.convert_bit_depth("int16", dither="shaped")   # and what a save writes
+```
+
+```javascript
+await editor.resample(44_100);
+await editor.convertBitDepth("int16", { dither: "shaped" });   // and what a save writes
+```
+
 What was copied stays available in every audio editor of the program, so a
 copy in one file and a paste in another moves samples between them; a paste
 needs the same number of channels, and a mix the same sample rate too.
@@ -392,7 +404,18 @@ await editor.save({ path: "take-edited.wav", sampleFormat: "int24" });   // Save
 ```
 
 `sample_format` is `"float"`, `"double"`, `"int32"`, `"int24"`, `"int16"` or
-`"int8"`.
+`"int8"`; with none, the depth the take was converted to, or `"float"`. The file
+can have another `sample_rate` than the take, which stays as it is, and in
+`"int16"` and `"int8"` a `dither`: `"triangular"`, or `"shaped"` for one with
+noise shaping. Any other depth refuses a dither.
+
+```python
+editor.save("cd.wav", sample_format="int16", sample_rate=44_100, dither="shaped")
+```
+
+```javascript
+await editor.save({ path: "cd.wav", sampleFormat: "int16", sampleRate: 44_100, dither: "shaped" });
+```
 
 ## The handler's members
 
@@ -410,6 +433,7 @@ Beside the members every application shares
 | `selected`, `select(segment)`, `unselect()`, `cursor` | `selected()`, ... | what is marked, and the cursor |
 | `mix()`, `gain(db)`, `normalize(target)`, `reverse()`, `analyze()` | `mix()`, ... | the Edit and Process menus |
 | `swap_channels()`, `to_mono()`, `channel_matrix(matrix)` | `swapChannels()`, `toMono()`, `channelMatrix(matrix)` | Process → Channels, over the whole take |
+| `resample(rate)`, `convert_bit_depth(format, dither=...)` | `resample(rate)`, `convertBitDepth(format, { dither })` | Process → Resample... and Convert bit depth..., over the whole take |
 | `region`, `select_region(start, end, low, high, mask)` | `region()`, `selectRegion(start, end, { low, high, mask })` | the region of the spectrum selected |
 | `spectral_attenuate(db, window)`, `spectral_boost(db, window)`, `spectral_erase(window)`, `spectral_fill(window)` | `spectralAttenuate({ db, window })`, ... | the region edited alone |
 | `hear_region(on)`, `hearing_region`, `measure_region()` | `hearRegion(on)`, `hearingRegion()`, `measureRegion()` | the region heard alone, and measured |
@@ -427,7 +451,7 @@ Beside the members every application shares
 | `fold_channel(c)`, `solo_channel(c)`, `show_all_channels()`, `folded` | `foldChannel`, ... | the rows |
 | `edited_channels`, `edit_channels(channels)` | `editedChannels()`, `editChannels(channels)` | the channels an edit acts on, every one with none given |
 | `layers`, `show_layer`, `hide_layer`, `solo_layer`, `layer_alpha` | `layers()`, `setLayers`, ... | what the picture measures |
-| `save(path, sample_format=...)`, `read(...)` | `save({ path, sampleFormat })`, `read(...)` | Save and Save As, and the take as a sound file |
+| `save(path, sample_format=..., sample_rate=..., dither=...)`, `read(...)` | `save({ path, sampleFormat, sampleRate, dither })`, `read(...)` | Save and Save As, and the take as a sound file |
 
 The example `clients/python/examples/editors/edit_audio.py` edits a take from a
 script.

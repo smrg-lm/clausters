@@ -811,6 +811,8 @@ fn process_verbs(app: App) -> Vec<Value> {
                 .map(|verb| entry(app, verb))
                 .into(),
         ),
+        entry(app, "resample"),
+        entry(app, "convert_bit_depth"),
         sep(),
         entry(app, "spectral_attenuate"),
         entry(app, "spectral_boost"),
@@ -1656,6 +1658,8 @@ pub(crate) mod tests {
                 "gain",
                 "normalize",
                 "reverse",
+                "resample",
+                "convert_bit_depth",
                 "spectral_attenuate",
                 "spectral_boost",
                 "spectral_erase",

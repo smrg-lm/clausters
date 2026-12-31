@@ -17,7 +17,8 @@ fn open(editor: &mut AudioEditor) -> Value {
 fn save(editor: &mut AudioEditor, request: Value) -> Value {
     let format = request["format"].as_str().unwrap_or("float").to_string();
     let to = request["path"].as_str().map(str::to_string);
-    match editor.save_steps(to, &format) {
+    let written = editor.file.written(FileFormat::of(&format)).unwrap();
+    match editor.save_steps(to, &written) {
         Ok((steps, _)) => json!({ "steps": steps_json(&steps), "path": editor.target() }),
         Err(error) => json!({ "error": error }),
     }
@@ -1802,9 +1803,12 @@ fn the_take_s_markers_are_on_its_ruler_and_follow_its_time() {
     );
     // a cut before both pulls them in; one over a marker takes it
     event(&mut editor, json!([12, 3, 2, "cut", 10.0, 10.0]));
-    assert_eq!(editor.cue_points(), [(20, "hit".into()), (70, "2".into())]);
+    assert_eq!(
+        editor.cue_points(editor.file.rate),
+        [(20, "hit".into()), (70, "2".into())]
+    );
     event(&mut editor, json!([12, 4, 3, "cut", 15.0, 10.0]));
-    assert_eq!(editor.cue_points(), [(60, "2".into())]);
+    assert_eq!(editor.cue_points(editor.file.rate), [(60, "2".into())]);
     // a save writes them into what it wrote, before it takes the file's place
     let saved = save(&mut editor, json!({}));
     let steps = saved["steps"].as_array().unwrap();
@@ -2606,4 +2610,37 @@ fn a_decoded_file_is_named_and_measured_as_the_file_it_is() {
         48000,
         "the file is not"
     );
+}
+
+/// **A Save as asks the rate, the depth and the dither after the path**, on
+/// what the file is, writes what was chosen, and the saves after it repeat it;
+/// the take stays at its own rate.
+#[test]
+fn a_save_as_asks_the_rate_the_depth_and_the_dither() {
+    let (mut editor, ids) = with_dialogs(json!({"verb": "sync"}));
+    event(&mut editor, json!([900, 9, 0, "save_as"]));
+    let shown = event(
+        &mut editor,
+        json!([ids["file"], 1, 0, "chosen", "WAV", "/takes/cd.wav"]),
+    );
+    assert_eq!(corrections_of(&shown, ids["depth:rate"])["value"], "44100");
+    assert_eq!(
+        corrections_of(&shown, ids["depth:dither"])["enabled"],
+        false
+    );
+    event(&mut editor, json!([ids["depth:rate"], 2, 0, "22050"]));
+    let depth = event(&mut editor, json!([ids["depth:format"], 3, 0, 4]));
+    assert_eq!(corrections_of(&depth, ids["depth:dither"])["enabled"], true);
+    event(&mut editor, json!([ids["depth:dither"], 4, 0, 2]));
+    event(&mut editor, json!([ids["depth:ok"], 5, 0, "click"]));
+    let kept = editor.file.save_as();
+    assert_eq!(kept.format.as_deref(), Some("int16"));
+    assert_eq!(kept.sample_rate, Some(22_050.0));
+    assert_eq!(kept.dither, Dither::Shaped);
+    assert_eq!(editor.file.rate, 44_100.0);
+    let written = editor.file.written(kept).unwrap();
+    let (steps, _) = editor.save_steps(None, &written).unwrap();
+    let written = &steps_json(&steps)[0]["render"];
+    assert_eq!(written["to_rate"], 22_050.0);
+    assert_eq!(written["dither"], "shaped");
 }

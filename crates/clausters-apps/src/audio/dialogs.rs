@@ -5,6 +5,7 @@
 //! parameter, the depth, is asked after it.
 
 use crate::kinds::{FLOAT, FORMATS};
+use clausters_core::dsp::dither::Dither;
 use std::collections::BTreeMap;
 
 use crate::forms::{self, FileRequest, Spec};
@@ -43,6 +44,10 @@ pub enum Form {
     /// **Which channels each channel of the take is made of**, a grid of
     /// ticks: another order, fewer of them or more.
     Matrix,
+    /// The sample rate the take is taken to.
+    Resample,
+    /// The bit depth its samples are taken to, and the dither.
+    Convert,
 }
 
 /// What the close form asks.
@@ -62,6 +67,8 @@ impl Spec for Form {
             Form::Gain => "gain",
             Form::Normalize => "normalize",
             Form::Matrix => "matrix",
+            Form::Resample => "resample",
+            Form::Convert => "convert",
         }
     }
 
@@ -69,7 +76,7 @@ impl Spec for Form {
         match self {
             Form::New => "New",
             Form::SaveAs => "Save as",
-            Form::Depth => "Bit depth",
+            Form::Depth => "File format",
             Form::Open => "Open",
             Form::Close => "Close",
             Form::Over => crate::closing::OVER.title,
@@ -78,6 +85,8 @@ impl Spec for Form {
             Form::Gain => "Gain",
             Form::Normalize => "Normalize",
             Form::Matrix => "Channel matrix",
+            Form::Resample => "Resample",
+            Form::Convert => "Convert bit depth",
         }
     }
 
@@ -88,7 +97,15 @@ impl Spec for Form {
                 ("channels", "Channels"),
                 ("format", "Bit depth"),
             ],
-            Form::Depth => vec![("format", "Bit depth")],
+            Form::Depth => vec![
+                ("rate", "Sample rate (Hz)"),
+                ("format", "Bit depth"),
+                (DITHER, "Dither (16 and 8-bit)"),
+            ],
+            Form::Convert => {
+                vec![("format", "Bit depth"), (DITHER, "Dither (16 and 8-bit)")]
+            }
+            Form::Resample => vec![("rate", "Sample rate (Hz)")],
             Form::Gain => vec![(DB, "Gain (dB), below 0 to lower")],
             Form::Normalize => vec![(DB, "Peak (dB), 0 for full scale")],
             Form::SaveAs
@@ -122,7 +139,16 @@ impl Spec for Form {
     /// A file's bit depth is chosen among those a file is written in, as
     /// it is made and as it is saved as another.
     fn options(self, name: &str) -> Option<&'static [&'static str]> {
-        (matches!(self, Form::New | Form::Depth) && name == "format").then_some(&FORMAT_NAMES)
+        match (self, name) {
+            (Form::New | Form::Depth | Form::Convert, "format") => Some(&FORMAT_NAMES),
+            (Form::Depth | Form::Convert, DITHER) => Some(&crate::kinds::DITHER_WORDS),
+            _ => None,
+        }
+    }
+
+    /// Only 16 and 8 bits take a dither.
+    fn needs(self, name: &str) -> Option<(&'static str, &'static [&'static str])> {
+        (name == DITHER).then_some(("format", &[FORMATS[4].0, FORMATS[5].0]))
     }
 
     /// The files to open are chosen in the host's file dialog, where Ctrl
@@ -139,7 +165,9 @@ impl Spec for Form {
             | Form::Gone
             | Form::Gain
             | Form::Normalize
-            | Form::Matrix => None,
+            | Form::Matrix
+            | Form::Resample
+            | Form::Convert => None,
         }
     }
 
@@ -154,7 +182,9 @@ impl Spec for Form {
             | Form::Gone
             | Form::Gain
             | Form::Normalize
-            | Form::Matrix => "OK",
+            | Form::Matrix
+            | Form::Resample
+            | Form::Convert => "OK",
         }
     }
 }
@@ -165,6 +195,58 @@ pub use crate::kinds::{AUDIO, AUDIO_WRITES as WRITES, WAV};
 
 /// The field of the forms that ask for a level.
 pub const DB: &str = "db";
+
+/// Why `format` is none a file is written in.
+#[must_use]
+pub fn not_written(format: &str) -> String {
+    let names: Vec<&str> = FORMATS.iter().map(|(_, f)| *f).collect();
+    format!("'{format}' is not a sample format ({})", names.join(", "))
+}
+
+/// The field of what a depth is rounded with.
+pub const DITHER: &str = "dither";
+
+/// **The dither the form `open` chose**, none where its depth takes none.
+#[must_use]
+pub fn chosen_dither(open: &Open) -> Dither {
+    match open.asks(DITHER) {
+        true => crate::kinds::dither_of(open.value(DITHER)),
+        false => Dither::None,
+    }
+}
+
+/// **What a save as writes, as the form `open` chose it**: the depth, the
+/// rate and the dither.
+///
+/// # Errors
+/// When no depth is chosen, or the rate typed is none.
+pub fn chosen(open: &Open) -> Result<(&'static str, f64, Dither), String> {
+    Ok((chosen_format(open)?, typed_rate(open)?, chosen_dither(open)))
+}
+
+/// **What a form of a depth opens on**: `format` and `dither`.
+#[must_use]
+pub fn depth_of(format: &str, dither: Dither) -> BTreeMap<String, String> {
+    [
+        ("format", format_name(format)),
+        (DITHER, crate::kinds::dither_word(dither)),
+    ]
+    .map(|(name, value)| (name.to_string(), value.to_string()))
+    .into()
+}
+
+/// **The rate typed in `open`**, in whole hertz.
+///
+/// # Errors
+/// When it is no whole number from 1.
+pub fn typed_rate(open: &Open) -> Result<f64, String> {
+    // a file states its rate in whole hertz, any of them
+    let typed = open.value("rate").trim().replace(',', ".");
+    (typed.parse::<u32>().ok())
+        .filter(|r| *r >= 1)
+        .map(f64::from)
+        .ok_or_else(|| format!("a rate is a whole number of hertz from 1, not {typed:?}"))
+}
 
 /// What the bit-depth field shows for [`FLOAT`].
 const FLOAT_NAME: &str = FORMATS[1].0;
@@ -288,7 +370,7 @@ pub fn ticked(open: &Open, (rows, columns): (usize, usize)) -> Result<Vec<Vec<f6
 }
 
 /// The forms the window holds, in the order of their pages.
-const FORMS: [Form; 11] = [
+const FORMS: [Form; 13] = [
     Form::New,
     Form::SaveAs,
     Form::Open,
@@ -300,6 +382,8 @@ const FORMS: [Form; 11] = [
     Form::Gain,
     Form::Normalize,
     Form::Matrix,
+    Form::Resample,
+    Form::Convert,
 ];
 
 /// **Every widget of the dialogs, by name**, for a caller to number.
@@ -353,18 +437,7 @@ pub fn new_shape(open: &Open) -> Result<(u32, f64, &'static str), String> {
                 number("channels")
             )
         })?;
-    // a file states its rate in whole hertz, any of them
-    let rate = number("rate")
-        .parse::<u32>()
-        .ok()
-        .filter(|r| *r >= 1)
-        .map(f64::from)
-        .ok_or_else(|| {
-            format!(
-                "a rate is a whole number of hertz from 1, not {:?}",
-                number("rate")
-            )
-        })?;
+    let rate = typed_rate(open)?;
     let format = chosen_format(open)?;
     Ok((channels, rate, format))
 }
@@ -419,14 +492,14 @@ mod tests {
         let held = forms::dialogs(&FORMS, &ids).expect("numbered");
         assert_eq!(
             held.len(),
-            11,
+            13,
             "a new file, a save, an open, the close form, the depth, the one over a file, \
-             the ones of a file changed on disk and of files gone, the gain, the normalize and the channel \
-             matrix"
+             the ones of a file changed on disk and of files gone, the gain, the normalize, the channel \
+             matrix, the resample and the bit depth converted to"
         );
         let of = |name: &str| held.iter().find(|d| d["id"] == ids[name]).unwrap();
         assert_eq!(of("new")["title"], "New");
-        assert_eq!(of("depth")["title"], "Bit depth");
+        assert_eq!(of("depth")["title"], "File format");
         assert!(
             held.iter()
                 .filter(|d| d["modal"] == true)
@@ -447,6 +520,39 @@ mod tests {
             open.shown(&ids).last(),
             Some(&(ids["depth"], json!({"open": 1})))
         );
+    }
+
+    /// **A dither is asked of 16 and 8 bits alone**: the field is disabled
+    /// while another depth is chosen, as the depth changes, and what it held
+    /// is not taken then.
+    #[test]
+    fn a_dither_is_asked_of_the_depths_that_take_one() {
+        let ids = ids();
+        for form in [Form::Depth, Form::Convert] {
+            let field = ids[&format!("{}:{DITHER}", forms::Spec::prefix(form))];
+            let mut up = forms::Dialogs::default();
+            up.ids.extend(ids.clone());
+            let shown = up.open(form, depth_of("int24", Dither::Shaped));
+            let enabled = |said: &[(i32, serde_json::Value)]| {
+                (said.iter().rev())
+                    .find_map(|(id, props)| (*id == field).then(|| props["enabled"].clone()))
+            };
+            assert_eq!(enabled(&shown), Some(json!(false)));
+            assert_eq!(chosen_dither(up.up().unwrap()), Dither::None);
+            for (index, takes) in [(4, true), (1, false), (5, true)] {
+                let name = format!("{}:format", forms::Spec::prefix(form));
+                up.read(&name, &index.to_string(), &[]).expect("a depth");
+                let said = up.follow("format");
+                assert_eq!(
+                    enabled(&said),
+                    Some(json!(takes)),
+                    "{}",
+                    FORMAT_NAMES[index]
+                );
+                let taken = chosen_dither(up.up().unwrap());
+                assert_eq!(taken == Dither::Shaped, takes);
+            }
+        }
     }
 
     /// **A new file is read from its three fields** -- its rate, its

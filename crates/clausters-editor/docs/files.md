@@ -87,9 +87,9 @@ Download and Delete act on every entry selected, and a delete of several is
 asked once, naming them; Rename is of one entry. Dragging an entry of the
 selection onto a folder moves all of them there.
 
-A save never converts. Save As offers the kinds that hold the same contents;
+A save never converts what you are editing. Save As offers the kinds that hold the same contents;
 writing another format is an export or a conversion, an entry of its own. The
-parameters of a kind (the bit depth of a sound file) are asked after the path,
+parameters of a kind (the sample rate and the bit depth of a sound file) are asked after the path,
 in the application's own form.
 
 ## Saving

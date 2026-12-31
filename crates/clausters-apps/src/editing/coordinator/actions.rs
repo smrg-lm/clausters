@@ -117,18 +117,18 @@ impl Session {
                     Task::Reason(reason),
                 ]
             }
-            AudioAction::Save { path, format } => vec![
+            AudioAction::Save { path, written } => vec![
                 Task::Operation {
-                    command: Some(AudioCommand::Save { path, format }),
+                    command: Some(AudioCommand::Save { path, written }),
                     prepared: None,
                     repairing: false,
                 },
                 Task::TakeCompleted,
                 Task::Destination,
             ],
-            AudioAction::Write { path, format } => vec![
+            AudioAction::Write { path, written } => vec![
                 Task::Operation {
-                    command: Some(AudioCommand::Write { path, format }),
+                    command: Some(AudioCommand::Write { path, written }),
                     prepared: None,
                     repairing: false,
                 },

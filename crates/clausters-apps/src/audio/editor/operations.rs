@@ -3,6 +3,7 @@
 //! A draft holds only the edited file's metadata while the existing edit
 //! vocabulary computes its new parts. Other files and histories are never
 //! cloned, restored or rolled back.
+use super::format::FileFormat;
 use super::*;
 use crate::application::{
     histories::Object,
@@ -10,6 +11,7 @@ use crate::application::{
     resources::ServerInstance,
     services::{Application, Services},
 };
+use clausters_core::dsp::resample::converted;
 
 /// Typed audio work; the language/host adapter decodes commands before entry.
 #[derive(Debug)]
@@ -20,16 +22,17 @@ pub enum Command {
     AddFile(Box<AudioEditor>),
     /// A window save decoded on an unpublished draft, including dialog answers.
     WindowSave(Event),
-    /// Save an immutable snapshot, confirming its checkpoint only after I/O.
+    /// Save an immutable snapshot, confirming its checkpoint only after I/O;
+    /// in the format its request says ([`FileFormat`]).
     Save {
         target: Option<String>,
-        format: String,
+        written: FileFormat,
     },
     /// **Write what the take holds now to `target`**, a file the take does
     /// not read, changing nothing of the document: its file, its dirty mark
     /// and its history stay as they were. What a client reads the samples
     /// through, by disk.
-    Write { target: String, format: String },
+    Write { target: String, written: FileFormat },
     /// **The statistics of what the take holds now, measured**: the take
     /// read as a write reads it, written nowhere, and folded into its
     /// statistics, which the inspector shows; the document is as it was.
@@ -109,11 +112,10 @@ enum Change {
     Contents(Contents),
     Save {
         target: String,
-        format: String,
+        written: super::format::Written,
         revision: u64,
         frames: u64,
         channels: u32,
-        rate: f64,
         /// The files a save over one moved, each with where it was: every
         /// list names them where they are now.
         moved: Vec<Moved>,
@@ -320,7 +322,7 @@ impl Application for AudioEditor {
                 Request {
                     command: Command::Save {
                         target: Some(draft.file.target.clone()),
-                        format: draft.file.save_format(),
+                        written: draft.file.save_as(),
                     },
                     ..request
                 },
@@ -347,8 +349,9 @@ impl Application for AudioEditor {
         let change = match request.command {
             Command::Save {
                 target: destination,
-                format,
+                written,
             } => {
+                let written = draft.file.written(written)?;
                 // **a save that names no file asks nothing**, so it does not
                 // write over one that would lose something
                 if destination.is_none()
@@ -356,8 +359,8 @@ impl Application for AudioEditor {
                 {
                     return Err(crate::on_disk::refused(&why));
                 }
-                let notice = draft.cut_by(&format);
-                let (steps, moved) = draft.save_steps(destination, &format)?;
+                let notice = (draft.cut_by(&written.format)).map(|cut| format!("saved: {cut}"));
+                let (steps, moved) = draft.save_steps(destination, &written)?;
                 // The take is read from files that never change, so an
                 // edit need not wait for a save -- unless the save takes the
                 // place of a file the list reads, and then the file is held
@@ -378,20 +381,20 @@ impl Application for AudioEditor {
                 });
                 Change::Save {
                     target: draft.file.target.clone(),
-                    format,
+                    frames: converted(self.length(), self.file.rate, written.rate),
+                    written,
                     revision: self.file.revision,
-                    frames: self.length(),
                     channels: self.file.channels,
-                    rate: self.file.rate,
                     moved,
                     notice,
                 }
             }
             Command::Write {
                 target: destination,
-                format,
+                written,
             } => {
-                let path = draft.save_target(Some(destination), &format)?;
+                let written = draft.file.written(written)?;
+                let path = draft.save_target(Some(destination), &written.format)?;
                 let elsewhere = draft.window_state.shared.elsewhere();
                 let held = std::iter::once(&draft.file.target)
                     .chain(draft.file.sources.values().map(|s| &s.path))
@@ -408,13 +411,18 @@ impl Application for AudioEditor {
                 batches.push(Batch {
                     member: request.member,
                     server: request.server,
-                    steps: vec![draft.write_step(&list, &path, &format, "read")],
+                    steps: vec![written.made(draft.write_step(
+                        &list,
+                        &path,
+                        &written.format,
+                        "read",
+                    ))],
                 });
                 Change::Written {
                     target: path,
-                    frames,
+                    frames: converted(frames, self.file.rate, written.rate),
                     channels: self.file.channels,
-                    rate: self.file.rate,
+                    rate: written.rate,
                 }
             }
             Command::Analyze => {
@@ -553,7 +561,7 @@ impl Application for AudioEditor {
                             draft.file.next_revision.max(draft.file.revision);
                         // **a step leaves the cursor and the selection where
                         // they are**, on the frames they were on
-                        if let Some((moved, (at, selected))) = self.step_landing(&payload.0) {
+                        if let Some((moved, (at, selected))) = draft.step_landing(&payload.0) {
                             landing = Some((at, selected));
                             // one that moves no time leaves a pause as it is
                             if moved.is_some() {
@@ -584,6 +592,15 @@ impl Application for AudioEditor {
                         server: request.server,
                         steps,
                     });
+                }
+                // **at another rate the cursor and the selection are where they
+                // were in time**, and what plays is cued there again
+                if draft.file.rate != self.file.rate {
+                    let presentation = &draft.file.presentation;
+                    let at = landing.map_or(presentation.cursor, |(at, _)| at);
+                    landing = landing.or(Some((at, presentation.selection)));
+                    outcome.cue = Some(at);
+                    outcome.locate = Some(draft.secs_at(at as f64));
                 }
                 Change::Contents(Contents {
                     contents: draft.file.contents.clone(),
@@ -721,8 +738,10 @@ impl Application for AudioEditor {
                     Change::Contents(mut contents) => {
                         editor.keep_visibility(&mut contents.contents);
                         let was = editor.file.hold(contents.contents);
-                        editor.window_state.rewidened |=
-                            contents.restored && was.channels != editor.file.contents.channels;
+                        editor.window_state.reshaped |=
+                            contents.restored && editor.file.reshaped(&was);
+                        editor.window_state.restand |=
+                            contents.restored && editor.file.rerated(&was);
                         editor.window_state.curve_walked = contents
                             .restored
                             .then(|| editor.curve_walked(&was))
@@ -752,7 +771,7 @@ impl Application for AudioEditor {
                         if let Some(processes) = contents.processed {
                             editor.processed(processes);
                         }
-                        editor.keep_on_take(was.parts.frames());
+                        editor.keep_on_take(editor.file.frames_now(&was));
                         if let Some(record) = &delta.outcome.record {
                             let structure = services.histories.structure_of(Object {
                                 member: delta.target.member,
@@ -765,11 +784,10 @@ impl Application for AudioEditor {
                     }
                     Change::Save {
                         target,
-                        format,
+                        written,
                         revision,
                         frames,
                         channels,
-                        rate,
                         moved,
                         notice,
                     } => {
@@ -781,7 +799,7 @@ impl Application for AudioEditor {
                             }
                         }
                         delta.outcome.saved = Some(json!({"path": target,
-                            "frames": frames, "channels": channels, "rate": rate}));
+                            "frames": frames, "channels": channels, "rate": written.rate}));
                         // **the file written is the take's**, as it is now
                         editor.file.disk = Some(crate::on_disk::OnDisk::stamped(&target));
                         // **a file saved under a new path is called by it**,
@@ -794,7 +812,7 @@ impl Application for AudioEditor {
                         // what that one's header said goes with it
                         editor.file.decoded_from = None;
                         editor.file.said = Default::default();
-                        editor.file.written_format = Some(format);
+                        editor.file.saved_as(written);
                         editor.file.saved_revision = revision;
                         let object = Object {
                             member: delta.target.member,
@@ -1261,7 +1279,7 @@ mod tests {
             &mut services,
             Command::Save {
                 target: None,
-                format: "float".into(),
+                written: FileFormat::of("float"),
             },
         );
         let during = editor
@@ -1286,7 +1304,7 @@ mod tests {
             &mut services,
             Command::Save {
                 target: Some("saved.wav".into()),
-                format: "float".into(),
+                written: FileFormat::of("float"),
             },
         );
         let during = editor
@@ -1332,7 +1350,7 @@ mod tests {
             &mut services,
             Command::Save {
                 target: Some("failed.wav".into()),
-                format: "float".into(),
+                written: FileFormat::of("float"),
             },
         );
         assert!(
@@ -1366,7 +1384,7 @@ mod tests {
         let mut services = Harness::default();
         let save = || Command::Save {
             target: None,
-            format: "float".into(),
+            written: FileFormat::of("float"),
         };
         let ticket = begin(&mut editor, &mut services, save());
         // what the store writes, before it is confirmed
@@ -1387,7 +1405,7 @@ mod tests {
         assert!(refused.unwrap_err().contains("another program"));
         let named = Command::Save {
             target: Some(at.clone()),
-            format: "float".into(),
+            written: FileFormat::of("float"),
         };
         let ticket = begin(&mut editor, &mut harness, named);
         assert!(finish(&mut editor, &mut harness, ticket, OperationResult::Success).committed);
@@ -1431,7 +1449,7 @@ mod tests {
             &mut services,
             Command::Save {
                 target: Some("/out/kept.wav".into()),
-                format: "float".into(),
+                written: FileFormat::of("float"),
             },
         );
         editor.add_file(super::super::new_json(r#"{"path":"/in/take50.wav","workspace":"/work","frames":200,"channels":2,"rate":44100}"#).unwrap());

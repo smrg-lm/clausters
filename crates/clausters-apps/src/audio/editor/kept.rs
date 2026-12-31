@@ -26,6 +26,14 @@ pub(crate) struct KeptFile {
     contents: Value,
     decoded_from: Option<String>,
     written_format: Option<String>,
+    #[serde(default)]
+    depth: Option<String>,
+    #[serde(default)]
+    unconverted: Option<String>,
+    #[serde(default)]
+    written_rate: Option<f64>,
+    #[serde(default)]
+    dither: Dither,
     codec: Option<String>,
     sample_format: Option<String>,
     name: Option<String>,
@@ -45,6 +53,10 @@ impl KeptFile {
             contents: file.contents.payload().0,
             decoded_from: file.decoded_from.clone(),
             written_format: file.written_format.clone(),
+            depth: file.depth.clone(),
+            unconverted: file.unconverted.clone(),
+            written_rate: file.written_rate,
+            dither: file.dither,
             codec: file.codec.clone(),
             sample_format: file.sample_format.clone(),
             name: file.name.clone(),
@@ -110,7 +122,8 @@ impl AudioEditor {
             shared.named(&source.path, id);
             self.add_source_as(id, source);
         }
-        let Some(contents) = parts::Take::read(&Opaque(kept.contents), &self.rates_of()) else {
+        let rates = self.rates_in(&kept.contents);
+        let Some(contents) = parts::Take::read(&Opaque(kept.contents.clone()), &rates) else {
             return false;
         };
         self.file.hold(contents);
@@ -121,6 +134,10 @@ impl AudioEditor {
         self.file.target = kept.target;
         self.file.decoded_from = kept.decoded_from;
         self.file.written_format = kept.written_format;
+        self.file.depth = kept.depth;
+        self.file.unconverted = kept.unconverted;
+        self.file.written_rate = kept.written_rate;
+        self.file.dither = kept.dither;
         self.file.codec = kept.codec;
         self.file.sample_format = kept.sample_format;
         self.file.name = kept.name;

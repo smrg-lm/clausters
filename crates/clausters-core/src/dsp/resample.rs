@@ -605,6 +605,24 @@ pub struct Sinc {
     table: Vec<f32>,
 }
 
+/// **A Kaiser window** of `beta`, at `x` of the way from its centre to its
+/// end.
+fn kaiser(beta: f64, x: f64) -> f64 {
+    // the modified Bessel function of order zero, by its series
+    let i0 = |x: f64| {
+        let (mut sum, mut term, mut k) = (1.0f64, 1.0f64, 1.0f64);
+        loop {
+            term *= (x / (2.0 * k)) * (x / (2.0 * k));
+            sum += term;
+            if term < sum * 1e-12 {
+                return sum;
+            }
+            k += 1.0;
+        }
+    };
+    i0(beta * (1.0 - x * x).max(0.0).sqrt()) / i0(beta)
+}
+
 /// Zero crossings of [`Sinc`]'s kernel each side of its centre.
 const SINC_ZEROS: usize = 16;
 /// Entries of [`Sinc`]'s table between two zero crossings.
@@ -647,19 +665,6 @@ impl Sinc {
         let zeros = zeros.max(2);
         let beta = SINC_BETA_PER_ZERO * zeros as f64;
         let n = zeros * SINC_STEPS;
-        let i0 = |x: f64| {
-            // the modified Bessel function of order zero, by its series
-            let (mut sum, mut term, mut k) = (1.0f64, 1.0f64, 1.0f64);
-            loop {
-                term *= (x / (2.0 * k)) * (x / (2.0 * k));
-                sum += term;
-                if term < sum * 1e-12 {
-                    return sum;
-                }
-                k += 1.0;
-            }
-        };
-        let norm = i0(beta);
         let table = (0..=n)
             .map(|i| {
                 let u = i as f64 / SINC_STEPS as f64;
@@ -669,8 +674,7 @@ impl Sinc {
                     (core::f64::consts::PI * u).sin() / (core::f64::consts::PI * u)
                 };
                 let x = u / zeros as f64;
-                let window = i0(beta * (1.0 - x * x).max(0.0).sqrt()) / norm;
-                (sinc * window) as f32
+                (sinc * kaiser(beta, x)) as f32
             })
             .collect();
         Sinc {
@@ -707,9 +711,290 @@ impl Sinc {
     }
 }
 
+/// **A whole signal taken to another sample rate**, a run at a time: what a
+/// conversion of a file is, where [`Sinc`] is read at any position by what
+/// plays.
+///
+/// One linear-phase filter does it, a sinc windowed by a Kaiser window whose
+/// images and aliases are 140 dB down, so an alias is under the last bit of a
+/// 24-bit file. It keeps what is under 0.92 of the lower of the two half
+/// rates (20.3 kHz from or to 44.1 kHz) and has nothing left at that half
+/// rate. The output is
+/// aligned with the input and lasts as long: frame `k` is the input at `k *
+/// from / to`, silence before its start and after its end.
+///
+/// Its coefficients are tabled for each position an output frame can fall at
+/// between two input ones, `to` over the common divisor of both rates (160
+/// from 44.1 to 48 kHz). Two rates with more than [`PHASES`] are read between
+/// the two nearest of that many, an error as small as the filter's own.
+#[derive(Debug, Clone)]
+pub struct Converter {
+    channels: usize,
+    /// Input frames each output one moves by, as a fraction: `from` over `to`,
+    /// without their common divisor.
+    from: u64,
+    to: u64,
+    /// Input frames each side of a position the filter reads.
+    reach: usize,
+    /// How many positions the table holds between two input frames.
+    phases: usize,
+    /// `phases + 1` rows of `2 * reach` coefficients.
+    table: Vec<f32>,
+    /// The input the next frames read, interleaved; its first frame is the
+    /// input's `held_from`th, which is before its start at first.
+    held: Vec<f32>,
+    held_from: i64,
+    /// Input frames given, and output frames answered.
+    read: u64,
+    written: u64,
+}
+
+/// The most positions a [`Converter`] tables between two input frames.
+const PHASES: usize = 4096;
+/// Input frames each side of a [`Converter`]'s filter, for a rate no lower
+/// than the input's: a lower one takes as many of the output's.
+const REACH: f64 = 128.0;
+/// Its cutoff, as a part of the lower half rate: the middle of the band
+/// between what it keeps and what it stops.
+const CUTOFF: f64 = 0.96;
+/// Its Kaiser window's beta: 140 dB.
+const BETA: f64 = 14.5;
+
+impl Converter {
+    /// Of `channels` channels from `from` hertz to `to`, whole ones.
+    ///
+    /// # Errors
+    /// When either is not a whole number of hertz from 1.
+    pub fn new(channels: usize, from: f64, to: f64) -> Result<Self, String> {
+        let whole = |rate: f64| {
+            (rate >= 1.0 && rate <= f64::from(u32::MAX) && rate.fract() == 0.0)
+                .then_some(rate as u64)
+                .ok_or_else(|| format!("a rate is a whole number of hertz from 1, not {rate}"))
+        };
+        let (from, to) = (whole(from)?, whole(to)?);
+        let (mut divisor, mut rest) = (from, to);
+        while rest != 0 {
+            (divisor, rest) = (rest, divisor % rest);
+        }
+        let (from, to) = (from / divisor, to / divisor);
+        let lowered = (from as f64 / to as f64).max(1.0);
+        let cutoff = CUTOFF / lowered;
+        let half = REACH * lowered;
+        let reach = half.ceil() as usize;
+        let phases = usize::try_from(to).unwrap_or(PHASES).min(PHASES);
+        let mut table = Vec::with_capacity((phases + 1) * 2 * reach);
+        for phase in 0..=phases {
+            let row = table.len();
+            for tap in 0..2 * reach {
+                let x = tap as f64 - (reach as f64 - 1.0) - phase as f64 / phases as f64;
+                let turn = core::f64::consts::PI * x * cutoff;
+                let sinc = if x == 0.0 { 1.0 } else { turn.sin() / turn };
+                let window = if x.abs() >= half {
+                    0.0
+                } else {
+                    kaiser(BETA, x / half)
+                };
+                table.push((cutoff * sinc * window) as f32);
+            }
+            // a constant is that constant wherever it is read
+            let sum: f64 = table[row..].iter().map(|h| f64::from(*h)).sum();
+            table[row..]
+                .iter_mut()
+                .for_each(|h| *h = (f64::from(*h) / sum) as f32);
+        }
+        let channels = channels.max(1);
+        Ok(Converter {
+            channels,
+            from,
+            to,
+            reach,
+            phases,
+            table,
+            held: vec![0.0; (reach - 1) * channels],
+            held_from: 1 - reach as i64,
+            read: 0,
+            written: 0,
+        })
+    }
+
+    /// **How many frames `frames` of the input come to.**
+    #[must_use]
+    pub fn frames(&self, frames: u64) -> u64 {
+        converted(frames, self.from as f64, self.to as f64)
+    }
+
+    /// The output the next `samples` complete, interleaved, added to `out`.
+    pub fn push(&mut self, samples: &[f32], out: &mut Vec<f32>) {
+        self.held.extend_from_slice(samples);
+        self.read += (samples.len() / self.channels) as u64;
+        self.write(u64::MAX, out);
+    }
+
+    /// **The end of the input**: what is left of the output, added to `out`.
+    pub fn finish(&mut self, out: &mut Vec<f32>) {
+        let silence = self.held.len() + 2 * self.reach * self.channels;
+        self.held.resize(silence, 0.0);
+        self.write(self.frames(self.read), out);
+    }
+
+    /// The output frames before the `end`th whose input is held.
+    fn write(&mut self, end: u64, out: &mut Vec<f32>) {
+        let (channels, width) = (self.channels, 2 * self.reach);
+        let frames = (self.held.len() / channels) as i64;
+        while self.written < end {
+            let at = u128::from(self.written) * u128::from(self.from);
+            let whole = (at / u128::from(self.to)) as i64;
+            let first = whole + 1 - self.reach as i64 - self.held_from;
+            if first + width as i64 > frames {
+                break;
+            }
+            let past = (at % u128::from(self.to)) as f64;
+            let phase = past * self.phases as f64 / self.to as f64;
+            let (row, between) = (phase as usize, phase.fract() as f32);
+            let taps = |row: usize| &self.table[row * width..(row + 1) * width];
+            let input = &self.held[first as usize * channels..][..width * channels];
+            for c in 0..channels {
+                let near = weighed(taps(row), input, channels, c);
+                out.push(if between == 0.0 {
+                    near
+                } else {
+                    let next = weighed(taps(row + 1), input, channels, c);
+                    near + between * (next - near)
+                });
+            }
+            self.written += 1;
+        }
+        // what no frame to come reads is let go of, a good run at a time
+        let next = u128::from(self.written) * u128::from(self.from) / u128::from(self.to);
+        let past = next as i64 + 1 - self.reach as i64 - self.held_from;
+        let past = past.clamp(0, frames);
+        if past > 4 * width as i64 {
+            self.held.drain(..past as usize * channels);
+            self.held_from += past;
+        }
+    }
+}
+
+/// **How many frames a signal of `frames` at `from` hertz is at `to`**: as
+/// long, to the nearest frame, and never none of one that had some.
+#[must_use]
+pub fn converted(frames: u64, from: f64, to: f64) -> u64 {
+    // whole hertz and exact, so a conversion and whoever counts what it makes
+    // never differ by a frame
+    let (from, to) = (from.max(1.0) as u128, to.max(1.0) as u128);
+    let made = (2 * u128::from(frames) * to + from) / (2 * from);
+    (made as u64).max(u64::from(frames > 0))
+}
+
+/// Channel `c` of `input` weighed by `taps`, summed in eight lanes the
+/// compiler does at once.
+fn weighed(taps: &[f32], input: &[f32], channels: usize, c: usize) -> f32 {
+    let mut lanes = [0.0f32; 8];
+    for (taps, frames) in (taps.as_chunks::<8>().0.iter()).zip(input.chunks_exact(8 * channels)) {
+        for (i, lane) in lanes.iter_mut().enumerate() {
+            *lane += taps[i] * frames[i * channels + c];
+        }
+    }
+    let whole = taps.len() / 8 * 8;
+    let rest: f32 = (whole..taps.len())
+        .map(|i| taps[i] * input[i * channels + c])
+        .sum();
+    lanes.iter().sum::<f32>() + rest
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `frames` of a sine at `hz`, sampled at `rate`.
+    fn tone(hz: f64, rate: f64, frames: usize) -> Vec<f32> {
+        (0..frames)
+            .map(|i| (core::f64::consts::TAU * hz * i as f64 / rate).sin() as f32)
+            .collect()
+    }
+
+    fn taken(from: f64, to: f64, input: &[f32], run: usize) -> Vec<f32> {
+        let mut converter = Converter::new(1, from, to).unwrap();
+        let mut out = Vec::new();
+        input
+            .chunks(run)
+            .for_each(|run| converter.push(run, &mut out));
+        converter.finish(&mut out);
+        assert_eq!(out.len() as u64, converter.frames(input.len() as u64));
+        out
+    }
+
+    /// The largest difference from `expected`, in dB, off both ends.
+    fn off(out: &[f32], expected: &[f32]) -> f32 {
+        let edge = 1_000;
+        let worst = (edge..out.len().min(expected.len()) - edge)
+            .map(|i| (out[i] - expected[i]).abs())
+            .fold(0.0, f32::max);
+        db(worst.max(1e-9))
+    }
+
+    /// **A conversion is the same signal sampled at the other rate**: a tone
+    /// up to near the end of the band is itself, aligned to the frame, in any
+    /// pair of rates and whatever runs it comes in.
+    #[test]
+    fn a_conversion_is_the_signal_at_the_other_rate() {
+        for (from, to) in [
+            (44_100.0, 48_000.0),
+            (48_000.0, 44_100.0),
+            (48_000.0, 96_000.0),
+            (96_000.0, 44_100.0),
+            // more positions than are tabled
+            (44_100.0, 47_999.0),
+        ] {
+            for hz in [100.0, 1_000.0, 0.9 * f64::min(from, to) / 2.0] {
+                let input = tone(hz, from, 12_000);
+                let out = taken(from, to, &input, 777);
+                let error = off(&out, &tone(hz, to, out.len()));
+                assert!(error < -110.0, "{from} to {to} at {hz}: {error} dB");
+            }
+        }
+        let input = tone(500.0, 48_000.0, 5_000);
+        assert_eq!(
+            taken(48_000.0, 44_100.0, &input, 1),
+            taken(48_000.0, 44_100.0, &input, 5_000)
+        );
+    }
+
+    /// **What the lower rate cannot hold is gone**, not folded back, and a
+    /// constant stays that constant.
+    #[test]
+    fn a_conversion_down_leaves_no_alias() {
+        for hz in [22_050.0, 25_000.0, 40_000.0] {
+            let out = taken(96_000.0, 44_100.0, &tone(hz, 96_000.0, 24_000), 4_096);
+            let error = off(&out, &vec![0.0; out.len()]);
+            assert!(error < -120.0, "{hz}: {error} dB");
+        }
+        let flat = taken(48_000.0, 44_100.0, &[0.5; 12_000], 512);
+        assert!(off(&flat, &vec![0.5; flat.len()]) < -120.0);
+    }
+
+    /// Two channels are each their own, and a short or an empty signal is as
+    /// long as it was.
+    #[test]
+    fn channels_are_apart_and_short_signals_keep_their_length() {
+        let (left, right) = (tone(300.0, 48_000.0, 6_000), tone(700.0, 48_000.0, 6_000));
+        let both: Vec<f32> = left
+            .iter()
+            .zip(&right)
+            .flat_map(|(l, r)| [*l, *r])
+            .collect();
+        let mut converter = Converter::new(2, 48_000.0, 44_100.0).unwrap();
+        let mut out = Vec::new();
+        converter.push(&both, &mut out);
+        converter.finish(&mut out);
+        let one = |c: usize| out.iter().skip(c).step_by(2).copied().collect::<Vec<_>>();
+        assert_eq!(one(0), taken(48_000.0, 44_100.0, &left, 6_000));
+        assert_eq!(one(1), taken(48_000.0, 44_100.0, &right, 6_000));
+        assert_eq!(taken(48_000.0, 8_000.0, &[0.25], 1).len(), 1);
+        assert!(taken(48_000.0, 44_100.0, &[], 1).is_empty());
+        assert!(Converter::new(1, 48_000.0, 0.0).is_err());
+        assert!(Converter::new(1, 48_000.0, 44_100.5).is_err());
+    }
 
     /// `n` samples of a sine: amplitude `a`, `cycles` whole cycles over `n`
     /// samples (so it closes on itself), from phase `phase` radians.

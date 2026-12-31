@@ -205,6 +205,9 @@ impl Editing {
         if self.audio_mut(member).is_some_and(AudioEditor::follow_step) {
             ran.effects.push(json!({"kind": "publish"}));
         }
+        if let Some(told) = self.audio_mut(member).and_then(AudioEditor::follow_rate) {
+            ran.effects.push(json!({"kind": "echo", "answer": told}));
+        }
         ran.effects.push(json!({"kind": "resync"}));
         true
     }

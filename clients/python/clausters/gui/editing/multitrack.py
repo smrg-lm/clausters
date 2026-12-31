@@ -1429,7 +1429,8 @@ class MultitrackEditor(Marking, HostedEditor, Counting):
     def render(self, *, scope: str = "session", tap: str = "master",
                destination: str = "file", originals: str = "kept", tail: float = 0.0,
                tracks=None, regions=None, span=None, path=None,
-               format: "str | None" = None, tier: str = "real_time") -> dict:
+               format: "str | None" = None, dither: "str | None" = None,
+               tier: str = "real_time") -> dict:
         """**The multitrack rendered**, by the four axes of Process >
         Render...'s form, in the server's offline render, of what plays:
 
@@ -1461,7 +1462,9 @@ class MultitrackEditor(Marking, HostedEditor, Counting):
 
         ``tail`` renders that many seconds past the end, for what rings on;
         ``format`` is a file's sample format (``"float"``, ``"int24"``,
-        ``"int16"``). ``tier`` says how a region whose pitch is not its speed
+        ``"int16"``), and ``dither`` what a file of ``"int16"`` is rounded
+        with, as `AudioEditor.convert_bit_depth` says it: ``None``,
+        ``"triangular"`` or ``"shaped"``. ``tier`` says how a region whose pitch is not its speed
         is read: ``"real_time"``, as heard (the algorithm
         `clausters.document.Multitrack.real_time_stretch` chose), or
         ``"offline"``, the phase vocoder's offline variant, knowingly not
@@ -1489,15 +1492,19 @@ class MultitrackEditor(Marking, HostedEditor, Counting):
             args["path"] = self._sent(path)
         if format is not None:
             args["format"] = format
+        if dither is not None:
+            args["dither"] = dither
         return dict(self._do("render", **args) or {})
 
-    def mixdown(self, path, *, tail: float = 0.0, format: "str | None" = None) -> dict:
+    def mixdown(self, path, *, tail: float = 0.0, format: "str | None" = None,
+                dither: "str | None" = None) -> dict:
         """**The mix, to one file at** ``path``, from the start to the end of
         the last region and ``tail`` seconds past it: File > Export >
         Mixdown... (`render` of the master over the session)."""
-        return self.render(tail=tail, path=path, format=format)
+        return self.render(tail=tail, path=path, format=format, dither=dither)
 
-    def stems(self, folder, *, tracks=None, format: "str | None" = None) -> dict:
+    def stems(self, folder, *, tracks=None, format: "str | None" = None,
+              dither: "str | None" = None) -> dict:
         """**Each track's part of the mix, a file each** in ``folder``,
         named after its track and aligned from the start: File > Export >
         Stems... over ``tracks``, every track when none are given."""
@@ -1505,7 +1512,7 @@ class MultitrackEditor(Marking, HostedEditor, Counting):
             tracks = list(self.multitrack.tracks) if self.multitrack is not None else []
         return self.render(scope="tracks", tap="through_master",
                            destination="file_per_track", tracks=tracks, path=folder,
-                           format=format)
+                           format=format, dither=dither)
 
     def render_in_place(self, regions, *, tap: str = "clip") -> dict:
         """**``regions`` rendered where they are**, at ``tap``: a region per

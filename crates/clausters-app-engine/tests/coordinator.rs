@@ -1243,3 +1243,170 @@ fn a_takes_channels_are_swapped_averaged_and_spread() {
     assert_close(&client.heard_wide(2), &spread[20..], "undone past a save");
     let _ = std::fs::remove_dir_all(&directory);
 }
+
+/// A sine of `hz` at `rate`, `amplitude` loud.
+fn tone(hz: f64, rate: f64, frames: usize, amplitude: f64) -> Vec<f32> {
+    (0..frames)
+        .map(|i| (amplitude * (std::f64::consts::TAU * hz * i as f64 / rate).sin()) as f32)
+        .collect()
+}
+
+/// The largest difference of two signals, but for `edge` frames at each end.
+fn differ(heard: &[f32], expected: &[f32], edge: usize) -> f32 {
+    assert_eq!(heard.len(), expected.len(), "as long");
+    (edge..heard.len() - edge)
+        .map(|i| (heard[i] - expected[i]).abs())
+        .fold(0.0, f32::max)
+}
+
+/// The rate, the depth and the frames of the file at `path`.
+fn shape(path: &str) -> (u32, String, u64) {
+    let layout = clausters_core::formats::pcm::Layout::open(path).unwrap();
+    let depth = layout.encoding.name().to_string();
+    (layout.sample_rate as u32, depth, layout.frames)
+}
+
+/// **A take resampled is the same sound at another rate**, one step that an
+/// undo takes back: what is placed in it stays at its instant, and a save
+/// writes the rate it is at.
+#[test]
+fn a_take_is_resampled_heard_undone_and_saved() {
+    const LONG: usize = 24_000;
+    let directory = scratch("resample");
+    let mut client = Client::new(&directory);
+    let take = client.take.clone();
+    let opened = tone(1_000.0, SR, LONG, 0.4);
+    write(&take, &opened);
+    client.frames = LONG;
+    client.open_wide(1);
+    let act = |call: Value| json!({"verb": "act", "call": call, "window": true});
+    let markers = json!({"verb": "setmarkers", "markers": [[0.25, "half", null]]});
+    client.run(act(markers), None).unwrap();
+    client
+        .gesture(1, "selection", &[json!(12_000), json!(6_000), json!(true)])
+        .unwrap();
+    let shown = client.binding();
+    assert_eq!(shown["span"], json!([0.25, 0.375]));
+
+    client.said.clear();
+    client
+        .run(act(json!({"verb": "resample", "rate": 44_100})), None)
+        .unwrap();
+    assert!(client.published(), "the ruler and the status bar are new");
+    let made = tone(1_000.0, 44_100.0, 22_050, 0.4);
+    assert!(differ(&client.heard_wide(1), &made, 500) < 2e-6);
+    let after = client.binding();
+    assert_eq!(after["rate"], 44_100.0);
+    assert_eq!(after["frames"], 22_050);
+    for i in 0..2 {
+        let at = |of: &Value| of["span"][i].as_f64().unwrap();
+        let moved = (at(&after) - at(&shown)).abs() * 44_100.0;
+        assert!(moved <= 0.501, "selected at the same instants: {moved}");
+    }
+
+    // an edit after it counts at the new rate, over what the last one left
+    client.gesture(2, "cut", &[json!(0), json!(2_205)]).unwrap();
+    assert!(differ(&client.heard_wide(1), &made[2_205..], 500) < 2e-6);
+    client.verb(3, "undo").unwrap();
+    client.said.clear();
+    client.verb(4, "undo").unwrap();
+    assert!(client.published(), "the ruler of the rate there was");
+    let told = client
+        .said
+        .iter()
+        .filter(|e| e.contains("view_len"))
+        .count();
+    assert_eq!(told, 1, "where the view is, in the frames there were");
+    assert_close(&client.heard_wide(1), &opened, "as it was opened");
+    assert_eq!(client.binding()["rate"], SR);
+    client.verb(5, "redo").unwrap();
+    assert!(differ(&client.heard_wide(1), &made, 500) < 2e-6);
+
+    let path = directory.join("saved.wav").to_string_lossy().into_owned();
+    client.save(&path).unwrap();
+    assert_eq!(shape(&path), (44_100, "float".into(), 22_050));
+    let points = clausters_core::formats::pcm::cue_points(&path);
+    assert_eq!(points, [(11_025, "half".to_string())]);
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+/// **A save writes the rate, the depth and the dither it is asked for**, and
+/// the take stays as it is; a dither of a depth that takes none is refused,
+/// and writes nothing.
+#[test]
+fn a_save_converts_the_file_and_leaves_the_take() {
+    const LONG: usize = 24_000;
+    let directory = scratch("save-as");
+    let mut client = Client::new(&directory);
+    let take = client.take.clone();
+    let opened = tone(1_000.0, SR, LONG, 0.4);
+    write(&take, &opened);
+    client.frames = LONG;
+    client.open_wide(1);
+    let markers = json!({"verb": "setmarkers", "markers": [[0.25, "half", null]]});
+    client
+        .run(json!({"verb": "act", "call": markers}), None)
+        .unwrap();
+    let path = directory.join("cd.wav").to_string_lossy().into_owned();
+    let request = |format: &str, dither: &str| {
+        json!({"verb": "save", "request": {"path": path, "format": format,
+            "sample_rate": 44_100, "dither": dither}})
+    };
+    for wide in ["int24", "int32", "float", "double"] {
+        let refused = client.run(request(wide, "shaped"), None).unwrap_err();
+        assert!(refused.contains("16 and 8 bits"), "{refused}");
+    }
+    assert!(!std::path::Path::new(&path).exists(), "nothing was written");
+    client.run(request("int16", "shaped"), None).unwrap();
+    assert_eq!(shape(&path), (44_100, "int16".into(), 22_050));
+    let made = tone(1_000.0, 44_100.0, 22_050, 0.4);
+    let off = differ(&read(&path), &made, 500) * 32_768.0;
+    assert!((1.0..12.0).contains(&off), "dithered, by {off} steps");
+    let points = clausters_core::formats::pcm::cue_points(&path);
+    assert_eq!(points, [(11_025, "half".to_string())]);
+    assert_close(&client.heard_wide(1), &opened, "the take");
+    let after = client.binding();
+    assert_eq!(
+        (&after["rate"], &after["dirty"]),
+        (&json!(SR), &json!(false))
+    );
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+/// **A take converted to fewer bits is heard in them**, one step that an undo
+/// takes back, and is what its next save writes, sample for sample.
+#[test]
+fn a_take_converted_to_fewer_bits_is_heard_in_them() {
+    let directory = scratch("depth");
+    let mut client = Client::new(&directory);
+    client.open_wide(1);
+    let opened = client.heard_wide(1);
+    let act = |format: &str, dither: Value| {
+        json!({"verb": "act", "call": {"verb": "convert_bit_depth",
+            "format": format, "dither": dither}})
+    };
+    client.run(act("int8", Value::Null), None).unwrap();
+    let steps =
+        |of: &[f32]| -> Vec<f32> { of.iter().map(|s| (s * 128.0).round() / 128.0).collect() };
+    let eight = client.heard_wide(1);
+    assert_close(&eight, &steps(&opened), "in 8 bits");
+    client.verb(1, "undo").unwrap();
+    assert_close(&client.heard_wide(1), &opened, "whole again");
+
+    client.run(act("int8", json!("triangular")), None).unwrap();
+    let dithered = client.heard_wide(1);
+    assert_close(&dithered, &steps(&dithered), "still steps of 8 bits");
+    assert_ne!(dithered, eight, "with its noise");
+    // the depth it is in is what a save writes where it names none
+    let path = directory.join("eight.wav").to_string_lossy().into_owned();
+    client
+        .run(json!({"verb": "save", "request": {"path": path}}), None)
+        .unwrap();
+    assert_eq!(shape(&path).1, "int8");
+    assert_eq!(read(&path), dithered);
+    // and one that keeps every bit renders nothing
+    let renders = client.renders("depth-0");
+    client.run(act("int24", Value::Null), None).unwrap();
+    assert_eq!(client.renders("depth-0"), renders);
+    let _ = std::fs::remove_dir_all(&directory);
+}

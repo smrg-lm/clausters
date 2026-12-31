@@ -26,6 +26,7 @@
 //! same add actions and the same order, so replacing that client's applier
 //! with this one changes nothing a server can see.
 
+use clausters_core::dsp::dither::Dither;
 use std::collections::HashMap;
 
 use clausters_core::wire::ids::{IdError, IdSpaces, Space};
@@ -209,6 +210,25 @@ impl Step {
         }
     }
 
+    /// This step, a render, writing its file at `rate` ([`Render::to_rate`]).
+    #[must_use]
+    pub fn at_rate(mut self, rate: f64) -> Step {
+        if let Step::Render(render) = &mut self {
+            render.to_rate = (rate != render.rate).then_some(rate);
+        }
+        self
+    }
+
+    /// This step, a render, writing its file through `dither`
+    /// ([`Render::dither`]).
+    #[must_use]
+    pub fn dithered(mut self, dither: Dither) -> Step {
+        if let Step::Render(render) = &mut self {
+            render.dither = dither;
+        }
+        self
+    }
+
     /// This step, a render, as part `part` of the `of` its work is made in.
     #[must_use]
     pub fn as_part(mut self, part: u64, of: u64) -> Step {
@@ -276,6 +296,13 @@ pub struct Render {
     pub channels: usize,
     /// The output's sample format (`int16`, `int24`, `float`).
     pub format: String,
+    /// **The sample rate of the file it writes**, where it is another than
+    /// the render's: what is rendered is taken to it on its way to the file
+    /// (`clausters_core::dsp::resample::Converter`). `None` for the render's.
+    pub to_rate: Option<f64>,
+    /// **What its samples are rounded to the format with**
+    /// (`clausters_core::dsp::dither`), after any change of rate.
+    pub dither: Dither,
     /// **What the render is for**, as its progress is shown: the words of the
     /// verb that asked for it ("Reverse"). Empty where none did.
     pub label: String,
@@ -1163,6 +1190,8 @@ pub fn steps_json(steps: &[Step]) -> Value {
                     "rate": render.rate,
                     "channels": render.channels,
                     "format": render.format,
+                    "to_rate": render.to_rate,
+                    "dither": render.dither,
                     "label": render.label,
                     "part": [render.part.0, render.part.1],
                 }}),
@@ -1294,6 +1323,12 @@ pub fn steps_from_json(steps: &Value) -> Vec<Step> {
                         .and_then(Value::as_str)
                         .unwrap_or("float")
                         .to_string(),
+                    to_rate: render.get("to_rate").and_then(Value::as_f64),
+                    dither: render
+                        .get("dither")
+                        .cloned()
+                        .and_then(|dither| serde_json::from_value(dither).ok())
+                        .unwrap_or_default(),
                     label: render
                         .get("label")
                         .and_then(Value::as_str)

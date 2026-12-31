@@ -9,6 +9,7 @@ use crate::application::{
     operations::{Result as OperationResult, Ticket},
     services::Application,
 };
+use crate::audio::FileFormat;
 use audio::operations::{Command, Request};
 
 /// **One call of an audio member's operations**: one prepared from its
@@ -39,13 +40,13 @@ pub(crate) enum AudioCommand {
     Open,
     Save {
         path: Option<String>,
-        #[serde(default = "float_format")]
-        format: String,
+        #[serde(flatten)]
+        written: FileFormat,
     },
     Write {
         path: String,
-        #[serde(default = "float_format")]
-        format: String,
+        #[serde(flatten)]
+        written: FileFormat,
     },
     Analyze,
     /// The region selected rendered alone, to be heard.
@@ -58,9 +59,6 @@ pub(crate) enum AudioCommand {
     Restore {
         payload: Value,
     },
-}
-fn float_format() -> String {
-    "float".into()
 }
 
 /// The ids an operation's repair hands back, once its recovery settled.
@@ -311,6 +309,14 @@ impl Editing {
             "channel_matrix" => {
                 let matrix = vec![request["matrix"].clone()];
                 Command::Continue(editor.goes_on("channel_matrix", matrix))
+            }
+            // the take at another sample rate, and in another bit depth
+            "resample" => {
+                Command::Continue(editor.goes_on("resample", vec![request["rate"].clone()]))
+            }
+            "convert_bit_depth" => {
+                let chosen = vec![request["format"].clone(), request["dither"].clone()];
+                Command::Continue(editor.goes_on("convert_bit_depth", chosen))
             }
             "continue" => Command::Continue(serde_json::from_value(request.clone()).ok()?),
             _ => return None,
@@ -795,13 +801,13 @@ impl Editing {
             OperationCall::Prepare { member, command } => {
                 let command = match command {
                     AudioCommand::Open => Command::Open,
-                    AudioCommand::Save { path, format } => Command::Save {
+                    AudioCommand::Save { path, written } => Command::Save {
                         target: path,
-                        format,
+                        written,
                     },
-                    AudioCommand::Write { path, format } => Command::Write {
+                    AudioCommand::Write { path, written } => Command::Write {
                         target: path,
-                        format,
+                        written,
                     },
                     AudioCommand::Analyze => Command::Analyze,
                     AudioCommand::HearRegion => Command::Isolate(audio::Use::Hear),

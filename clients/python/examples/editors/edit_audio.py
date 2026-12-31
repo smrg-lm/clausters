@@ -340,6 +340,23 @@ def other_channels(wide):
 
 
 # %% [markdown]
+# ## Another sample rate, and fewer bits
+#
+# Process -> Resample... takes the whole take to another rate, and Process ->
+# Convert bit depth... to another depth, which is heard from then on; each is
+# one step. File -> Save As... asks for the same of the file alone, and leaves
+# the take as it is. 16 and 8 bits can be rounded with a dither, and its noise
+# shaped to where the ear hears least; the field is disabled in any other depth.
+
+# %%
+def for_a_cd(wide):
+    """The take written as a CD has it, then the take itself in 8 bits, whose
+    noise is heard as it plays; Ctrl+Z puts it back."""
+    wide.save(OUT / "edit_audio_cd.wav", sample_format="int16", sample_rate=44_100, dither="shaped")
+    wide.convert_bit_depth("int8", dither="triangular")
+
+
+# %% [markdown]
 # ## A region of the spectrum
 #
 # Over the spectrogram a drag can select frequencies too: the keys 1 to 4 take

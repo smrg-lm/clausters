@@ -2,6 +2,7 @@
 //! coordinator starts it -- read once from the door's JSON, where a window
 //! or a client says it.
 
+use crate::audio::FileFormat;
 use crate::audio::shift::Shift;
 use serde::Deserialize;
 
@@ -30,16 +31,17 @@ pub(crate) enum AudioAction {
     Verb {
         call: Value,
     },
-    /// The file in focus saved, at `path` or its own, in `format`.
+    /// The file in focus saved, at `path` or its own, as `written` says.
     Save {
         path: Option<String>,
-        format: String,
+        written: FileFormat,
     },
-    /// **What the file in focus holds now, written to `path`** in `format`,
+    /// **What the file in focus holds now, written to `path`** as
+    /// `written` says,
     /// the document left as it was: a client's read of the samples.
     Write {
         path: String,
-        format: String,
+        written: FileFormat,
     },
     /// **The statistics of what the file in focus holds now**, measured
     /// and shown in the inspector, the document left as it was.
@@ -142,17 +144,20 @@ impl AudioAction {
                 struct Request {
                     #[serde(default)]
                     path: Option<String>,
-                    #[serde(default)]
-                    format: Option<String>,
+                    #[serde(flatten)]
+                    written: FileFormat,
                 }
-                let request = serde_json::from_value::<Request>(action["request"].clone())
-                    .unwrap_or(Request {
+                let request = match &action["request"] {
+                    Value::Null => Request {
                         path: None,
-                        format: None,
-                    });
+                        written: FileFormat::default(),
+                    },
+                    request => serde_json::from_value::<Request>(request.clone())
+                        .map_err(|why| why.to_string())?,
+                };
                 AudioAction::Save {
                     path: request.path,
-                    format: request.format.unwrap_or_else(|| "float".into()),
+                    written: request.written,
                 }
             }
             "write" => AudioAction::Write {
@@ -161,10 +166,8 @@ impl AudioAction {
                     .filter(|p| !p.is_empty())
                     .ok_or("a read is written to a path")?
                     .to_string(),
-                format: action["request"]["format"]
-                    .as_str()
-                    .unwrap_or("float")
-                    .to_string(),
+                written: serde_json::from_value(action["request"].clone())
+                    .map_err(|why| why.to_string())?,
             },
             "operation" => AudioAction::Operation {
                 command: match action.get("command").filter(|c| !c.is_null()) {

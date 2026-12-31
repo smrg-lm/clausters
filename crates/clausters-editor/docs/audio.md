@@ -300,6 +300,42 @@ each is one step of the history: an undo brings back the channels there were.
 
 A save writes as many channels as the take has then.
 
+## Sample rate and bit depth
+
+Both can be changed in two places, which do different things.
+
+**In the take**, from the Process menu, for the whole of it and in one step of
+the history:
+
+- **Process → Resample...** asks for a sample rate, any whole number of hertz.
+  The take is the same sound and lasts as long; what the new rate cannot hold
+  is taken out, not folded back as an alias. The cursor, the selection and the
+  markers stay where they were in time.
+- **Process → Convert bit depth...** asks for a depth and, in 16 and 8 bits, a
+  dither. What you hear from then on is what the file will hold, and the next
+  save writes that depth. A depth in floating point changes no sample.
+
+**In the file alone**, from **File → Save As...**, which asks for the same
+three things after the path. The file is written converted and the take you are
+editing stays as it is; **Save** then writes the file the same way again.
+
+### Dither and noise shaping
+
+Rounding to 16 or 8 bits adds an error that follows the sound, heard as
+distortion in quiet passages and at the end of a fade. A dither is a faint noise
+that takes its place:
+
+- **None** rounds each sample to the nearest step. It is right for a file that
+  was in that depth already and was only cut or joined, whose samples then do
+  not change.
+- **Triangular** adds a steady noise and leaves no distortion.
+- **Noise shaped** moves that noise to the frequencies the ear hears least. It
+  measures louder and is heard less. Use it for the last version of a file and
+  not for one that will be edited again.
+
+24 and 32 bits and floating point need no dither, and the option is disabled
+while one of them is chosen.
+
 ## Processes
 
 **Process → Reverse** reverses the selection. A process acts on what is
@@ -352,8 +388,8 @@ status line names. Save a preset of a setting you want back.
 **File → New...** asks the sample rate, the number of channels and the bit
 depth (64 or 32-bit float, 32, 24, 16 or 8-bit), and adds an empty file to the
 list: a paste or a drawn stroke puts samples in it. **Save** writes the file in
-the depth it was made or opened in; **Save As...** asks the depth again, after
-the path. A file whose depth no file is written in (a 20-bit FLAC) is saved in
+the depth it was made or opened in; **Save As...** asks the sample rate, the
+depth and the [dither](#dither-and-noise-shaping) after the path. A file whose depth no file is written in (a 20-bit FLAC) is saved in
 the narrowest depth that holds it, and one that states none (an MP3) in 32-bit
 float. A take is written as WAV and nothing else, so Save on an AIFF, a FLAC or
 a compressed file asks where, offering its name as a `.wav` beside it.

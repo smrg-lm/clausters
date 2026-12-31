@@ -184,11 +184,13 @@ pub fn render_while(
         aligned: true,
         ..RenderConfig::default()
     };
+    // the rate of the file, which the measures are of too
+    let rate = job.to_rate.unwrap_or(job.rate);
     let mut writer = if job.path.is_empty() {
         None
     } else {
         Some(
-            clausters::dsp::pcm::Writer::create(&job.path, cfg.channels, job.rate, &job.format)
+            clausters::dsp::pcm::Writer::create(&job.path, cfg.channels, rate, &job.format)
                 .map_err(|e| failed(&job.path, e))?,
         )
     };
@@ -213,31 +215,39 @@ pub fn render_while(
     let mut measure = (!job.peaks.is_empty())
         .then(|| clausters_core::analysis::peaks::measure::Measure::new(cfg.channels));
     let mut statistics = (!job.statistics.is_empty())
-        .then(|| clausters_core::analysis::statistics::Statistics::new(cfg.channels, job.rate));
+        .then(|| clausters_core::analysis::statistics::Statistics::new(cfg.channels, rate));
     // **The lists it reads, read by this application**: each fed into its
     // buffers by a take's reader, the one that feeds the engine it plays
     // on, for as long as the render runs
     let (_feeds, buffers) = fed(&job.reads)?;
+    let mut finish = Finish::of(job, cfg.channels)?;
+    let encoding = clausters_core::formats::pcm::Encoding::named(&job.format)?;
+    let mut held = Vec::new();
+    let mut write = |samples: &[f32]| -> Result<(), String> {
+        if let Some(writer) = writer.as_mut() {
+            writer.write(samples)?;
+        }
+        // the picture is of the file; the measures say what it cut
+        if let Some(measure) = measure.as_mut() {
+            held.clear();
+            held.extend(samples.iter().map(|s| encoding.held(*s)));
+            measure.push(&held);
+        }
+        if let Some(statistics) = statistics.as_mut() {
+            statistics.push(samples);
+        }
+        Ok(())
+    };
     let stats = render_into_while(
         &score,
         &cfg,
         buffers,
         live,
-        |chunk: &[f32]| {
-            if let Some(writer) = writer.as_mut() {
-                writer.write(chunk)?;
-            }
-            if let Some(measure) = measure.as_mut() {
-                measure.push(chunk);
-            }
-            if let Some(statistics) = statistics.as_mut() {
-                statistics.push(chunk);
-            }
-            Ok(())
-        },
+        |chunk: &[f32]| write(finish.run(chunk)),
         progress,
     )
     .map_err(|e| failed(&job.path, e))?;
+    write(finish.end()).map_err(|e| failed(&job.path, e))?;
     if let Some(writer) = writer {
         writer.finalize().map_err(|e| failed(&job.path, e))?;
     }
@@ -253,6 +263,62 @@ pub fn render_while(
             .map_err(|e| failed(&job.statistics, e))?;
     }
     Ok(stats)
+}
+
+/// **What a render's samples go through on their way to its file**: taken to
+/// the file's rate, then rounded to its format through its dither. What the
+/// file holds is what is measured.
+struct Finish {
+    converter: Option<clausters_core::dsp::resample::Converter>,
+    quantizer: Option<clausters_core::dsp::dither::Quantizer>,
+    made: Vec<f32>,
+}
+
+impl Finish {
+    fn of(job: &Render, channels: usize) -> Result<Finish, String> {
+        let rate = job.to_rate.unwrap_or(job.rate);
+        Ok(Finish {
+            converter: (job.to_rate)
+                .map(|to| clausters_core::dsp::resample::Converter::new(channels, job.rate, to))
+                .transpose()?,
+            quantizer: clausters_core::dsp::dither::Quantizer::new(
+                job.dither,
+                &job.format,
+                channels,
+                rate,
+            ),
+            made: Vec::new(),
+        })
+    }
+
+    /// What the next `samples` rendered are in the file.
+    fn run<'a>(&'a mut self, samples: &'a [f32]) -> &'a [f32] {
+        if self.converter.is_none() && self.quantizer.is_none() {
+            return samples;
+        }
+        self.made.clear();
+        match self.converter.as_mut() {
+            Some(converter) => converter.push(samples, &mut self.made),
+            None => self.made.extend_from_slice(samples),
+        }
+        self.rounded()
+    }
+
+    /// What is left once everything was rendered.
+    fn end(&mut self) -> &[f32] {
+        self.made.clear();
+        if let Some(converter) = self.converter.as_mut() {
+            converter.finish(&mut self.made);
+        }
+        self.rounded()
+    }
+
+    fn rounded(&mut self) -> &[f32] {
+        if let Some(quantizer) = self.quantizer.as_mut() {
+            quantizer.run(&mut self.made);
+        }
+        &self.made
+    }
 }
 
 /// **The readers of `reads`**, and the buffers they feed: one mono buffer
@@ -458,6 +524,8 @@ mod tests {
             rate: 48_000.0,
             channels: 2,
             format: "float".into(),
+            to_rate: None,
+            dither: Default::default(),
             label: String::new(),
             part: clausters_editing::apply::WHOLE,
         };
@@ -599,6 +667,8 @@ mod tests {
             rate: 48_000.0,
             channels: 2,
             format: "float".into(),
+            to_rate: None,
+            dither: Default::default(),
             label: String::new(),
             part: clausters_editing::apply::WHOLE,
         };

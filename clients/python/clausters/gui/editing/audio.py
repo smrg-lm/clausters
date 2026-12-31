@@ -27,6 +27,13 @@ from .hosted import HostedEditor, _Held
 _NO_FILE = "no file is open"
 
 
+def _written(sample_format: "str | None", sample_rate: "int | None",
+             dither: "str | None") -> dict:
+    """What a file is asked to be written in, saying only what was given."""
+    asked = {"format": sample_format, "sample_rate": sample_rate, "dither": dither}
+    return {name: value for name, value in asked.items() if value is not None}
+
+
 class AudioTransport:
     """**The audio editor's transport**, as a script plays it: the verbs and
     the span a server's `clausters.defs.Transport` has, in the take's
@@ -242,6 +249,29 @@ class AudioEditor(HostedEditor):
                 for row in matrix]
         return self._edit("channel_matrix", matrix=rows)
 
+    def resample(self, rate: int) -> bool:
+        """**Take the whole take to another sample rate**, in whole hertz: the
+        same sound, as long, with what the new rate cannot hold taken out
+        rather than folded back. The cursor, the selection and the markers
+        stay at their instants, and a save writes the rate it is at. The
+        window's ``resample``, which asks for the rate. Raises `ValueError`
+        for no rate; answers whether the take changed."""
+        return self._edit("resample", rate=float(rate))
+
+    def convert_bit_depth(self, sample_format: str, *, dither: "str | None" = None) -> bool:
+        """**Take the whole take's samples to another bit depth**, one of
+        `save`'s, and make it the one a save writes: the window's
+        ``convert_bit_depth``. An integer depth is heard as it will be in the
+        file; a float one keeps every sample, since the take is held in 32-bit
+        float.
+
+        ``dither`` is what 16 and 8 bits are rounded with: ``None``, each
+        sample to its nearest step; ``"triangular"``, a noise that leaves no
+        distortion; ``"shaped"``, the same noise moved to where the ear hears
+        least. Raises `ValueError` for a dither with any other depth, which
+        takes none; answers whether the take changed."""
+        return self._edit("convert_bit_depth", format=str(sample_format), dither=dither)
+
     # ---- the history: the order of the file in focus ----
 
     def undo(self) -> bool:
@@ -358,27 +388,33 @@ class AudioEditor(HostedEditor):
         written leaves it clean."""
         return bool(self._call("binding").get("dirty"))
 
-    def save(self, path: "str | None" = None, *, sample_format: str = "float") -> str:
+    def save(self, path: "str | None" = None, *, sample_format: "str | None" = None,
+             sample_rate: "int | None" = None, dither: "str | None" = None) -> str:
         """**Write the take as the edits have left it**: over the file it was
         opened from, or, given a ``path``, there, which a later `save` then
         writes over. Ctrl+S in the window is the same save. ``sample_format``
         is ``"float"``, ``"double"``, ``"int32"``, ``"int24"``, ``"int16"``
-        or ``"int8"``. Answers the path written,
-        once the file is whole.
+        or ``"int8"``; with none, the depth the take was converted to
+        (`convert_bit_depth`), or ``"float"``. ``sample_rate`` is the file's,
+        the take's when none is given, and ``dither`` what 16 and 8 bits are
+        rounded with (`convert_bit_depth`): both are of the file, and the take
+        stays as it is. Answers the path written, once the file is whole.
         With no ``path``, a file another program changed since it was read,
         or one holding more than this writes, is not written over: the save
         raises an error that says why, and naming the path, this one
         included, writes it.
 
         Raises:
-            ValueError: the format is not one of those.
+            ValueError: the format is not one of those, or it takes no
+                dither.
         """
-        request = {"format": str(sample_format)}
+        request = _written(sample_format, sample_rate, dither)
         if path is not None:
             request["path"] = self._sent(path)
         return str(self._do("save", request=request)["destination"]["path"])
 
-    def read(self, path: "str | None" = None, *, sample_format: str = "float"):
+    def read(self, path: "str | None" = None, *, sample_format: str = "float",
+             sample_rate: "int | None" = None, dither: "str | None" = None):
         """**What the file in focus holds now, whole, and its version**:
         ``(sound_file, version)``, the take as the edits have left it written
         to a sound file, the document left as it was -- its file, its dirty
@@ -387,8 +423,8 @@ class AudioEditor(HostedEditor):
 
         Written at ``path``, a file the take does not read, or, with none,
         in the host's folder for reads, which lasts as long as the host does
-        (name a ``path`` to keep it). ``sample_format`` is `save`'s. What
-        every application's editor answers (`HostedEditor.read`).
+        (name a ``path`` to keep it). ``sample_format``, ``sample_rate`` and
+        ``dither`` are `save`'s. What every application's editor answers (`HostedEditor.read`).
 
         Raises:
             ValueError: the format is not one of `save`'s, or ``path`` is a
@@ -396,7 +432,7 @@ class AudioEditor(HostedEditor):
         """
         from ...soundfile import SoundFile
 
-        request = {"format": str(sample_format)}
+        request = _written(sample_format, sample_rate, dither)
         if path is not None:
             request["path"] = self._sent(path)
         wrote = self._do("write", request=request)["destination"]

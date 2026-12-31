@@ -228,6 +228,22 @@ export interface AudioEditorOptions {
     chrome?: boolean;
 }
 
+/** What a file is asked to be written in; what is left out is the take's. */
+export interface FileFormat {
+    /** `"float"`, `"double"`, `"int32"`, `"int24"`, `"int16"` or `"int8"`. */
+    sampleFormat?: string;
+    /** Its sample rate, in whole hertz. */
+    sampleRate?: number;
+    /** What 16 and 8 bits are rounded with: `"triangular"` or `"shaped"`. */
+    dither?: string | null;
+}
+
+/** `asked` as the request says it, saying only what was given. */
+function written({ sampleFormat, sampleRate, dither }: FileFormat): Record<string, unknown> {
+    const said = { format: sampleFormat, sample_rate: sampleRate, dither };
+    return Object.fromEntries(Object.entries(said).filter(([, value]) => value !== undefined && value !== null));
+}
+
 /**
  * **The audio editor the GUI host holds, and this script its handler.**
  *
@@ -370,6 +386,33 @@ export class AudioEditor extends HostedEditor {
         return this.editAct("channel_matrix", { matrix: rows });
     }
 
+    /**
+     * **Take the whole take to another sample rate**, in whole hertz: the same
+     * sound, as long, with what the new rate cannot hold taken out rather than
+     * folded back. The cursor, the selection and the markers stay at their
+     * instants, and a save writes the rate it is at. The window's `resample`,
+     * which asks for the rate. Rejects with a `RangeError` for no rate;
+     * resolves whether the take changed.
+     */
+    resample(rate: number): Promise<boolean> { return this.editAct("resample", { rate: Number(rate) }); }
+
+    /**
+     * **Take the whole take's samples to another bit depth**, one of
+     * {@link AudioEditor.save}'s, and make it the one a save writes: the
+     * window's `convert_bit_depth`. An integer depth is heard as it will be in
+     * the file; a float one keeps every sample, since the take is held in
+     * 32-bit float.
+     *
+     * `dither` is what 16 and 8 bits are rounded with: `null`, each sample to
+     * its nearest step; `"triangular"`, a noise that leaves no distortion;
+     * `"shaped"`, the same noise moved to where the ear hears least. Rejects
+     * with a `RangeError` for a dither with any other depth, which takes none;
+     * resolves whether the take changed.
+     */
+    convertBitDepth(sampleFormat: string, { dither = null }: { dither?: string | null } = {}): Promise<boolean> {
+        return this.editAct("convert_bit_depth", { format: String(sampleFormat), dither });
+    }
+
     // ---- the history: the order of the file in focus ----
 
     /** Step the file in focus back one edit. Answers whether anything was undone. */
@@ -504,15 +547,19 @@ export class AudioEditor extends HostedEditor {
      * **Write the take as the edits have left it**: over the file it was
      * opened from, or, given a `path`, there, which a later `save` then writes
      * over. Ctrl+S in the window is the same save. `sampleFormat` is
-     * `"float"`, `"double"`, `"int32"`, `"int24"`, `"int16"` or `"int8"`.
-     * Resolves to the path written, once
-     * the file is whole; rejects with a `RangeError` for another format. With no `path`, a file another program changed since it was
-     * read, or one holding more than this writes, is not written over and
-     * the save rejects saying why: naming the path, this one included,
-     * writes it.
+     * `"float"`, `"double"`, `"int32"`, `"int24"`, `"int16"` or `"int8"`; with
+     * none, the depth the take was converted to
+     * ({@link AudioEditor.convertBitDepth}), or `"float"`. `sampleRate` is the
+     * file's, the take's when none is given, and `dither` what 16 and 8 bits
+     * are rounded with: both are of the file, and the take stays as it is.
+     * Resolves to the path written, once the file is whole; rejects with a
+     * `RangeError` for another format, or for a dither it takes none of. With
+     * no `path`, a file another program changed since it was read, or one
+     * holding more than this writes, is not written over and the save rejects
+     * saying why: naming the path, this one included, writes it.
      */
-    async save({ path, sampleFormat = "float" }: { path?: string; sampleFormat?: string } = {}): Promise<string> {
-        const request: Record<string, unknown> = { format: String(sampleFormat) };
+    async save({ path, ...asked }: { path?: string } & FileFormat = {}): Promise<string> {
+        const request = written(asked);
         if (path !== undefined) request.path = this.sent(path);
         const answer = await this.act("save", { request });
         return String(answer.destination.path);
@@ -527,12 +574,12 @@ export class AudioEditor extends HostedEditor {
      *
      * Written at `path`, a file the take does not read, or, with none, in the
      * host's folder for reads, which lasts as long as the host does (name a
-     * `path` to keep it). `sampleFormat` is {@link AudioEditor.save}'s. What
-     * every application's editor answers ({@link HostedEditor.read}). A path
+     * `path` to keep it). `sampleFormat`, `"float"` when none is given,
+     * `sampleRate` and `dither` are {@link AudioEditor.save}'s. What every application's editor answers ({@link HostedEditor.read}). A path
      * in a page names its own storage.
      */
-    override async read({ path, sampleFormat = "float" }: { path?: string; sampleFormat?: string } = {}): Promise<[SoundFile, number]> {
-        const request: Record<string, unknown> = { format: String(sampleFormat) };
+    override async read({ path, sampleFormat = "float", sampleRate, dither }: { path?: string } & FileFormat = {}): Promise<[SoundFile, number]> {
+        const request = written({ sampleFormat, sampleRate, dither });
         if (path !== undefined) request.path = this.sent(path);
         const wrote = (await this.act("write", { request })).destination;
         const held = new SoundFile(

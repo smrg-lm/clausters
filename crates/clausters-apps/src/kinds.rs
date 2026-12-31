@@ -8,6 +8,7 @@
 //! own names.
 
 use crate::forms::FileType;
+use clausters_core::dsp::dither::Dither;
 
 /// A WAV file: what a take is written as.
 pub const WAV: FileType = FileType::new("WAV", &["wav", "wave"]);
@@ -107,6 +108,30 @@ pub const FORMATS: [(&str, &str); 6] = [
     ("16-bit", "int16"),
     ("8-bit", "int8"),
 ];
+
+/// **What a depth of 16 or 8 bits is rounded with**, as every form that
+/// chooses a depth shows it ([`clausters_core::dsp::dither`]).
+pub const DITHERS: [(&str, Dither); 3] = [
+    ("None", Dither::None),
+    ("Triangular", Dither::Triangular),
+    ("Noise shaped", Dither::Shaped),
+];
+/// The words of [`DITHERS`].
+pub const DITHER_WORDS: [&str; 3] = [DITHERS[0].0, DITHERS[1].0, DITHERS[2].0];
+
+/// The dither a form's field shows as `word`, and none for any other.
+#[must_use]
+pub fn dither_of(word: &str) -> Dither {
+    let held = DITHERS.iter().find(|(w, _)| *w == word);
+    held.map_or(Dither::None, |(_, dither)| *dither)
+}
+
+/// The words a form's field shows `dither` as.
+#[must_use]
+pub fn dither_word(dither: Dither) -> &'static str {
+    let held = DITHERS.iter().find(|(_, d)| *d == dither);
+    held.map_or(DITHERS[0].0, |(word, _)| word)
+}
 
 /// The 32-bit float sample format, as a save names it.
 pub const FLOAT: &str = "float";

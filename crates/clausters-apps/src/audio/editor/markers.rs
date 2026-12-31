@@ -162,13 +162,14 @@ impl AudioEditor {
     }
 
     /// **The markers as the take's file keeps them**: each its frame and
-    /// its name (empty for none), in the order of their frames.
-    pub(super) fn cue_points(&self) -> Vec<(u64, String)> {
-        let rate = self.file.rate;
+    /// its name (empty for none), in the order of their frames, in a file
+    /// written at `rate`.
+    pub(super) fn cue_points(&self, rate: f64) -> Vec<(u64, String)> {
+        let end = clausters_core::dsp::resample::converted(self.length(), self.file.rate, rate);
         let mut points: Vec<(u64, String)> = (self.file.contents.markers.iter())
             .map(|m| {
                 (
-                    (secs_to_samples(m.at.0, rate).max(0) as u64).min(self.length()),
+                    (secs_to_samples(m.at.0, rate).max(0) as u64).min(end),
                     m.name.clone().unwrap_or_default(),
                 )
             })

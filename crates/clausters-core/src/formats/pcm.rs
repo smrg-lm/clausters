@@ -76,6 +76,23 @@ impl Encoding {
         }
     }
 
+    /// **What a file in it holds of `sample`**: the nearest it can say, and
+    /// no more than full scale in the formats of integers.
+    #[must_use]
+    pub fn held(self, sample: f32) -> f32 {
+        let of = |bits: u16| {
+            let steps = f64::from(quantize(sample, bits)) / 2.0f64.powi(i32::from(bits) - 1);
+            steps as f32
+        };
+        match self {
+            Encoding::U8 => of(8),
+            Encoding::I16 => of(16),
+            Encoding::I24 | Encoding::I24In4 => of(24),
+            Encoding::I32 => of(32),
+            Encoding::F32 | Encoding::F64 => sample,
+        }
+    }
+
     /// **Its name in the writing family**, the one [`Encoding::named`]
     /// reads back.
     pub fn name(self) -> &'static str {

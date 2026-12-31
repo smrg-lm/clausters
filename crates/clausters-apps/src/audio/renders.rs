@@ -276,6 +276,8 @@ fn render(
         rate,
         channels: channels as usize,
         format: out.format.clone(),
+        to_rate: None,
+        dither: Default::default(),
         label: out.label.clone(),
         peaks: out.peaks.clone(),
         statistics: out.statistics.clone(),

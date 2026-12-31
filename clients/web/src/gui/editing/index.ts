@@ -62,7 +62,7 @@ export type {
     PageInfo, PageOptions, PageSetup, ScoreEditorOptions, TextOptions,
 } from "./score.ts";
 export type {
-    AudioEditorOptions, ListeningSettings, RegionStatistics, SpectralRegion, SpectralSettings,
+    AudioEditorOptions, FileFormat, ListeningSettings, RegionStatistics, SpectralRegion, SpectralSettings,
     SpectrogramSettings,
 } from "./audio.ts";
 export type { Drawing } from "./application.ts";

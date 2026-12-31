@@ -902,7 +902,9 @@ already chosen:
 - **What it rendered is**: kept, muted or removed. A **tail** renders past
   the end for what rings on, and the **sample format** is a file's. A file of
   integers holds nothing past full scale: what is louder is cut at it, and the
-  status bar says by how much.
+  status bar says by how much. In 16 bits it can take a **dither**, with or
+  without noise shaping ([what each does](audio.md#dither-and-noise-shaping)),
+  which is disabled in the other formats.
 - **Stretched boxes are read**: **as heard, in real time**, so the render is
   what the transport played (the algorithm Stretch while playing chose); or
   with the **phase vocoder, offline variant**, which the render is then

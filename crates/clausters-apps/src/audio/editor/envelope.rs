@@ -218,16 +218,16 @@ impl AudioEditor {
     /// whether the window is to be drawn again, which it also is when the step
     /// gave the take other channels.
     pub(crate) fn follow_step(&mut self) -> bool {
-        let rewidened = std::mem::take(&mut self.window_state.rewidened);
+        let reshaped = std::mem::take(&mut self.window_state.reshaped);
         let Some(shown) = self.window_state.curve_walked.take() else {
-            return rewidened;
+            return reshaped;
         };
         if shown == self.envelope_panel() {
-            return rewidened;
+            return reshaped;
         }
         let mut out = Outcome::default();
         let (refused, _) = self.show_envelope(shown, &mut out);
-        rewidened || refused.is_none() && out.restructure
+        reshaped || refused.is_none() && out.restructure
     }
 
     /// **What the gain envelope's panel shows**, while the curve is shown

@@ -10,6 +10,7 @@
 //! as one batch, the sources it made the window's takes, and then -- the
 //! files written -- one entry of the history, as an import lands.
 
+use clausters_core::dsp::dither::Dither;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
@@ -60,6 +61,9 @@ pub enum Asked {
         /// The sample format of the files it writes to a path.
         #[serde(default)]
         format: Option<String>,
+        /// What they are rounded to it with, of 16 or 8 bits.
+        #[serde(default)]
+        dither: Dither,
     },
     /// Tracks rendered after their effects, and played from that render; a
     /// group or a folder freezes every track it holds that plays something
@@ -260,10 +264,12 @@ pub fn prepare(
                 "the render would leave out the notes played by {def}: the engine keeps no such def"
             ));
         }
+        let mut rounded = Dither::None;
         let (path, peaks, format, source) = match &asked {
             Asked::Render {
                 path: Some(_),
                 format,
+                dither,
                 ..
             } if job.replaces == render::Replaces::Nothing => {
                 let to = names[at].clone();
@@ -271,6 +277,7 @@ pub fn prepare(
                     return Err(format!("two files of the render are both {to}"));
                 }
                 let format = format.clone().unwrap_or_else(|| crate::kinds::FLOAT.into());
+                rounded = dither.of(&format)?;
                 (to, String::new(), format, None)
             }
             Asked::Render { path: None, .. } if job.replaces == render::Replaces::Nothing => {
@@ -318,7 +325,7 @@ pub fn prepare(
                 label: label.clone(),
             },
         )?;
-        steps.push(step);
+        steps.push(step.dithered(rounded));
         notes.push(placed);
         made.push(Made {
             source,
@@ -778,6 +785,7 @@ mod tests {
                 },
                 path: Some("/nowhere/out.wav".into()),
                 format: None,
+                dither: Dither::None,
             };
             let held = Held {
                 rate: 48_000.0,
@@ -814,6 +822,7 @@ mod tests {
                 render,
                 path: None,
                 format: None,
+                dither: Dither::None,
             }
             .label()
         };

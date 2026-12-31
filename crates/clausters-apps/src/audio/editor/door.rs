@@ -68,6 +68,7 @@ impl AudioEditor {
         }
         if let Some(rate) = facts.rate.filter(|r| *r > 0.0) {
             self.file.rate = rate;
+            self.file.opened_rate = rate;
         }
         if let Some(workspace) = facts.workspace.filter(|w| !w.is_empty()) {
             self.window_state.workspace = Some(workspace);

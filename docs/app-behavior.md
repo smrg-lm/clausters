@@ -2225,7 +2225,8 @@ code that keeps it lives.
   starts empty, written nowhere, and an edit (a paste, a drawn stroke) puts
   samples in it. A take is processed in 32-bit float whatever its file is,
   and a save writes the depth the file was made in, or opened in, until a
-  Save as, which has the same field, chooses another: an opened file of a
+  Save as, which has the same field, or a conversion of the take chooses
+  another: an opened file of a
   depth no file is written in (a 20-bit FLAC) is saved in the narrowest
   integers that hold it, and one that states none (a lossy file) in 32-bit
   float. A
@@ -2300,10 +2301,12 @@ code that keeps it lives.
   line says why one was refused, and in a page how much of the storage is
   used. **The dialog chooses where and which kind;
   a kind's parameters are asked after**, in the application's own form (the
-  audio editor's Save As asks the bit depth once the path is chosen), and
-  **a save never converts**: it offers the kinds that write the same
-  contents, and writing as another format is an Export or a conversion, a
-  verb of its own. It is the same natively and in a page; no application
+  audio editor's Save As asks the sample rate, the bit depth and the dither
+  once the path is chosen), and
+  **a save never converts the document**: it offers the kinds that write the
+  same contents, a rate or a depth it writes leaves the take as it is, and
+  writing as another format is an Export or a conversion, a verb of its own.
+  It is the same natively and in a page; no application
   types a path into a bare field, draws a chooser of its own or asks the
   desktop's dialog. Check it with `forms`', the applications' and the
   host's `file_dialog` tests, the multitrack's file tests in the host and
@@ -2785,6 +2788,21 @@ code that keeps it lives.
   there were, drawn again with a row and a meter for each. The rows folded and
   the channels chosen are let go of when the number changes, since they named
   others. Only an order that mixes nothing is made without a render.
+
+- **A take's rate and its depth go with its history too, and a file's do
+  not.** Resample and Convert bit depth are edits of the whole take, heard from
+  then on and taken back by an undo; a Save As at another rate or depth writes
+  the file so, leaves the take and its history as they are, and is what the
+  saves after it repeat. At another rate everything placed stays at its instant:
+  the cursor, the selection, the view, the region of the spectrum (unless the
+  rate has no room for its band) and the markers. A save with no edit since a
+  conversion writes the samples heard, bit for bit.
+
+- **A dither is of 16 and 8 bits, and is asked for.** Every form with
+  the field disables it while a depth that takes none is chosen, as the depth
+  changes, and a script that names one with such a depth is refused. The
+  default is none, so a file opened in 16 bits and saved with no edit is the
+  file it was.
 
 - **A region of the spectrum is the selection's second axis, and belongs to the
   view it was swept in.** The tool in hand (the keys 1 to 4, the toolbar, View >
