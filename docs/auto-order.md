@@ -72,7 +72,9 @@ early; `/node_run` does.
 
 Manual group boundaries, a bus summed into after it was read and their
 connected sums remain uncompensated. A bus that is written and never read, as
-what a device plays, joins nothing. Signal-driven bus indices suspend the
+what a device plays, joins nothing, and neither does a node outside that only
+reads a sum, as a recorder or a meter at the root: it hears what was aligned
+without it. Signal-driven bus indices suspend the
 global plan because their routing is unknown. Musical delays remain what the
 author requested. `/group_dumpGraph` reports the planned delays in samples and
 exclusions. Plans and buffers are prepared off the callback and retired outside

@@ -249,7 +249,21 @@ fn boundaries_and_capacity_are_reported_without_guessing() {
     assert!(manual.nodes.is_empty());
     assert_eq!(manual.excluded.len(), 2);
     let crossing = analyze(&[make(1, true, 1, None, 4), make(2, true, 2, Some(4), 0)]);
-    assert!(crossing.nodes.is_empty());
+    assert_eq!(crossing.excluded, [(2, "manual group boundary")]);
+    // what only reads a sum changes nothing in it, in another group or in one
+    // nobody sorts: what is summed is aligned as with nobody there
+    for (automatic, domain) in [(true, 2), (false, 0)] {
+        let mut early = make(2, true, 1, None, 4);
+        early.latency = 0;
+        let read = analyze(&[
+            make(1, true, 1, None, 4),
+            early,
+            make(3, automatic, domain, Some(4), 9),
+        ]);
+        assert_eq!(read.excluded.len(), 1, "{:?}", read.excluded);
+        assert_eq!(read.excluded[0].0, 3);
+        assert!(read.nodes.iter().any(|node| node.id == 2), "waits for 1");
+    }
     let feedback = analyze(&[make(1, true, 1, Some(5), 4), make(2, true, 1, Some(4), 5)]);
     assert!(feedback.nodes.is_empty());
     // what nobody writes joins no path to another: a device's input, read by

@@ -242,7 +242,9 @@ fn sums(nodes: &[AnalyzedNode]) -> Sums {
 /// are still aligned, whichever group sorts each, since no order between them
 /// is counted on. **Nor does a bus nobody writes**, a device's input: each
 /// reader of it takes what is there as it is, and what one of them does is
-/// nothing to another.
+/// nothing to another. **Nor does one that only reads a sum** change what is in
+/// it: a recorder or a meter outside the group hears what was aligned, and what
+/// it writes in turn is a boundary of its own.
 pub fn analyze(nodes: &[AnalyzedNode]) -> Report {
     if nodes.iter().any(|n| n.usage.dynamic) {
         return Report::none(nodes, "dynamic bus boundary");
@@ -266,11 +268,12 @@ pub fn analyze(nodes: &[AnalyzedNode]) -> Report {
     }
     let read = |sum: &&Sum| !sum.readers.is_empty() && !sum.writers.is_empty();
     for sum in all.iter().filter(read) {
-        let on = || sum.writers.iter().chain(&sum.readers);
-        if on().any(|&i| nodes[i].domain != nodes[sum.readers[0]].domain) {
-            for &i in on() {
-                excluded.entry(i).or_insert("manual group boundary");
-            }
+        let domain = nodes[sum.writers[0]].domain;
+        let outside = |i: &&usize| nodes[**i].domain != domain;
+        let mixed = sum.writers.iter().any(|i| outside(&i));
+        let on = sum.writers.iter().chain(&sum.readers);
+        for &i in on.filter(|i| mixed || outside(i)) {
+            excluded.entry(i).or_insert("manual group boundary");
         }
     }
     // Also taint parallel contributions on the same bus: an unknown writer
@@ -278,9 +281,8 @@ pub fn analyze(nodes: &[AnalyzedNode]) -> Report {
     loop {
         let before = excluded.len();
         for sum in all.iter().filter(read) {
-            let on = || sum.writers.iter().chain(&sum.readers);
-            if on().any(|i| excluded.contains_key(i)) {
-                for &i in on() {
+            if sum.writers.iter().any(|i| excluded.contains_key(i)) {
+                for &i in sum.writers.iter().chain(&sum.readers) {
                     excluded
                         .entry(i)
                         .or_insert("uncompensated connected boundary");

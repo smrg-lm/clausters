@@ -3303,8 +3303,9 @@ arrival times, and builds private input and writer histories. A bus is as many
 reads a bus and replaces it is a path. A group is admitted when its order is
 known to be the signal's (`osc::graph::GroupOrder`): sorted by the server, or
 said to be right by the client for its whole subtree. Nested groups share a
-domain; other manual groups, sums written after they were read and their
-connected audio sums are excluded. A dynamic bus can touch any bus and
+domain; other manual groups, sums written after they were read and the sums
+they write into are excluded, with what reads those: a node that is out and only
+reads a sum leaves its writers in. A dynamic bus can touch any bus and
 conservatively excludes the global graph. `/group_dumpGraph` prints the
 mirror's plan and exclusion reasons. A node an application says is heard as it
 is played (`CmdTranslator::live_node`, `AnalyzedNode::live`) and what carries it

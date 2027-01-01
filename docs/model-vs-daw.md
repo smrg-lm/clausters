@@ -157,7 +157,9 @@ sorts, or one whose client says that its order is right, with all under it
 inside one uninterrupted domain can share paths, including across their
 boundaries. Manual, read-before-write and
 feedback paths are uncompensated, and the connected audio paths and sums that
-depend on their unknown arrival times remain uncompensated too. A signal-driven
+depend on their unknown arrival times remain uncompensated too. A node past a
+boundary that only reads a sum changes no arrival in it, so it alone is left
+out. A signal-driven
 bus index may touch any bus, so a dynamic node conservatively suspends the
 global plan. Feedback's authored block delay is never treated as latency to
 remove. A wrong declaration cannot be inferred from samples.
