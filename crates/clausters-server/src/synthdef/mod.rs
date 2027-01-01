@@ -38,7 +38,7 @@ use crate::dsp::registry::{
     Arity, ExecMode, MAX_LINE_SECONDS, OpFamily, SpectralRole, UGenConfig, UGenDescriptor, lookup,
 };
 use crate::dsp::spectral::{MIN_HOP, resolve_fft_size, resolve_frame, resolve_hop};
-use crate::dsp::{MAX_UGEN_INPUTS, Rate};
+use crate::dsp::{DoneAction, MAX_UGEN_INPUTS, Rate};
 use clausters_core::dsp::fft;
 use clausters_core::dsp::window::Window;
 
@@ -328,6 +328,21 @@ impl SynthDef {
     pub fn reduction(&self) -> usize {
         self.on_bus(clausters_core::graphs::plugin_catalog::REDUCTION)
             .2
+    }
+
+    /// **Whether one of its done actions may reach past the synth**, to the
+    /// nodes beside it or to its group: any but none, a pause and a free of
+    /// itself, and any that is not a constant.
+    pub fn acts_around(&self) -> bool {
+        self.ugens.iter().any(|ugen| {
+            let slots = ugen.desc.inputs.iter().zip(&ugen.inputs);
+            slots
+                .filter(|(slot, _)| slot.name == "done_action")
+                .any(|(_, input)| match input {
+                    InputRef::Const(c) => self.constants[*c] as i32 > DoneAction::FreeSelf as i32,
+                    _ => true,
+                })
+        })
     }
 
     /// How many channels of audio it reads and writes on the buses its

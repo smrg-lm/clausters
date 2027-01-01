@@ -120,7 +120,7 @@ impl CmdTranslator {
         Ok((bus_index, audio, control))
     }
 
-    /// Instantiates the members at `indices` inside `parent`, consuming the
+    /// Instantiates the members at `indices` in `place`, consuming the
     /// pre-built synths and pre-allocated node ids (both parallel to
     /// `indices`): sets each control (bus references resolved against
     /// `bus_index`, `"OUT"` -> bus 0) and applies the `/node_map` wiring. Returns
@@ -134,7 +134,7 @@ impl CmdTranslator {
         indices: &[usize],
         built: Vec<(Box<dyn SynthNode>, NodeDef)>,
         ids: Vec<i32>,
-        parent: i32,
+        (parent, action): (i32, AddAction),
         bus_index: &HashMap<String, usize>,
         cmds: &mut Vec<Cmd>,
     ) -> HashMap<usize, i32> {
@@ -165,8 +165,7 @@ impl CmdTranslator {
                 }
             }
             let made = (synth, ndef);
-            let tail = AddAction::Tail;
-            self.admit_synth(node_id, &member.def, made, controls, parent, tail, cmds);
+            self.admit_synth(node_id, &member.def, made, controls, parent, action, cmds);
             node_of.insert(mi, node_id);
         }
         // `/node_map` wiring, once every member exists.
@@ -305,8 +304,13 @@ impl CmdTranslator {
 /// cannot fail.
 struct Planned {
     def: Arc<GraphDefSpec>,
-    /// The group this instantiation will be.
+    /// The group this instantiation will be, or the node it is when it is
+    /// [`alone`](Self::alone).
     group_id: i32,
+    /// **Whether the instantiation is its one member**, with no group around
+    /// it: a slot that holds one node, or one graph. The member then has the
+    /// slot's id and answers the slot's ports.
+    alone: bool,
     /// Whether `group_id` came from the auto pool (and so goes back to it on a
     /// failure) rather than from the client.
     owned_group: bool,
@@ -331,7 +335,9 @@ impl CmdTranslator {
         for (_, child) in plan.children {
             self.release_plan(child);
         }
-        self.release_auto_ids(&plan.member_ids);
+        if !plan.alone {
+            self.release_auto_ids(&plan.member_ids);
+        }
         if plan.owned_group {
             self.release_auto_ids(&[plan.group_id]);
         }
@@ -398,17 +404,27 @@ impl CmdTranslator {
             built.push(self.make_synth(&def.members[mi].def)?);
         }
         let (bus_index, audio_buses, control_buses) = self.alloc_graph_buses(&def, external)?;
-        let ids = match self.alloc_graph_ids(id_arg, def_members.len()) {
+        // A member that acts on the nodes around it when it ends keeps a group
+        // of its own, so what it reaches is the slot and not the instance.
+        let alone = slot.is_some()
+            && mine.len() == 1
+            && !built.first().is_some_and(|(_, def)| def.acts_around());
+        let members = if alone { 0 } else { def_members.len() };
+        let ids = match self.alloc_graph_ids(id_arg, members) {
             Ok(ids) => ids,
             Err(e) => {
                 self.free_graph_buses(&audio_buses, &control_buses);
                 return Err(e);
             }
         };
-        let (group_id, member_ids) = ids;
+        let (group_id, mut member_ids) = ids;
+        if alone && !def_members.is_empty() {
+            member_ids.push(group_id);
+        }
         let mut plan = Planned {
             def: Arc::clone(&def),
             group_id,
+            alone,
             owned_group: id_arg == -1,
             def_members,
             built,
@@ -447,7 +463,8 @@ impl CmdTranslator {
                 };
                 given.insert(child_bus.clone(), index);
             }
-            match self.plan_instance(&member.def.clone(), -1, None, &given, depth + 1) {
+            let id = if plan.alone { plan.group_id } else { -1 };
+            match self.plan_instance(&member.def.clone(), id, None, &given, depth + 1) {
                 Ok(child) => plan.children.push((mi, child)),
                 Err(e) => {
                     self.release_plan(plan);
@@ -476,6 +493,7 @@ impl CmdTranslator {
         let Planned {
             def,
             group_id,
+            alone,
             def_members,
             built,
             member_ids,
@@ -485,8 +503,15 @@ impl CmdTranslator {
             children,
             ..
         } = plan;
-        self.admit_group(group_id, true, parent, action, cmds);
-        if def.parallel {
+        // A slot of one member is that member, where the group would be.
+        let place = if alone {
+            (parent, action)
+        } else {
+            self.admit_group(group_id, true, parent, action, cmds);
+            (group_id, AddAction::Tail)
+        };
+        // the instance's own children run side by side, not a slot's
+        if def.parallel && slot.is_none() {
             let _ = self.mirror.set_parallel(group_id, true);
             cmds.push(Cmd::SetGroupParallel {
                 id: group_id,
@@ -498,12 +523,12 @@ impl CmdTranslator {
             &def_members,
             built,
             member_ids,
-            group_id,
+            place,
             &bus_index,
             cmds,
         );
         for (mi, node) in &node_of {
-            if def.members.get(*mi).is_some_and(|m| m.ends) {
+            if !alone && def.members.get(*mi).is_some_and(|m| m.ends) {
                 self.graph_ends.insert(*node, group_id);
             }
         }
@@ -511,7 +536,7 @@ impl CmdTranslator {
         // what makes its surface reachable when this one's ports resolve.
         let mut child_of = HashMap::new();
         for (mi, child) in children {
-            let id = self.build_plan(child, group_id, AddAction::Tail, None, cmds);
+            let id = self.build_plan(child, place.0, place.1, None, cmds);
             child_of.insert(mi, id);
         }
         // **The def's own order, whatever each member is**: the sort keeps the
@@ -671,8 +696,9 @@ impl CmdTranslator {
     /// private buses -- a voice of a synth, a clip on a track, an effect in a
     /// chain.
     ///
-    /// The slot is a sub-group at the head of the instance group (the auto-sort
-    /// then orders it relative to the shared mixer by its bus usage); freeing it
+    /// The slot is at the head of the instance group (the auto-sort then orders
+    /// it relative to the shared mixer by its bus usage): the member itself
+    /// where the slot has one, a group of them where it has more; freeing it
     /// (`/node_free`) frees its members and anything nested in them. Same atomic
     /// shape as `/graph_new`.
     /// **Adds slot `slot` to graph instance `instance`** as group `id` (`-1`
@@ -1061,16 +1087,7 @@ impl CmdTranslator {
         audio: bool,
         cmds: &mut Vec<Cmd>,
     ) -> Result<(), String> {
-        let targets = self
-            .graph_instances
-            .get(&instance)
-            .and_then(|inst| inst.surface.get(port))
-            .or_else(|| {
-                self.graph_voices
-                    .get(&instance)
-                    .and_then(|v| v.surface.get(port))
-            });
-        let Some(targets) = targets.cloned() else {
+        let Some(targets) = self.port_targets(instance, port).cloned() else {
             return Err(format!("{instance} has no port '{port}'"));
         };
         for (node, index, _mul, _add) in targets {
@@ -1079,6 +1096,17 @@ impl CmdTranslator {
             }
         }
         Ok(())
+    }
+
+    /// **What port `port` of slot or instance `id` drives.** A slot that is one
+    /// graph is both, and what the graph around it exports of it wins.
+    fn port_targets(&self, id: i32, port: &str) -> Option<&Vec<(i32, u32, f32, f32)>> {
+        let slot = self.graph_voices.get(&id);
+        slot.and_then(|slot| slot.surface.get(port)).or_else(|| {
+            self.graph_instances
+                .get(&id)
+                .and_then(|inst| inst.surface.get(port))
+        })
     }
 
     /// Writes a surface-port value to its resolved member controls, scaled per
@@ -1092,18 +1120,8 @@ impl CmdTranslator {
         value: f32,
         cmds: &mut Vec<Cmd>,
     ) {
-        let targets = self
-            .graph_instances
-            .get(&group)
-            .and_then(|inst| inst.surface.get(port))
-            .or_else(|| {
-                self.graph_voices
-                    .get(&group)
-                    .and_then(|v| v.surface.get(port))
-            });
-        let targets = match targets {
-            Some(t) => t.clone(),
-            None => return,
+        let Some(targets) = self.port_targets(group, port).cloned() else {
+            return;
         };
         for (node, index, mul, add) in targets {
             if self.write_control(node, index, mul * value + add, cmds) {
@@ -1123,12 +1141,7 @@ impl CmdTranslator {
     /// undone -- the value the `/node_set` that set it wrote. `None` for a
     /// port the graph does not have or a member that holds no value.
     pub fn graph_port_value(&self, id: i32, port: &str) -> Option<f32> {
-        let &(node, index, mul, add) = self
-            .graph_instances
-            .get(&id)
-            .and_then(|inst| inst.surface.get(port))
-            .or_else(|| self.graph_voices.get(&id).and_then(|v| v.surface.get(port)))?
-            .first()?;
+        let &(node, index, mul, add) = self.port_targets(id, port)?.first()?;
         let (_, controls) = self.mirror.synth_info(node)?;
         let value = *controls.get(index as usize)?;
         Some(if mul == 0.0 { add } else { (value - add) / mul })

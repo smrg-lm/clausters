@@ -6,6 +6,7 @@
 #![cfg(feature = "synth")]
 
 use clausters::dsp::NUM_AUDIO_BUSES;
+use clausters::node::AddAction;
 use clausters::osc::graphdef::graph_audio_reserved;
 use clausters::osc::translate::CmdTranslator;
 use clausters::rosc::{OscMessage, OscType};
@@ -327,9 +328,61 @@ fn load_poly(t: &mut CmdTranslator) {
     t.d_graph(&[OscType::String(POLY.into())]).unwrap();
 }
 
-/// The single tone node inside a voice sub-group.
+/// The single tone node a voice is: a slot of one member has no group.
 fn voice_tone(t: &CmdTranslator, voice: i32) -> i32 {
-    t.mirror.children(voice).unwrap()[0]
+    assert!(t.mirror.children(voice).is_none(), "the voice is its node");
+    voice
+}
+
+/// **A slot of one member is that member**, where the group of several would
+/// be: the instance's child, answering the slot's ports and giving its id back
+/// when it is freed. One whose def acts on the nodes around it when it ends
+/// keeps a group, so what it reaches is the slot and not the instance.
+#[test]
+fn a_slot_of_one_member_has_no_group_around_it() {
+    let mut t = CmdTranslator::new(SR);
+    load_poly(&mut t);
+    let ends = VTONE.replace("vtone", "vends").replace(
+        r#"{"kind": "Sine", "inputs": [{"control": 1}]},"#,
+        r#"{"kind": "Line", "inputs": [{"const": 1.0}, {"const": 0.0}, {"const": 0.1}, {"const": DONE}]},"#,
+    );
+    let inner = r#"{"name": "pair", "buses": [{"name": "mix", "rate": "audio", "external": true}],
+        "members": [{"def": "vtone", "controls": {"out": "mix"}}],
+        "surface": {"freq": [{"member": 0, "control": "freq"}]}}"#;
+    t.d_graph(&[OscType::String(inner.into())]).unwrap();
+    let held = r#"{"name": "held", "buses": [{"name": "mix", "rate": "audio"}],
+        "members": [{"def": "", "open": true, "slot": "fx", "controls": {"out": "mix"}},
+                    {"def": "pair", "kind": "graph", "slot": "graphs", "controls": {"mix": "mix"}}]}"#;
+    t.d_graph(&[OscType::String(held.into())]).unwrap();
+    let mut cmds = Vec::new();
+    t.new_graph("held", 700, AddAction::Tail, 0, &[], &mut cmds)
+        .unwrap();
+    for (id, done, grouped) in [(710, "2.0", false), (711, "14.0", true)] {
+        let def = ends.replace("DONE", done);
+        t.d_recv(&[OscType::String(def)]).unwrap();
+        t.add_slot(700, "fx", id, Some("vends"), &[], &mut cmds)
+            .unwrap();
+        assert_eq!(t.mirror.children(id).is_some(), grouped, "done {done}");
+        assert_eq!(t.mirror.parent(id), Some(700));
+    }
+    // a slot that is one graph is the graph: no group around it, its ports
+    // its own, and freeing it forgets both
+    t.add_slot(
+        700,
+        "graphs",
+        720,
+        None,
+        &[("freq".into(), 330.0)],
+        &mut cmds,
+    )
+    .unwrap();
+    let tone = t.mirror.children(720).unwrap()[0];
+    assert!(t.mirror.children(tone).is_none(), "the graph's own member");
+    assert_eq!(t.graph_port_value(720, "freq"), Some(330.0));
+    assert!(t.graph_instances.contains_key(&720) && t.graph_voices.contains_key(&720));
+    t.free_node(720, &mut cmds);
+    assert!(!t.is_graph(720));
+    assert!(!t.graph_instances[&700].voices.contains(&720));
 }
 
 #[test]

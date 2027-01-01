@@ -139,6 +139,18 @@ impl NodeDef {
         }
     }
 
+    /// **Whether a node of this def may act on the nodes beside it, or on its
+    /// group, when it ends**: a done action past freeing or pausing the node
+    /// itself, or one a signal or a control says.
+    pub fn acts_around(&self) -> bool {
+        match self {
+            #[cfg(feature = "synth")]
+            NodeDef::UGen(def) => def.acts_around(),
+            #[allow(unreachable_patterns)]
+            _ => false,
+        }
+    }
+
     /// Whether a note may carry one of the node's controls -- a voice's, set
     /// for that note alone. A plugin's controls are the instance's.
     pub fn takes_note_controls(&self) -> bool {

@@ -459,7 +459,7 @@ pub const MAX_GRAPH_DEPTH: usize = 8;
 
 /// A live GraphDef instance: the group holding its shared members, the private
 /// buses to reclaim on free, the resolved shared surface, the nested graph
-/// members it built, and the slot sub-groups spawned inside it.
+/// members it built, and the slots built inside it.
 pub struct GraphInstance {
     /// The def, kept so `/graph_newVoice` can instantiate its per-voice members.
     pub def: Arc<GraphDefSpec>,
@@ -477,12 +477,12 @@ pub struct GraphInstance {
     /// themselves graphs. Freed with this one, and what a re-exported port
     /// resolves through.
     pub children: HashMap<usize, i32>,
-    /// The slot sub-group ids spawned inside this instance (voices included --
+    /// The ids of the slots built inside this instance (voices included --
     /// a voice is the slot named `"voice"`).
     pub voices: HashSet<i32>,
 }
 
-/// A live slot sub-graph spawned by `/graph_addSlot` (`/graph_newVoice`, or a
+/// A live slot built by `/graph_addSlot` (`/graph_newVoice`, or a
 /// MIDI note, for the voice slot): its own resolved surface, which slot it is,
 /// the nested graph members it built, and the instance it belongs to.
 pub struct GraphVoice {
