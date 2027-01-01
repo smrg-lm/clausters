@@ -2,6 +2,8 @@
 emptied, its timelines halted, its server silenced, the responders freed --
 and leaves everything ready to play again."""
 
+import threading
+
 import pytest
 
 from clausters import Session, panic
@@ -30,6 +32,34 @@ def test_a_session_panic_empties_its_clocks_and_no_other():
         b.clock.clear()
         a.close()
         b.close()
+
+
+@pytest.mark.parametrize("drop", [lambda clock, routine: clock.clear(),
+                                  lambda clock, routine: routine.pause()])
+def test_a_routine_that_is_running_is_dropped_too(drop):
+    """While it runs it is in no queue: dropped from another thread then, it
+    is not scheduled again by the delay it goes on to yield."""
+    inside, go_on, turns = threading.Event(), threading.Event(), []
+
+    def body():
+        while True:
+            turns.append(1)
+            inside.set()
+            go_on.wait(2.0)
+            yield 0.01
+
+    clock = TempoClock()
+    try:
+        routine = Routine(body)
+        clock.play(routine)
+        clock.start()
+        assert inside.wait(2.0)
+        drop(clock, routine)
+        go_on.set()
+        threading.Event().wait(0.1)
+        assert clock.queued == 0 and len(turns) == 1
+    finally:
+        clock.close()
 
 
 def test_the_default_session_reaches_the_clocks_made_with_no_session(monkeypatch):

@@ -135,6 +135,10 @@ class TempoClock:
         #: the beat a `locate` made from inside this clock's own wake moved to,
         #: so the waking routine is requeued from there (see `_wake`).
         self._located = None
+        #: the item taken off the queue and running now, with the thread that
+        #: runs it: it is in no queue, so what drops it from another thread
+        #: says so here, and it is not requeued (see `_wake`).
+        self._waking = None
         self._thread = None
         #: whether anything ever drove this clock (`start`, `run` or `render`).
         #: A queued routine on a clock nobody drives never runs and says
@@ -673,7 +677,17 @@ class TempoClock:
         entry[1] -= 1
         if entry[1] == 0:
             del self._items[key]
+        self._waking = (entry[0], threading.get_ident())
         return entry[0]
+
+    def _drop_waking(self, item=None):
+        """Keep the item that is running now from being requeued: ``item``, or
+        whichever it is. From another thread only: a routine that clears its own
+        clock goes on, as its next delay says."""
+        if self._waking is None or self._waking[1] == threading.get_ident():
+            return
+        if item is None or self._waking[0] is item:
+            self._waking = None
 
     def _watch_for_an_undriven_clock(self):
         """Arms the exit warning the first time something is queued on a clock
@@ -769,8 +783,11 @@ class TempoClock:
         return routine
 
     def clear(self):
-        """Drop every item currently in the schedule queue."""
+        """Drop every item currently in the schedule queue, and the one that is
+        running on the clock's thread: it runs to its next ``yield`` and is not
+        scheduled again."""
         with self._cond:
+            self._drop_waking()
             self._queue.clear()
             self._items.clear()
 
@@ -780,6 +797,7 @@ class TempoClock:
         `clausters.seq.Timeline` stopping or seeking -- without clearing
         everything else `clear` would drop."""
         with self._cond:
+            self._drop_waking(item)
             key = id(item)
             if key in self._items:
                 removed = self._queue.remove(key)
@@ -800,8 +818,9 @@ class TempoClock:
         self._located = None
         delta = resume(item, self, logical=beat)
         located, self._located = self._located, None
-        if delta is not None:
-            with self._cond:
+        with self._cond:
+            kept, self._waking = self._waking is not None, None
+            if delta is not None and kept:
                 base = beat if located is None else located
                 self._push(base + float(delta), item)
                 self._cond.notify()
