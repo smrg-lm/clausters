@@ -42,6 +42,22 @@ impl Host {
         out
     }
 
+    /// Reads the samples a `data` carries as its string: OSC has no array, so
+    /// inline samples ride as `points` and `notes` do. The def's own word for
+    /// the samples a widget has, [`widget::parse::KEEP`], is no list and
+    /// passes as it is.
+    fn read_samples(mut props: Vec<(String, Value)>) -> Vec<(String, Value)> {
+        for (key, value) in &mut props {
+            if key == "data"
+                && let Value::String(json) = value
+                && let Ok(list @ Value::Array(_)) = serde_json::from_str(json)
+            {
+                *value = list;
+            }
+        }
+        props
+    }
+
     /// Splits a `focus` pair out of `props`, returning the rest and what it
     /// asked for. A `/gui_set` that does not name it -- which is nearly all of
     /// them -- keeps its vector.
@@ -143,6 +159,7 @@ impl Host {
         // same relocation `/gui_def` accepts, so it goes through the same
         // table rather than a second one (see `widget::axes`).
         let props = Self::expand_axes(props);
+        let props = Self::read_samples(props);
         // `focus` is the one key that is not a prop: it says where the keyboard
         // points, which is the host's state and not the widget's. So it is taken
         // out before the document is written -- a query must not report it, and a
@@ -750,6 +767,19 @@ mod tests {
             assert_eq!(now.get(key).cloned().unwrap_or_default(), stands, "{key}");
             assert_eq!(now.get("tip"), Some(&json!("said")), "the rest of it is");
         }
+    }
+
+    /// **Inline samples are set as they are defined**, though a message
+    /// carries them as the text of a list.
+    #[test]
+    fn samples_set_as_the_text_of_a_list_are_the_samples() {
+        let mut host = holding(json!({"type": "signal", "data": [0.0, 1.0]}));
+        set(&mut host, &[("data", json!("[0.5, -0.5, 0.25]"))]);
+        let held = || json!([0.5, -0.5, 0.25]);
+        assert_eq!(host.stands(10).get("data"), Some(&held()));
+        set(&mut host, &[("data", json!("keep"))]);
+        set(&mut host, &[("data", json!("[no list"))]);
+        assert_ne!(host.stands(10).get("data"), Some(&json!("[no list")));
     }
 
     /// **A curve's length stated again is shown whole**, where the whole was
