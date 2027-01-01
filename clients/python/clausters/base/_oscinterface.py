@@ -613,9 +613,9 @@ class OscShmInterface(OscRingInterface):
     It encodes exactly like `OscUdpInterface` -- the same wire bytes, the
     same NTP-timetagged bundles -- and delivers each packet through the
     segment's command ring (`clausters.ipc.ShmClient`), reading replies off its
-    reply ring. Nothing is lost and nothing is reordered: a full ring is
-    backpressure, raised as `clausters.errors.CommandRingFull`, not a dropped
-    datagram. A packet is bounded as a datagram is, so ``stream`` is false.
+    reply ring. Nothing is lost and nothing is reordered: a command waits
+    for room in a full ring, and `clausters.errors.CommandRingFull` says the
+    server stopped reading it. A packet is bounded as a datagram is, so ``stream`` is false.
 
     It is how a session reaches **a GUI host's applications' engine**
     (`clausters.gui.GuiHost.engine`), the server every application of that
@@ -668,10 +668,7 @@ class OscShmInterface(OscRingInterface):
 
     def _push(self, packet: bytes):
         self.check_open()
-        if not self.server.send(packet):
-            from ..errors import CommandRingFull
-
-            raise CommandRingFull(f"the command ring of {self.path} is full")
+        self.server.deliver(packet)
 
     def send_msg(self, target, addr, *args):
         self._push(_osclib.message(addr, *args))

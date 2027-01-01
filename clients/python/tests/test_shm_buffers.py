@@ -18,6 +18,7 @@ for months. `clausters_core::wire::shm` writes the header now, through
 import ctypes
 import mmap
 import struct
+import threading
 
 import pytest
 
@@ -139,4 +140,31 @@ def test_the_ring_carries_a_packet_and_reads_it_back(tmp_path):
     assert client.send(b"/status\0", peer=3)
     # The server's end of the same pair, which is what this client wrote into.
     assert _native.shm_pop(client._addr, len(client.mm), 0) == (3, b"/status\0")
+    client.close()
+
+
+def test_a_command_waits_for_room_in_a_full_ring(tmp_path, monkeypatch):
+    """A flood the server has not read yet waits for it, and a ring nobody
+    reads is told after a while rather than waited on for ever."""
+    from clausters import ipc
+    from clausters.errors import CommandRingFull
+
+    client = ShmClient(str(_segment(tmp_path)))
+    packet = b"/status\0,\0\0\0"
+    sent = 0
+    while client.send(packet):
+        sent += 1
+    assert sent > 1000
+    serving = 0
+    read = lambda: _native.shm_pop(client._addr, len(client.mm), serving)
+    reader = threading.Timer(0.05, lambda: [read() for _ in range(100)])
+    reader.start()
+    client.deliver(packet)
+    reader.join()
+    assert sum(1 for _ in iter(read, None)) == sent + 1 - 100
+    monkeypatch.setattr(ipc, "RING_WAIT", 0.02)
+    while client.send(packet):
+        pass
+    with pytest.raises(CommandRingFull):
+        client.deliver(packet)
     client.close()

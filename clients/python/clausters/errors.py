@@ -112,7 +112,8 @@ class SegmentError(ClaustersError, ValueError):
 
 
 class CommandRingFull(ClaustersError, BufferError):
-    """The command ring is full; the command was not sent (retry later)."""
+    """The command ring stayed full: the server is not reading it, and the
+    command was not sent."""
 
 
 class ReplyTimeout(ClaustersError, TimeoutError):

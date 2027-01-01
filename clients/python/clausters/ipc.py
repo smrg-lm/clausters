@@ -56,6 +56,26 @@ from .errors import (
 
 ABI_VERSION = 14
 
+#: How long a command waits for room in a full ring, in seconds, before
+#: `CommandRingFull`: a server that runs empties the ring in a few
+#: milliseconds, so one that has not by then is not running.
+RING_WAIT = 2.0
+
+
+def _when_it_fits(push):
+    """Calls ``push`` until it answers true, for at most `RING_WAIT` seconds:
+    a full command ring is a server that has not read it yet."""
+    if push():
+        return
+    deadline = time.monotonic() + RING_WAIT
+    while time.monotonic() < deadline:
+        time.sleep(0.0005)
+        if push():
+            return
+    raise CommandRingFull(f"the command ring stayed full for {RING_WAIT:g} s: the "
+                          "server is not reading it, and the command was not sent")
+
+
 #: The stride between successive stochastic-UGen seeds within one render --
 #: ``SEED_STRIDE`` in ``clausters_core::math::rng``. A client needs it to reproduce a
 #: server-side noise stream; it is **not** a starting seed (a render with no
@@ -329,8 +349,14 @@ class ShmClient:
         """Pushes one OSC packet, authored by `peer`. The tag is the caller's to
         assign -- the server only has to tell its clients apart, not name them --
         and a client that never picks one is the single client a segment used to
-        have (`DEFAULT_PEER`)."""
+        have (`DEFAULT_PEER`). Answers false, with nothing sent, when the ring
+        is full; `deliver` waits for room."""
         return _native.shm_push(self._addr, len(self.mm), _ROLE_CLIENT, peer, packet)
+
+    def deliver(self, packet: bytes):
+        """`send`, waiting for room while the ring is full: `CommandRingFull`
+        only when the server does not read it for `RING_WAIT` seconds."""
+        _when_it_fits(lambda: self.send(packet))
 
     def poll(self, peer: int = DEFAULT_PEER) -> bytes | None:
         """The next reply addressed to `peer`, or ``None``.
@@ -355,8 +381,7 @@ class ShmClient:
     def request(self, packet: bytes, timeout: float = 2.0) -> bytes:
         """The synchronous facade: send, then block (the *client* blocks,
         never the server) until a reply arrives."""
-        if not self.send(packet):
-            raise CommandRingFull("command ring full")
+        self.deliver(packet)
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             reply = self.poll()
@@ -721,8 +746,11 @@ class Clausters:
         self._buf = ctypes.create_string_buffer(64 * 1024)
 
     def send(self, packet: bytes):
-        if self._lib.clausters_send(self._h, packet, len(packet)) != 0:
-            raise CommandRingFull("command ring full")
+        """Sends one OSC packet, waiting for room while the command ring is
+        full: `CommandRingFull` only when the server does not read it for
+        `RING_WAIT` seconds."""
+        _when_it_fits(
+            lambda: self._lib.clausters_send(self._h, packet, len(packet)) == 0)
 
     def poll(self) -> bytes | None:
         n = self._lib.clausters_poll(self._h, self._buf, len(self._buf))

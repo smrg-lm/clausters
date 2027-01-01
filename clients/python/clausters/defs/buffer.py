@@ -17,7 +17,7 @@ from array import array
 
 from .. import _native
 from ..base.bulk import blob_to_samples, samples_to_blob
-from ..errors import AllocationError, CommandError, CommandRingFull
+from ..errors import AllocationError, CommandError
 from .info import BufferInfo, parse_buffer_list
 from ._wire import resolve as _resolve
 
@@ -549,9 +549,7 @@ class Buffer:
         ``chunk`` sizes each message and defaults to the transport's bound,
         exactly as in `get_samples`; the chunks are sent as a batch and closed
         with **one** ``/server_sync`` barrier, so a long write costs one round
-        trip rather than one per chunk (over a shared-memory carrier a batch
-        long enough to fill the command ring barriers early and continues, which
-        is backpressure rather than a failure). NRT scores at time 0; RT
+        trip rather than one per chunk. NRT scores at time 0; RT
         ``wait=True`` blocks on that barrier, and a chunk that fails raises
         from it.
         """
@@ -580,15 +578,7 @@ class Buffer:
             # here or in the OSC encoder touches them one at a time.
             args = (self.bufnum, *head, start + at,
                     samples_to_blob(values[at:at + chunk]))
-            try:
-                srv.send_msg(addr, *args)
-            except CommandRingFull:
-                # The shared-memory carrier's ring is a fixed size, and a batch
-                # this long can outrun the server draining it. Backpressure is
-                # not an error there -- nothing was sent, and the barrier both
-                # waits for the queue and empties the ring, so the retry fits.
-                srv._barrier(timeout)
-                srv.send_msg(addr, *args)
+            srv.send_msg(addr, *args)
         # One barrier for the whole batch rather than a /done per chunk: the
         # queue completes them in order anyway, so waiting per chunk would cost
         # a round trip per chunk -- time proportional to the edit's *length*
