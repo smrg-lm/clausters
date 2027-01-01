@@ -19,6 +19,7 @@ import time
 
 from .._paths import loopback
 from . import _osclib
+from .loop import _call
 
 
 class OscReceiver:
@@ -43,6 +44,9 @@ class OscReceiver:
       ``clock.sched(0.0, ...)`` so it runs on the clock thread with the running
       routine's logical time available. The same golden rule applies: a handler
       must not block the clock thread.
+
+    A handler that raises loses that message, with its traceback on stderr, and
+    nothing else: the thread goes on for every other one.
     """
 
     def __init__(self, port: int = 0, host: str = "127.0.0.1", clock=None):
@@ -129,7 +133,7 @@ class OscReceiver:
             if self.clock is not None:
                 self.clock.sched(0.0, lambda h=handler: h(addr, args, when, src))
             else:
-                handler(addr, args, when, src)
+                _call(lambda h=handler: h(addr, args, when, src))
 
 
 class OscInterface:

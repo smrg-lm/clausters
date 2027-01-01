@@ -5,7 +5,7 @@ binds a port, an `OscFunc` registers, and a datagram (message and bundle) is
 sent in; the callback records what it saw. The MIDI side tests `parse_midi` and
 the `MidiFunc` matching against injected messages (a real ALSA virtual port
 can't be driven without hardware; that path is the manual E2E in
-`clients/python/examples/io/midi_responder.py`). No Clausters server is needed for either.
+`clients/python/examples/io/midi.py`). No Clausters server is needed for either.
 """
 
 import socket
@@ -118,6 +118,20 @@ def test_oscfunc_disable_and_enable():
         recv.stop()
 
 
+def test_a_handler_that_raises_leaves_the_others_heard(capsys):
+    recv = OscReceiver().start()
+    heard = []
+    try:
+        OscFunc(lambda msg, when, src: 1 / 0, "/a", recv=recv)
+        OscFunc(lambda msg, when, src: heard.append(msg[1]), "/a", recv=recv)
+        for value in (1, 2):
+            _send(recv, osc.message("/a", value))
+        assert _wait(lambda: heard == [1, 2])
+    finally:
+        recv.stop()
+    assert capsys.readouterr().err.count("ZeroDivisionError") == 2
+
+
 def test_oscfunc_decorator():
     recv = OscReceiver().start()
     try:
@@ -191,6 +205,16 @@ def test_midifunc_matches_type_and_channel():
     recv.feed(b"\x90\x3c\x64")   # note_on ch0: wrong channel
     recv.feed(b"\x91\x40\x64")   # note_on ch1: matches
     assert got == [64]
+
+
+def test_a_midi_handler_that_raises_leaves_the_others_heard(capsys):
+    recv = _FakeMidiReceiver()
+    heard = []
+    MidiFunc(lambda msg, src: 1 / 0, "note_on", recv=recv)
+    MidiFunc(lambda msg, src: heard.append(msg["note"]), "note_on", recv=recv)
+    recv.feed([0x90, 60, 100])
+    assert heard == [60]
+    assert "ZeroDivisionError" in capsys.readouterr().err
 
 
 def test_midifunc_list_of_types_and_template():

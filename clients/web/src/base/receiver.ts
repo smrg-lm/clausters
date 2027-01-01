@@ -24,6 +24,7 @@
 // available. The golden rule survives the change of language -- a handler that
 // blocks blocks the page.
 
+import { attempt } from "./attempt.ts";
 import { decodePacketTimed, encodeMessage, oscArg } from "./osc.ts";
 import type { OscMessage, MsgArg } from "./osc.ts";
 import type { Connection } from "./connection.ts";
@@ -150,7 +151,7 @@ export class OscReceiver {
                 if (this.clock) {
                     this.clock.sched(0.0, () => handler(addr, args, time, this.src));
                 } else {
-                    handler(addr, args, time, this.src);
+                    attempt(() => handler(addr, args, time, this.src));
                 }
             }
         }

@@ -20,6 +20,7 @@ import threading
 
 from .. import _native
 from ._files import write_file
+from .loop import _call
 from .moment import Moment
 
 
@@ -265,7 +266,8 @@ class MidiReceiver:
     src)`` -- ``message`` a dict (``{'type', 'channel', ...}``), ``src`` the port
     name. Same dispatch threading as `OscReceiver`: inline on the poll thread by
     default, or via ``clock.sched`` when a ``clock`` is given. The golden rule
-    holds -- a handler must not block its thread.
+    holds -- a handler must not block its thread -- and one that raises loses
+    that message and nothing else.
     """
 
     def __init__(self, port: str = "clausters-in", clock=None, poll_interval: float = 0.002):
@@ -338,4 +340,4 @@ class MidiReceiver:
             if self.clock is not None:
                 self.clock.sched(0.0, lambda h=handler: h(msg, self.port))
             else:
-                handler(msg, self.port)
+                _call(lambda h=handler: h(msg, self.port))

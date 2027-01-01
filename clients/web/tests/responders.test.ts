@@ -162,6 +162,21 @@ test("time is the containing bundle's, null for a bare message", () => {
     resp.free();
 });
 
+test("a handler that throws leaves the others heard", (t) => {
+    const carrier = new FakeConnection();
+    const recv = new OscReceiver(carrier);
+    const said = t.mock.method(console, "error", () => {});
+    const heard: unknown[] = [];
+    new OscFunc(() => {
+        throw new Error("mine");
+    }, "/a", { recv });
+    new OscFunc((msg) => heard.push(msg[1]), "/a", { recv });
+    carrier.push("/a", [["i", 1]]);
+    carrier.push("/a", [["i", 2]]);
+    assert.deepEqual(heard, [1, 2]);
+    assert.equal(said.mock.callCount(), 2);
+});
+
 test("disable stops it, enable puts it back, free is permanent", () => {
     const carrier = new FakeConnection();
     const recv = new OscReceiver(carrier);

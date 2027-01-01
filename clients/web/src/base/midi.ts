@@ -22,6 +22,7 @@
 // `MidiScore` hands back the file's bytes in both, and `MidiServer.write` puts
 // them at a path -- the disk under node, the page's own storage in a tab.
 
+import { attempt } from "./attempt.ts";
 import { Moment } from "./moment.ts";
 import {
     loadCore, MpeAssigner, midiWriteClip, midiWriteSmf, mpeExpressionMessages,
@@ -594,7 +595,7 @@ export class MidiReceiver {
                     handler(msg, this.port);
                 });
             } else {
-                handler(msg, this.port);
+                attempt(() => handler(msg, this.port));
             }
         }
     }
