@@ -131,6 +131,9 @@ enum Hold {
     Cue(usize),
     /// The defs this transport's lanes play, read and being compiled.
     Defs(usize),
+    /// The takes read ahead to be put in place of what plays
+    /// ([`AppEngine::wait_for_take`]).
+    Takes,
 }
 
 /// **One thing that waits** ([`Hold`]): a command, or an event lane made,
@@ -261,6 +264,9 @@ pub struct AppEngine {
     /// notes name a def that is being compiled waits the same way. The commands
     /// and lane changes after it are in the order they were asked.
     held: VecDeque<(Hold, Vec<Waiting>)>,
+    /// The takes [`Hold::Takes`] waits for, and the sample of the engine's
+    /// clock each was asked at.
+    takes: Vec<(std::sync::Weak<take::Pace>, u64)>,
     /// **The defs each transport's last play named and nobody has**, until the
     /// application takes them ([`Self::take_unfound`]).
     unfound: HashMap<usize, Vec<String>>,
@@ -351,6 +357,7 @@ impl AppEngine {
             midi_recorded: 0,
             midi_buses: Vec::new(),
             held: VecDeque::new(),
+            takes: Vec::new(),
             unfound: HashMap::new(),
             rolling: HashMap::new(),
             speeds: HashMap::new(),
@@ -538,6 +545,7 @@ impl AppEngine {
         self.sample_rate = handle.sample_rate;
         self.channels = handle.channels;
         self.held.clear();
+        self.takes.clear();
         self.gathered = None;
         self.rolling.clear();
         self.freed.clear();
@@ -1061,6 +1069,47 @@ impl AppEngine {
         if let Some(cmds) = self.gathered.take() {
             self.push(cmds);
         }
+    }
+
+    /// **Where a take of `frames` frames is to be read from to go on in
+    /// `transport`'s pass**: where it is now, through the loop it plays. None
+    /// while it stands, when nothing would be missed.
+    pub(crate) fn read_ahead(
+        &self,
+        transport: usize,
+        frames: u64,
+    ) -> Option<clausters::dsp::fed::ReadAhead> {
+        if !self.rolling(transport) {
+            return None;
+        }
+        let looping = self.standings.get(&transport).and_then(|told| told.looping);
+        let frame = self.transport_position(transport);
+        (frame < frames).then(|| clausters::dsp::fed::ReadAhead {
+            frame,
+            wrap: clausters::dsp::ListWrap::of(looping, 0.0, frames),
+        })
+    }
+
+    /// **What is pushed from here on waits for `feed` to be read as far as it
+    /// will be played from** ([`take::TakeFeed::ahead`]), so what plays is
+    /// replaced with nothing missing and all of it on one sample: milliseconds,
+    /// while what there was goes on sounding.
+    pub(crate) fn wait_for_take(&mut self, feed: &take::TakeFeed) {
+        let clock = self.server.handle().current_samples();
+        self.takes.push((Arc::downgrade(feed.pace()), clock));
+        if !matches!(self.held.back(), Some((Hold::Takes, _))) {
+            self.held.push_back((Hold::Takes, Vec::new()));
+        }
+    }
+
+    /// Whether every take waited for holds what has gone by since it was asked
+    /// and the lead its reader wants past that.
+    fn takes_read(&self) -> bool {
+        let clock = self.server.handle().current_samples();
+        self.takes.iter().all(|(pace, asked)| {
+            let needed = clock.saturating_sub(*asked) + 2 * clausters::dsp::CUE_LEAD as u64;
+            pace.upgrade().is_none_or(|pace| pace.holds(needed))
+        })
     }
 
     /// **`change` behind what waits for a cue**, if anything does: answers
@@ -1648,6 +1697,11 @@ impl AppEngine {
             && !self.transport_waits(transport)
         {
             self.held_over(hold);
+        }
+        // the takes read ahead hold what they are to play
+        if matches!(self.held.front(), Some((Hold::Takes, _))) && self.takes_read() {
+            self.takes.clear();
+            self.held_over(Hold::Takes);
         }
         let reading = self.reading();
         self.locates.retain(|transport, locate| {

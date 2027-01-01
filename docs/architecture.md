@@ -1348,7 +1348,12 @@ held by the engine across the takes an edit hands it). A `TakeFeed` is a mono
 fed stream per channel (`dsp::fed`) with one thread
 of the application rendering the list into them as each reader asks, through
 `pcm::Reader` and `PartSpan::read_with`; `TakeFeed::set` puts an edited list
-in place and the readers fade into it. `AppEngine::install_take` puts the
+in place and the readers fade into it. **Where other nodes come to play a part
+of what plays** (`HeldTake::lands_on`: a region given its first effect, or its
+last one gone, a track of another width) the take is read ahead into rings of
+its own from where the transport is (`TakeFeed::ahead`, `fed::ReadAhead`), and
+what the application asks next waits behind it (`Hold::Takes`), so the nodes and
+what they read change on one sample with nothing missing. `AppEngine::install_take` puts the
 streams in the pool, and `AudioEditorPlayback::sync_streams` points each
 channel's reader at its own. No list, stitch or file is in the engine.
 **The audio editor's coordinator plays on it** (`held`): an editing context

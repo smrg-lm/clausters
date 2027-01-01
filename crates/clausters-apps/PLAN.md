@@ -3699,13 +3699,12 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
-- ⬜ **The first and the last effect of a box leave a hole of 8 to 22 ms, and
-  so does a pan that widens a track** *(2027-01-01, a review of the
-  applications' graphs)*. The box's feed is swapped for one that starts empty,
-  and a pan off the centre makes the track again and cuts its tail. A design
-  error: the new feed is to be running before the old one is freed, and a
-  track widened during a pass is not to be narrowed in it. Taking an effect
-  out is an instant cut as well, where putting one in fades.
+- ⬜ **A track made wider or narrower as it plays cuts its effects' tails**
+  *(2027-01-01, a review of the applications' graphs)*. A mono track given a
+  stereo box or a panned one is another graph, made in place of the one there
+  was: what it plays goes on with nothing missing, and a reverb of its chain
+  begins again. The old one would have to be kept with nothing read into it
+  until it is silent.
 
 - ⬜ **What a session costs with nothing to hear** *(2027-01-01, a review of
   the applications' graphs)*. With 44 tracks and 83 effects a block took 532

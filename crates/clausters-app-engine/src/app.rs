@@ -405,6 +405,7 @@ impl App {
                 end: None,
             });
         }
+        editing.let_effects_go(&mut self.ids);
         // **What something else freed is made again**: a panic on the
         // engine, a script's free. An audio member syncs its file in view
         // again through its own action, as an open does.

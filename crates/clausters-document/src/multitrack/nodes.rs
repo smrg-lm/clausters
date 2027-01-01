@@ -1836,7 +1836,7 @@ pub fn plan_fed(
             }
         }
         // **A region with effects or a pan is read apart**
-        // (`read::reads_apart`), into a feed of its own its clip plays, pans
+        // (`read::reads_apart`), and so is fed: into a feed of its own its clip plays, pans
         // and its effects process: its level, its window and its edges are
         // the reader's, so its strip's gain is at unity, and only the curves
         // over its pan and its effects are its clip's.
@@ -1847,7 +1847,7 @@ pub fn plan_fed(
                 let Some(feed) = feeds.get(&region.id) else {
                     continue;
                 };
-                if !super::read::reads_apart(region) || super::read::silenced(region) {
+                if super::read::silenced(region) {
                     continue;
                 }
                 let mut feed = feed.clone();

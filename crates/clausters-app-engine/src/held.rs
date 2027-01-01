@@ -173,15 +173,6 @@ impl HeldEngine for Readers {
     ) -> Result<Vec<i32>, String> {
         let key = (member, take.reader);
         let channels = take.channels.max(1) as usize;
-        // A take of another width is read anew.
-        if self
-            .readings
-            .get(&key)
-            .is_some_and(|r| r.feed.channels() != channels)
-            && let Some(was) = self.readings.remove(&key)
-        {
-            self.free(was, ids);
-        }
         // an engine booted again at another rate counts them again
         if self.counted_at != take.rate {
             self.counted_at = take.rate;
@@ -206,6 +197,44 @@ impl HeldEngine for Readers {
             }
         };
         let frames = list.frames();
+        // **in place of what plays**: read ahead into rings of its own, and
+        // put there with what the application asks after it
+        let ahead = (take.lands_on)
+            .and_then(|transport| usize::try_from(transport).ok())
+            .and_then(|transport| self.engine().read_ahead(transport, frames));
+        // a take of another width is read anew, on buffers of its own
+        let same_width = (self.readings.get(&key)).is_some_and(|r| r.feed.channels() == channels);
+        if let Some(ahead) = ahead {
+            let feed = TakeFeed::ahead(channels, list, ahead);
+            self.engine().wait_for_take(&feed);
+            let held = if same_width {
+                None
+            } else {
+                self.readings.remove(&key)
+            };
+            if let Some(was) = held {
+                self.free(was, ids);
+            }
+            let buffers = match self.readings.remove(&key) {
+                Some(was) => was.buffers,
+                None => AppEngine::alloc_take(channels, ids).map_err(|e| e.to_string())?,
+            };
+            self.engine().install_take(&feed, frames, &buffers);
+            self.readings.insert(
+                key,
+                Reading {
+                    feed,
+                    buffers: buffers.clone(),
+                    revision: take.revision,
+                    frames,
+                    speed: take.speed,
+                },
+            );
+            return Ok(buffers);
+        }
+        if !same_width && let Some(was) = self.readings.remove(&key) {
+            self.free(was, ids);
+        }
         let new = !self.readings.contains_key(&key);
         if new {
             let buffers = AppEngine::alloc_take(channels, ids).map_err(|e| e.to_string())?;

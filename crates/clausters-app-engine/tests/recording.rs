@@ -637,7 +637,8 @@ fn a_latency_that_changes_as_it_records_is_counted_from_there() {
         panic!("cut once: {regions:?}");
     };
     assert_eq!(before.end(), after.position);
-    assert!((after.position.0 - 1.0).abs() < 0.05, "{after:?}");
+    // it counts until it has faded out and is let go of, a tenth of a second on
+    assert!((after.position.0 - 1.1).abs() < 0.05, "{after:?}");
     // what came in as the timeline's zero was played, by each side
     let zero = |region: &Region, into: f64| {
         let at = ((region.position.0 + into) * SR).round() as i64;

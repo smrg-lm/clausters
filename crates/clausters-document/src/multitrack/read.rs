@@ -315,6 +315,26 @@ pub fn track_reads(
     voiced: &std::collections::BTreeSet<NodeId>,
     tables: &mut Tables,
 ) -> Vec<TrackRead> {
+    track_reads_keeping(
+        multitrack,
+        rate,
+        shapes,
+        voiced,
+        &Default::default(),
+        tables,
+    )
+}
+
+/// [`track_reads`], the regions `apart` names read apart whatever they hold: one
+/// whose last effect fades out is still heard through it.
+pub fn track_reads_keeping(
+    multitrack: &Multitrack,
+    rate: f64,
+    shapes: &HashMap<SourceId, SourceShape>,
+    voiced: &std::collections::BTreeSet<NodeId>,
+    apart_still: &std::collections::BTreeSet<NodeId>,
+    tables: &mut Tables,
+) -> Vec<TrackRead> {
     tables.begin();
     // **a frozen track reads its render** in place of its regions
     let played = super::render::played(multitrack);
@@ -373,7 +393,7 @@ pub fn track_reads(
                     // by the implicit conversion; a routing where the two are
                     // one, a mix where they are not.
                     let inputs = shape.channels.max(1);
-                    let apart_here = reads_apart(region);
+                    let apart_here = reads_apart(region) || apart_still.contains(&region.id);
                     let onto = if apart_here { width } else { channels };
                     let (map, mix) = match &region.matrix {
                         None => (RegionCut::implicit_map(inputs, onto), None),

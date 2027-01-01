@@ -51,6 +51,11 @@ pub struct HeldTake {
     /// **How many times as fast as it was recorded it is heard**, at its own
     /// pitch; of a take made of parts alone.
     pub speed: f64,
+    /// **The transport it takes over on while it rolls**, where the nodes that
+    /// play it change with it: the engine reads it ahead and lands it with
+    /// what it is asked next, on one sample. None for a take whose readers
+    /// stay, which fade into it where they are.
+    pub lands_on: Option<i32>,
 }
 
 /// **A gain curve heard over a take**: its points, and the channels it is
@@ -104,6 +109,7 @@ impl HeldTake {
             rate,
             gain: None,
             speed: 1.0,
+            lands_on: None,
         }
     }
 }

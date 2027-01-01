@@ -26,7 +26,7 @@
 //! read first (`TakeRead::ahead`), so the play does not wait for them.
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
-use std::sync::atomic::{AtomicBool, AtomicPtr, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::Duration;
 
@@ -34,7 +34,7 @@ use clausters_apps::takes::HeardGain;
 use clausters_core::platform::threads::Spawned;
 
 use clausters::dsp::ListWrap;
-use clausters::dsp::fed::{FED_RING_SAMPLES, Fed, Feeder, feed};
+use clausters::dsp::fed::{FED_RING_SAMPLES, Fed, Feeder, ReadAhead, feed};
 use clausters_core::dsp::resample::Interpolator;
 use clausters_core::dsp::stretch::grains::{self, Grains};
 use clausters_core::dsp::stretch::vocoder::{Input, Stretched};
@@ -1154,6 +1154,8 @@ pub(crate) struct Pace {
     thread: OnceLock<std::thread::Thread>,
     /// The reader returned, stopped or panicking: it fills nothing more.
     ended: AtomicBool,
+    /// The frames every channel was given of a take read ahead.
+    ahead: AtomicU64,
 }
 
 /// How long [`Pace::wait_filled`] waits for a reader that is running and
@@ -1164,6 +1166,12 @@ pub(crate) struct Pace {
 const STUCK: Duration = Duration::from_secs(60);
 
 impl Pace {
+    /// **Whether a take read ahead holds `frames` of them**, or all there
+    /// are, or as many as it ever will.
+    pub(crate) fn holds(&self, frames: u64) -> bool {
+        self.ahead.load(Ordering::Acquire) >= frames || self.ended.load(Ordering::Acquire)
+    }
+
     /// The reader ended a turn with nothing to do.
     fn rest(&self) {
         *self.rested.lock().unwrap_or_else(|e| e.into_inner()) += 1;
@@ -1226,6 +1234,17 @@ impl TakeFeed {
     /// The reading of a take `channels` wide, rendering nothing until a list
     /// is [`set`](Self::set).
     pub fn start(channels: usize) -> TakeFeed {
+        Self::spawn(channels, None)
+    }
+
+    /// **The reading of `list` from `ahead` on, before anything plays it**, so
+    /// the reader that comes to it goes on from where the transport is with
+    /// nothing missing ([`ReadAhead`]).
+    pub fn ahead(channels: usize, list: impl Into<TakeRead>, ahead: ReadAhead) -> TakeFeed {
+        Self::spawn(channels, Some((Arc::new(list.into()), ahead)))
+    }
+
+    fn spawn(channels: usize, ahead: Option<(Arc<TakeRead>, ReadAhead)>) -> TakeFeed {
         let (streams, feeders): (Vec<Arc<Fed>>, Vec<Feeder>) = (0..channels.max(1))
             .map(|_| {
                 let (fed, feeder) = feed();
@@ -1234,12 +1253,19 @@ impl TakeFeed {
             .unzip();
         let shared = feeders.iter().map(|f| Arc::clone(f.shared())).collect();
         let placed = Arc::new(Handed::default());
+        let ahead = ahead.map(|(list, ahead)| {
+            for feeder in &feeders {
+                feeder.read_ahead(ahead);
+            }
+            placed.put(list);
+            ahead
+        });
         let stop = Arc::new(AtomicBool::new(false));
         let pace = Arc::new(Pace::default());
         let reader = {
             let (placed, stop, pace) = (Arc::clone(&placed), Arc::clone(&stop), Arc::clone(&pace));
             clausters_core::platform::threads::spawn("take-reader", move || {
-                serve(feeders, placed, stop, &pace)
+                serve(feeders, placed, stop, &pace, ahead)
             })
             .expect("failed to spawn a take's reader")
         };
@@ -1315,7 +1341,13 @@ impl Drop for TakeFeed {
 /// a first read (in a page it goes through the storage's own thread, tens of
 /// milliseconds each and hundreds on a loaded machine), and a play that starts
 /// has the frames its cue waited for and no more ([`TakeRead::ahead`]).
-fn serve(mut feeders: Vec<Feeder>, placed: Arc<Handed>, stop: Arc<AtomicBool>, pace: &Pace) {
+fn serve(
+    mut feeders: Vec<Feeder>,
+    placed: Arc<Handed>,
+    stop: Arc<AtomicBool>,
+    pace: &Pace,
+    from: Option<ReadAhead>,
+) {
     /// Says the reader ended however it leaves, a panic included.
     struct Ended<'a>(&'a Pace);
     impl Drop for Ended<'_> {
@@ -1328,7 +1360,16 @@ fn serve(mut feeders: Vec<Feeder>, placed: Arc<Handed>, stop: Arc<AtomicBool>, p
     for feeder in &feeders {
         feeder.wake_me();
     }
-    let mut served: Vec<Served> = feeders.iter().map(|_| Served::default()).collect();
+    let mut served: Vec<Served> = feeders
+        .iter()
+        .map(|_| Served {
+            next: from.map(|from| from.frame),
+            wrap: from.and_then(|from| from.wrap),
+            first: from.is_some(),
+        })
+        .collect();
+    // the frames each channel was given before anything asked
+    let mut given = from.map(|_| vec![0u64; feeders.len()]);
     let mut list: Option<Arc<TakeRead>> = None;
     let mut files = Files {
         open: Vec::new(),
@@ -1375,10 +1416,22 @@ fn serve(mut feeders: Vec<Feeder>, placed: Arc<Handed>, stop: Arc<AtomicBool>, p
                 &mut files,
             );
             feeder.push(&frames);
+            if let Some(given) = given.as_mut() {
+                given[channel] += n as u64;
+            }
             at.next = Some(ListWrap::advance(at.wrap, from, n as u64));
             at.first = false;
             feeder.publish();
             worked = true;
+        }
+        // as far as the one behind the others, or all it will give for now
+        if let Some(channels) = &given {
+            let least = channels.iter().min().copied().unwrap_or(0);
+            let held = if worked { least } else { u64::MAX };
+            pace.ahead.store(held, Ordering::Release);
+            if !worked {
+                given = None;
+            }
         }
         if !worked {
             if let Some(layout) = ahead.pop_front() {

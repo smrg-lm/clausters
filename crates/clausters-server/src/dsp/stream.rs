@@ -345,6 +345,39 @@ impl TransportDiskIn {
         true
     }
 
+    /// **Plays the stream just come to from `frame` at once**, where its
+    /// owner read it ahead ([`crate::dsp::fed::ReadAhead`]) through the loop
+    /// `wrap` and the ring holds that frame and a lead past it. A stream
+    /// something read before is never one of these: what it holds was asked
+    /// for.
+    fn join(&mut self, frame: u64, wrap: Option<ListWrap>) -> bool {
+        if self.popped != 0 || self.epoch != 0 {
+            return false;
+        }
+        let Some(ahead) = (self.fed.as_ref()).and_then(|link| link.fed.shared().ahead()) else {
+            return false;
+        };
+        if ahead.wrap != wrap {
+            return false;
+        }
+        let behind = match wrap {
+            Some(w) if ahead.frame < w.to && frame < ahead.frame && frame >= w.from => {
+                (w.to - ahead.frame) + (frame - w.from)
+            }
+            _ if frame >= ahead.frame => frame - ahead.frame,
+            _ => return false,
+        };
+        let holds = (self.consumer.slots() / self.channels) as u64;
+        let lead = (self.frames.saturating_sub(frame)).min(LAND_LEAD as u64);
+        if holds < behind + lead {
+            return false;
+        }
+        self.wrap = wrap;
+        self.head = Some(ahead.frame);
+        self.skip(behind);
+        self.head == Some(frame)
+    }
+
     /// Asks the owner for a refill from `frame`. Fails, and changes nothing,
     /// when the request ring is full (the next block asks again) or no fed
     /// stream plays.
@@ -933,6 +966,20 @@ impl TransportDiskIn {
             .map(|l| l.fed.shared().generation.load(Ordering::Acquire))
             .filter(|&g| self.fed.as_ref().is_some_and(|l| l.generation != g));
         let address = Arc::as_ptr(buf) as usize;
+        if self.sent == 0
+            && rolling
+            && !looping
+            && let Some(frame) = place(0).0
+        {
+            let shape = (self.channels, self.frames);
+            (self.channels, self.frames) = (buf.channels().max(1), frames);
+            if self.join(frame, wrap) {
+                self.sent = address;
+                self.looping = looping;
+            } else {
+                (self.channels, self.frames) = shape;
+            }
+        }
         if address != self.sent
             || looping != self.looping
             || wrap != self.wrap

@@ -21,7 +21,7 @@ use std::sync::Arc;
 
 use clausters_core::wire::ids::IdSpaces;
 use clausters_document::multitrack::nodes::PlannedFeed;
-use clausters_document::multitrack::read::{PlacedRegion, track_reads};
+use clausters_document::multitrack::read::{PlacedRegion, track_reads_keeping};
 use clausters_document::{NodeId, SourceId};
 use clausters_editing::apply::Medium;
 use clausters_editing::pass::Left;
@@ -38,6 +38,10 @@ use crate::turn::Event;
 use clausters_document::multitrack::reach::Reach;
 use clausters_document::multitrack::read::{PlacedList, PlacedSource};
 use clausters_document::parts::TakeFile;
+
+/// How long after an effect is told to fade out it is let go of, in seconds:
+/// its fade and what the engine may take to begin it.
+const EFFECT_LEAVES: f64 = 0.1;
 
 /// **One multitrack member's playback**, and what its tracks' readers were
 /// last handed.
@@ -58,6 +62,9 @@ pub(super) struct Tracks {
     /// **Whether the engine plays all of it**, so an edit may make again only
     /// what it reaches.
     sounded: bool,
+    /// The engine's clock when the effects taken out of its chains were told to
+    /// fade out, until they are let go of ([`Editing::let_effects_go`]).
+    leave_at: Option<u64>,
     /// **What ran out as it was last made**, in words, while something of it
     /// is not heard for that, and whether the window was told.
     short: Option<String>,
@@ -123,6 +130,7 @@ impl Tracks {
         playback.set_end(end);
         // **a master wider than the device is folded down to it**
         playback.set_outputs(engine.outputs());
+        playback.fade_effects();
         Some(Tracks {
             rate: engine.rate(),
             playback,
@@ -132,6 +140,7 @@ impl Tracks {
             revision: 0,
             read_tables: Default::default(),
             sounded: false,
+            leave_at: None,
             short: None,
             short_told: true,
             storing: false,
@@ -1717,13 +1726,21 @@ impl Editing {
             return false;
         };
         if let Some((shapes, sources)) = read {
+            // a region whose last effect is to fade out goes back into its
+            // track's take once it has
+            let apart_still: BTreeSet<NodeId> = (tracks.taken.keys())
+                .filter(|_| (tracks.transport()).is_some_and(|t| engine.rolling(t)))
+                .filter(|region| tracks.playback.through_effects(**region))
+                .copied()
+                .collect();
             let reads = {
                 let multitrack = shared.lock().unwrap_or_else(|e| e.into_inner());
-                track_reads(
+                track_reads_keeping(
                     &multitrack,
                     tracks.rate,
                     &shapes,
                     &BTreeSet::new(),
+                    &apart_still,
                     &mut tracks.read_tables,
                 )
             };
@@ -1733,6 +1750,15 @@ impl Editing {
             // effects, `TrackRead::apart`): a take of its own, keyed by the
             // region, which the clip its effects are inserts on plays
             let takes = clausters_document::multitrack::read::takes(&reads);
+            // **Where other nodes come to play a part of it** -- a region read
+            // apart or back in its track, a track of another width -- every
+            // take that moves lands with those nodes, on one sample. Where the
+            // readers stay, each fades into what its take is now.
+            let others = takes.iter().any(|(reader, _, _, channels)| {
+                (tracks.taken.get(reader)).is_none_or(|(.., feed)| feed.buffers.len() != *channels)
+            }) || (tracks.taken.keys())
+                .any(|held| !takes.iter().any(|(reader, ..)| reader == held));
+            let lands_on = tracks.transport().filter(|_| others);
             for (reader, regions, frames, channels) in takes {
                 seen.insert(reader);
                 let versions = versions_of(&regions, &sources);
@@ -1756,6 +1782,7 @@ impl Editing {
                     rate: tracks.rate,
                     gain: None,
                     speed: 1.0,
+                    lands_on,
                 };
                 // a take the engine cannot read is the engine's to say; the track
                 // plays what it played before
@@ -1817,6 +1844,8 @@ impl Editing {
                 restore_plugin_states(engine.as_mut(), tracks, &multitrack);
             }
         }
+        tracks.leave_at =
+            (tracks.playback.leaves()).then(|| tracks.leave_at.unwrap_or_else(|| engine.clock()));
         let unplayed = tracks.playback.unplayed().to_vec();
         tracks.sounded = true;
         // what this very edit freed may be what was missing
@@ -1883,6 +1912,29 @@ impl Editing {
         }
         self.stop_multitrack(member, tracks, ids);
         let _ = tracks.playback.give_back(ids);
+    }
+
+    /// **The effects that faded out are let go of**, and a region that had no
+    /// other goes back into its track's take. Asked on the application's turn.
+    pub fn let_effects_go(&mut self, ids: &mut IdSpaces) {
+        let Some(clock) = self.engine.as_ref().map(|engine| engine.clock()) else {
+            return;
+        };
+        let due: Vec<MemberId> = (self.tracks.iter())
+            .filter(|(_, tracks)| {
+                let over = (EFFECT_LEAVES * tracks.rate) as u64;
+                (tracks.leave_at).is_some_and(|at| clock.saturating_sub(at) >= over)
+            })
+            .map(|(member, _)| *member)
+            .collect();
+        for member in due {
+            if let Some(mut tracks) = self.tracks.remove(&member) {
+                tracks.leave_at = None;
+                let _ = tracks.playback.let_go(ids);
+                self.sound(member, &mut tracks, Reach::ALL, ids);
+                self.tracks.insert(member, tracks);
+            }
+        }
     }
 
     /// **The multitracks whose last sound left an effect out**, for want of

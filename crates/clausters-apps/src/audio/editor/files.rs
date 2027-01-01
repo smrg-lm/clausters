@@ -1482,6 +1482,7 @@ impl AudioFileState {
             channels: self.channels,
             rate,
             speed,
+            lands_on: None,
             gain: gain.map(|points| crate::takes::HeardGain {
                 points: points.into(),
                 channels: self.chosen().map(Into::into),

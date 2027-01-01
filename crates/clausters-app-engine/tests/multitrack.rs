@@ -298,6 +298,7 @@ fn a_multitrack_plays_its_tracks_on_an_engine_it_holds() {
         channels: 1,
         rate: SR,
         gain: None,
+        lands_on: None,
     };
     let buffers = readers.take(0, &take, &mut ids).expect("the take reads");
     let feeds = HashMap::from([(
@@ -1162,6 +1163,7 @@ fn a_region_s_effects_are_heard_through_a_take_of_its_own() {
         channels: 1,
         rate: SR,
         gain: None,
+        lands_on: None,
     };
     let buffers = readers.take(0, &take, &mut ids).expect("the take reads");
     let feeds = HashMap::from([(
@@ -1345,6 +1347,7 @@ fn a_region_s_pan_is_heard_through_a_take_of_its_own() {
         channels: track.channels as u32,
         rate: SR,
         gain: None,
+        lands_on: None,
     };
     let buffers = readers.take(0, &take, &mut ids).expect("the take reads");
     let feeds = HashMap::from([(
@@ -1374,5 +1377,132 @@ fn a_region_s_pan_is_heard_through_a_take_of_its_own() {
     };
     assert!(peak(1) > 0.1, "the right side is heard: {}", peak(1));
     assert!(peak(0) < 1e-3, "the left side is silent: {}", peak(0));
+    let _ = std::fs::remove_file(&path);
+}
+
+/// How many groups of the engine's tree are called `prefix` and something.
+fn groups(app_engine: &Mutex<AppEngine>, prefix: &str) -> usize {
+    use clausters_core::wire::osc::OscType;
+    let mut engine = app_engine.lock().unwrap();
+    let tree = engine.translator().query_tree(0, 0).unwrap();
+    tree.iter()
+        .filter(|arg| matches!(arg, OscType::String(name) if name.starts_with(prefix)))
+        .count()
+}
+
+/// **What a region plays goes on with nothing missing as it is given an
+/// effect, as it loses it and as its track is made wider**, on a pass that
+/// plays on: the nodes that play it change, and the take they read was read
+/// ahead for them.
+#[test]
+fn a_region_that_changes_readers_as_it_plays_is_heard_whole() {
+    use clausters_app_engine::app::App;
+    use clausters_apps::editing::{Editing, Member};
+    use clausters_core::wire::osc::{OscMessage, OscPacket, OscType, encode};
+    use clausters_document::multitrack::Effect;
+
+    let frames = 96_000;
+    let (path, values) = source("readers", 48_000, frames);
+    let mut region = region(0.0, 2.0, 0.0, 1.0, false);
+    region.fade_in = Some(Fade::of(Second(0.0)));
+    let multitrack = multitrack(region);
+    let expected = read(&multitrack, &path, SR, values.len(), frames);
+
+    let (mut engine, handle) = engine_pair(SR as f32, 2);
+    let app_engine = Arc::new(Mutex::new(AppEngine::over(handle)));
+    let packet = OscPacket::Message(OscMessage {
+        addr: "/def_send".into(),
+        args: vec![
+            OscType::String("synth".into()),
+            OscType::String(MONO_HALVE.into()),
+        ],
+    });
+    (app_engine.lock().unwrap()).serve_local(&encode(&packet).unwrap(), 0);
+    let mut app = App::new(Arc::clone(&app_engine));
+    let mut editing = Editing::new();
+    app.hold(&mut editing);
+    let opened = app.call(
+        &mut editing,
+        &serde_json::json!({"verb": "openMultitrack", "key": "mt",
+            "multitrack": serde_json::to_value(&multitrack).unwrap(), "rate": SR}),
+    );
+    let member = opened["member"].as_u64().expect("opened") as u32;
+    let Some(Member::Multitrack(editor)) = editing.member_mut(member) else {
+        panic!("not a multitrack");
+    };
+    editor.set_takes(HashMap::from([(
+        SourceId(9),
+        TakeFile {
+            path: path.as_str().into(),
+            peaks: None,
+            channels: 1,
+            frames: values.len() as u64,
+            rate: SR,
+            version: 0,
+        },
+    )]));
+    let shared = editor.shared();
+    for (token, verb) in [(1, "open"), (2, "play")] {
+        let asked = serde_json::json!({"verb": verb});
+        let ran = app.act(&mut editing, member, asked, token, None);
+        assert!(matches!(ran.end, Some(Ok(_))), "{:?}", ran.end);
+    }
+    let mut left = blocks(&mut engine, &app_engine, &mut app, &mut editing, 16_000);
+    // the effect changes nothing of what goes through it
+    fn through_one(region: &mut Region) {
+        let mut same = Effect::new(1, "mono_halve");
+        same.values.insert("by".into(), 1.0);
+        region.effects = vec![same];
+    }
+    type Edit = fn(&mut Region);
+    let edits: [(&str, Edit); 5] = [
+        ("an effect", through_one),
+        ("no effect", |r| r.effects.clear()),
+        ("a pan", |r| r.pan = 0.2),
+        ("a pan and no more", |r| r.pan = 0.1),
+        ("no pan", |r| r.pan = 0.0),
+    ];
+    let mut at = Vec::new();
+    for (token, (what, edit)) in edits.iter().enumerate() {
+        edit(&mut shared.lock().unwrap().tracks[0].take_lanes[0].regions[0]);
+        let asked = serde_json::json!({"verb": "sound"});
+        let ran = app.act(&mut editing, member, asked, 3 + token as u64, None);
+        assert!(matches!(ran.end, Some(Ok(_))), "{:?}", ran.end);
+        at.push((*what, left.len()));
+        left.extend(blocks(
+            &mut engine,
+            &app_engine,
+            &mut app,
+            &mut editing,
+            12_000,
+        ));
+        // what it goes through is what it has, once the fades are over
+        let region = &shared.lock().unwrap().tracks[0].take_lanes[0].regions[0];
+        let apart = !region.effects.is_empty() || region.pan != 0.0;
+        assert_eq!(groups(&app_engine, "clip:"), usize::from(apart), "{what}");
+        assert_eq!(groups(&app_engine, "fx:"), region.effects.len(), "{what}");
+    }
+    let first = left.iter().position(|&s| s != 0.0).expect("heard");
+    let rolled = first / BLOCK_SIZE * BLOCK_SIZE;
+    for (what, from) in at {
+        // as loud as it was, at the most a pan's law away from it
+        let lost = (from..from + 12_000)
+            .filter(|&i| {
+                let want = expected[i - rolled];
+                want.abs() > 0.01 && !(0.6..1.5).contains(&(left[i] / want))
+            })
+            .count();
+        assert_eq!(lost, 0, "{what}: samples that are not the region's");
+    }
+    for i in 16_000..40_000 {
+        let want = expected[i - rolled];
+        assert!(
+            (left[i] - want).abs() < 1e-4,
+            "sample {i}: {} for {want}",
+            left[i]
+        );
+    }
+    let output = app.query(&mut editing, member, "output");
+    assert_eq!(output["starved"], 0, "{output}");
     let _ = std::fs::remove_file(&path);
 }

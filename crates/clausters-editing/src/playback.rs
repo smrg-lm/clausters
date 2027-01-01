@@ -207,6 +207,8 @@ pub struct MultitrackPlayback<M: Medium = Applier> {
     outputs: usize,
     /// What writes the inputs of its tracks and lets them be heard.
     recorder: Recorder,
+    /// Whether an effect taken out fades out ([`Self::fade_effects`]).
+    fades: bool,
 }
 
 impl MultitrackPlayback {
@@ -251,6 +253,7 @@ impl<M: Medium> MultitrackPlayback<M> {
             metronome: Metronome::default(),
             outputs: 2,
             recorder: Recorder::default(),
+            fades: false,
         }
     }
 
@@ -261,6 +264,31 @@ impl<M: Medium> MultitrackPlayback<M> {
         self.instance.set_outputs(outputs);
         self.outputs = outputs.unwrap_or(2);
         self.metronome.set_outputs(self.outputs);
+    }
+
+    /// **An effect taken out while it plays fades out**, as one put in fades
+    /// in, for a holder that calls [`Self::let_go`] once it has: until then the
+    /// effect is there, and no part of its chain.
+    pub fn fade_effects(&mut self) {
+        self.fades = true;
+    }
+
+    /// Whether an effect taken out fades out still.
+    pub fn leaves(&self) -> bool {
+        self.instance.leaves()
+    }
+
+    /// The effects that faded out, freed.
+    pub fn let_go(&mut self, ids: &mut IdSpaces) -> Vec<Step> {
+        let ops = self.instance.let_go();
+        self.carry(ops, ids)
+    }
+
+    /// Whether region `region` is heard through effects of its own, one that
+    /// fades out included.
+    pub fn through_effects(&self, region: NodeId) -> bool {
+        self.instance
+            .holds_effects(&crate::instance::clip_handle(region.0))
     }
 
     /// The pass last played, in its samples.
@@ -540,6 +568,8 @@ impl<M: Medium> MultitrackPlayback<M> {
         let transport = self.transport.alloc(ids)?;
         let (plan, unplayed) = synced.plan(rate, &self.voiced, &self.effect_defs, &mut self.tables);
         self.unplayed = unplayed;
+        self.instance
+            .set_fading(self.fades && self.passes.rolling());
         let ops = self.instance.reconcile(&plan, synced.gain, transport);
         let now = synced.multitrack.end().0;
         self.synced = Some(synced);

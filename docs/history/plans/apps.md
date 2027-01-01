@@ -10693,3 +10693,13 @@ configured apart from a server a client boots for its own work.
   rare. A design error: a save already waited for a recording that was
   landing, and for no other work. It now waits for whatever is under way on
   the multitrack, and says so.
+
+- ✅ **The first and the last effect of a box left a hole of 8 to 22 ms, and
+  so did a pan that widens a track** *(2027-01-01, a review of the
+  applications' graphs)*. A design error: the box was given a reader over a
+  ring that began empty, and the ring was filled once the reader asked. A take
+  that other nodes come to play is read ahead from where the transport is, and
+  the commands that put those nodes there wait until it has been, so both land
+  on one sample. Taking an effect out was an instant cut; it fades out, and is
+  freed on a later turn of the application, where a region with no other goes
+  back into its track's take.

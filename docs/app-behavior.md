@@ -773,6 +773,13 @@ code that keeps it lives.
   with a 5.1 master on a stereo device: the centre and the surrounds are
   heard, and a render writes six channels.
 
+- **What plays goes on whole through a change of its effects or its width.**
+  An effect put into a chain fades in and one taken out fades out; the first
+  effect of a box, its last one gone, a pan or a stereo box that makes a mono
+  track stereo change the nodes that play it, and no sample is missing or
+  doubled between them. Check it by doing each over a steady sound, playing
+  (`a_region_that_changes_readers_as_it_plays_is_heard_whole`).
+
 - **A plugin is saved in the state it plays in.** What a plugin keeps
   besides its controls is read from the node that plays it at each save and
   each render, and is no edit: it moves no version, adds no entry and

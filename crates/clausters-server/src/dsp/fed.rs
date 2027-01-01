@@ -29,6 +29,12 @@
 //! plays the same stream and its owner has nothing to do. An edit that changes
 //! what the owner renders bumps the buffer's **generation**, which the reader
 //! treats as a list replaced while it plays.
+//!
+//! **A stream may be read ahead of its first reader** ([`Feeder::read_ahead`]):
+//! the owner renders from a frame it names before anything asked, and the
+//! reader that comes to play it at a frame the ring already holds plays it from
+//! its first sample, with no refill. It is how what plays is given to other
+//! nodes, or to another stream, with nothing missing between the two.
 
 use std::sync::atomic::{AtomicPtr, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
@@ -58,6 +64,14 @@ pub struct FeedRequest {
     pub wrap: Option<ListWrap>,
 }
 
+/// **Where a stream was read from before anything asked**, and the loop it was
+/// read through.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ReadAhead {
+    pub frame: u64,
+    pub wrap: Option<ListWrap>,
+}
+
 /// What the two halves share besides the rings.
 #[derive(Debug, Default)]
 pub struct FeedShared {
@@ -67,11 +81,18 @@ pub struct FeedShared {
     /// Bumped by the owner when what it renders changed: the reader fades
     /// from what its ring holds into a refill of the new contents.
     pub generation: AtomicU64,
+    /// Where its first frames were read from, when they were read ahead.
+    ahead: OnceLock<ReadAhead>,
     /// The owner's reading thread, which the reader wakes after a request.
     waker: OnceLock<std::thread::Thread>,
 }
 
 impl FeedShared {
+    /// Where its first frames were read from, when they were read ahead.
+    pub fn ahead(&self) -> Option<ReadAhead> {
+        self.ahead.get().copied()
+    }
+
     /// Wakes the owner's reading thread, when one has said it is the one.
     pub fn wake(&self) {
         if let Some(thread) = self.waker.get() {
@@ -167,6 +188,12 @@ impl Feeder {
             self.due = Some((request.epoch, self.pushed));
         }
         latest
+    }
+
+    /// **Says the first frames pushed are the ones from `ahead`**, read before
+    /// any reader asked. Said before the stream is put in a buffer, and once.
+    pub fn read_ahead(&self, ahead: ReadAhead) {
+        let _ = self.shared.ahead.set(ahead);
     }
 
     /// The room in the ring, in samples.

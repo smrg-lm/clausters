@@ -692,7 +692,7 @@ fn meter_handle(id: u64, n: usize) -> Handle {
     format!("meter:{id}:{n}")
 }
 
-fn clip_handle(id: u64) -> Handle {
+pub(crate) fn clip_handle(id: u64) -> Handle {
     format!("clip:{id}")
 }
 
@@ -886,6 +886,15 @@ pub struct Instance {
     /// effect's id, and what it was last told.
     #[serde(default)]
     chains: BTreeMap<Handle, Vec<(u64, EffectState)>>,
+    /// **The effects fading out of their chains**, each with its chain's
+    /// holder and its id there: no part of the chain any more, and freed once
+    /// nothing of them is heard ([`Self::let_go`]).
+    #[serde(default)]
+    leaving: Vec<(Handle, u64, EffectState)>,
+    /// Whether an effect taken out of a chain fades out
+    /// ([`Self::set_fading`]).
+    #[serde(skip)]
+    fading: bool,
     /// **The session's buses that are allocated**, by id, with their width.
     #[serde(default)]
     buses: BTreeMap<u64, usize>,
@@ -1179,6 +1188,46 @@ impl Instance {
     /// reconcile; `None` plays every channel of the master as it is.
     pub fn set_outputs(&mut self, outputs: Option<usize>) {
         self.outputs = outputs.filter(|outputs| *outputs > 0);
+    }
+
+    /// **Whether an effect taken out of a chain fades out of it** from the
+    /// next reconcile on, as one put into it fades in: while it plays, and for
+    /// a holder that then calls [`Self::let_go`].
+    pub fn set_fading(&mut self, fading: bool) {
+        self.fading = fading;
+    }
+
+    /// Whether anything fades out.
+    pub fn leaves(&self) -> bool {
+        !self.leaving.is_empty()
+    }
+
+    /// Whether `holder` has an effect, one that fades out included.
+    pub(crate) fn holds_effects(&self, holder: &str) -> bool {
+        self.chains.contains_key(holder) || self.leaving.iter().any(|(h, ..)| h == holder)
+    }
+
+    /// **The effects that faded out, freed**, once their fade is over.
+    pub fn let_go(&mut self) -> Vec<Op> {
+        let mut ops = Vec::new();
+        while let Some((holder, id, state)) = self.leaving.pop() {
+            free_effect(&holder, id, &state, true, &mut ops);
+            self.free_shared(&holder, &state, &mut ops);
+        }
+        ops
+    }
+
+    /// The bus `holder`'s chain shares, given back with the last effect on it:
+    /// `state`'s, which is no longer held.
+    fn free_shared(&self, holder: &str, state: &EffectState, ops: &mut Vec<Op>) {
+        let chain = self.chains.get(holder).into_iter().flatten();
+        let leaving = self.leaving.iter().filter(|(h, ..)| h == holder);
+        let mut others = chain.map(|(_, s)| s).chain(leaving.map(|(.., s)| s));
+        if !state.shows_given && others.all(|s| s.shows_given) {
+            ops.push(Op::FreeBus {
+                handle: dry_bus_handle(holder, None),
+            });
+        }
     }
 
     /// Whether anything of a multitrack is believed to be sounding.
@@ -1974,6 +2023,15 @@ impl Instance {
     ) {
         let mut held = self.chains.remove(holder).unwrap_or_default();
         let shares = held.iter().any(|(_, state)| !state.shows_given);
+        // one on its way out that comes back is made again
+        let (back, leaving) = std::mem::take(&mut self.leaving)
+            .into_iter()
+            .partition(|(h, id, _)| h == holder && planned.iter().any(|e| e.id == *id));
+        self.leaving = leaving;
+        for (_, id, state) in &back {
+            free_effect(holder, *id, state, true, ops);
+        }
+        let shares = shares || back.iter().any(|(.., state)| !state.shows_given);
         // what stays is what is the same node; the rest goes first
         held.retain(|(id, state)| {
             let stays = planned.iter().any(|effect| {
@@ -1981,13 +2039,24 @@ impl Instance {
                     == (*id, &state.def, state.channels, state.shows_given)
             });
             if !stays {
-                free_effect(holder, *id, state, true, ops);
+                // heard as what it is given before it goes, where it may be
+                let again = planned.iter().any(|effect| effect.id == *id);
+                if self.fading && !state.bypass && !again {
+                    ops.push(Op::Set {
+                        handle: effect_handle(holder, *id),
+                        ports: [(mixer::FX_ON.to_string(), Port::Number(0.0))].into(),
+                    });
+                    self.leaving.push((holder.to_string(), *id, state.clone()));
+                } else {
+                    free_effect(holder, *id, state, true, ops);
+                }
             }
             stays
         });
         let share = planned.iter().find(|effect| !effect.shows_given);
         let shared = dry_bus_handle(holder, None);
-        let keeps = held.iter().any(|(_, state)| !state.shows_given);
+        let keeps = held.iter().any(|(_, state)| !state.shows_given)
+            || (self.leaving.iter()).any(|(h, _, state)| h == holder && !state.shows_given);
         if shares && !keeps {
             ops.push(Op::FreeBus {
                 handle: shared.clone(),
@@ -2130,7 +2199,15 @@ impl Instance {
         freeing: bool,
         ops: &mut Vec<Op>,
     ) -> Vec<Handle> {
-        let held = self.chains.remove(holder).unwrap_or_default();
+        let mut held = self.chains.remove(holder).unwrap_or_default();
+        let (mine, leaving) = std::mem::take(&mut self.leaving)
+            .into_iter()
+            .partition(|(h, ..)| h == holder);
+        self.leaving = leaving;
+        held.extend(
+            mine.into_iter()
+                .map(|(_, id, state): (Handle, _, _)| (id, state)),
+        );
         for (id, state) in &held {
             free_effect(holder, *id, state, freeing, ops);
         }
@@ -2194,7 +2271,8 @@ impl Instance {
         under.extend(self.readers.keys().cloned());
         // every chain goes with its holder; the buses its effects kept what
         // they were given on are this instance's, and given back
-        let holders: Vec<Handle> = self.chains.keys().cloned().collect();
+        let leaving = self.leaving.iter().map(|(holder, ..)| holder);
+        let holders: BTreeSet<Handle> = self.chains.keys().chain(leaving).cloned().collect();
         for holder in holders {
             under.extend(self.free_chain(&holder, false, &mut ops));
         }
@@ -4717,6 +4795,52 @@ mod chain_tests {
                 _ => None,
             })
             .collect()
+    }
+
+    /// **An effect taken out while it plays fades out**, its slot and its bus
+    /// there until it is let go of; one that comes back before that is made
+    /// again, and one bypassed has nothing to fade.
+    #[test]
+    fn an_effect_taken_out_of_what_plays_fades_out_and_is_then_freed() {
+        let two = || vec![Effect::new(1, "verb"), Effect::new(2, "eq")];
+        let mut instance = Instance::new();
+        instance.reconcile(&planned(&with_chain(two())), 1.0, 0);
+        instance.set_fading(true);
+        let goes =
+            |ops: &[Op], handle: &str| ops.iter().any(|op| op.frees() == Some(&handle.to_string()));
+
+        let ops = instance.reconcile(&planned(&with_chain(vec![])), 1.0, 0);
+        for id in [1, 2] {
+            let handle = effect_handle(&track_handle(1), id);
+            assert!(!goes(&ops, &handle), "{ops:?}");
+            assert!(ops.contains(&Op::Set {
+                handle,
+                ports: [(mixer::FX_ON.to_string(), Port::Number(0.0))].into(),
+            }));
+        }
+        assert!(instance.leaves() && instance.chain_handles(&track_handle(1)).is_empty());
+
+        // the second comes back, and the first goes on fading
+        let ops = instance.reconcile(&planned(&with_chain(vec![Effect::new(2, "eq")])), 1.0, 0);
+        assert!(goes(&ops, &effect_handle(&track_handle(1), 2)));
+        assert_eq!(inserts(&ops).len(), 1);
+        let ops = instance.let_go();
+        assert!(goes(&ops, &effect_handle(&track_handle(1), 1)));
+        let shared = |ops: &[Op]| {
+            let dry = dry_bus_handle(&track_handle(1), None);
+            ops.iter()
+                .filter(|op| matches!(op, Op::FreeBus { handle } if *handle == dry))
+                .count()
+        };
+        assert_eq!(shared(&ops), 0, "the one that came back is on it");
+        assert!(!instance.leaves());
+
+        let mut off = Effect::new(2, "eq");
+        off.bypass = true;
+        instance.reconcile(&planned(&with_chain(vec![off])), 1.0, 0);
+        let ops = instance.reconcile(&planned(&with_chain(vec![])), 1.0, 0);
+        assert!(goes(&ops, &effect_handle(&track_handle(1), 2)));
+        assert_eq!(shared(&ops), 1, "{ops:?}");
     }
 
     fn with_chain(chain: Vec<Effect>) -> Multitrack {
