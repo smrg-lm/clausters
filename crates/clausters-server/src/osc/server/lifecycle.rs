@@ -153,6 +153,7 @@ impl OscServer {
             clock,
             ipc: None,
             ring_backlog: Default::default(),
+            xruns_told: Default::default(),
             handed: None,
             ring_packets: 0,
             local_sinks: Vec::new(),
@@ -421,7 +422,7 @@ impl OscServer {
         let waiting = self.faust_compiler.backlog();
         #[cfg(not(all(feature = "faust", target_arch = "wasm32")))]
         let waiting = 0;
-        self.nrt.pending() + waiting + self.ring_backlog.borrow().waiting.len()
+        self.nrt.pending() + waiting + self.ring_backlog.borrow().owed()
     }
 
     /// One housekeeping pass: the garbage the audio thread handed back, and
@@ -435,7 +436,28 @@ impl OscServer {
         );
     }
 
+    /// **Says the gaps the devices had since it last did**, at most once a
+    /// second: the audio's threads count them ([`Counters::xruns`]) and write
+    /// nothing.
+    ///
+    /// [`Counters::xruns`]: crate::server::engine::Counters::xruns
+    fn tell_xruns(&mut self) {
+        let now = self.handle.counters().xruns();
+        let (told, at) = &mut self.xruns_told;
+        if now == *told || at.is_some_and(|at| at.elapsed() < Duration::from_secs(1)) {
+            return;
+        }
+        for (which, (now, told)) in ["output", "input"].into_iter().zip(now.iter().zip(&*told)) {
+            let gaps = now.saturating_sub(*told);
+            if gaps > 0 {
+                warn!("audio {which}: {gaps} underrun(s) or overrun(s), each a gap in the sound");
+            }
+        }
+        (*told, *at) = (now, Some(Instant::now()));
+    }
+
     fn collect_finished(&mut self) {
+        self.tell_xruns();
         self.collect_garbage();
         self.collect_nrt_results();
         #[cfg(feature = "faust")]

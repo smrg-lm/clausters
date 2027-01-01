@@ -4,6 +4,8 @@
 //! multiple of [`BLOCK_SIZE`]; `BlockAdapter` slices them up by requesting
 //! blocks from the engine and keeping the leftover across callbacks.
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
@@ -14,7 +16,7 @@ use crate::dsp::Limits;
 use crate::server::device_epoch::{EpochFilter, Published};
 use crate::server::device_rate::RateMeter;
 use crate::server::engine::{
-    After, BLOCK_SIZE, DEFAULT_AUDIO_BUSES, DEFAULT_CONTROL_BUSES, Engine, EngineHandle,
+    After, BLOCK_SIZE, Counters, DEFAULT_AUDIO_BUSES, DEFAULT_CONTROL_BUSES, Engine, EngineHandle,
     EngineSpec, engine_pair_of,
 };
 use crate::server::latency::{Capture, Latency};
@@ -481,10 +483,11 @@ pub fn start(
             handle.latency().clone(),
             handle.rate_meter(),
         );
+        let counters = handle.shared_counters();
         let built = match format {
-            cpal::SampleFormat::F32 => build_stream::<f32>(&device, cfg, adapter),
-            cpal::SampleFormat::I16 => build_stream::<i16>(&device, cfg, adapter),
-            cpal::SampleFormat::U16 => build_stream::<u16>(&device, cfg, adapter),
+            cpal::SampleFormat::F32 => build_stream::<f32>(&device, cfg, adapter, counters),
+            cpal::SampleFormat::I16 => build_stream::<i16>(&device, cfg, adapter, counters),
+            cpal::SampleFormat::U16 => build_stream::<u16>(&device, cfg, adapter, counters),
             fmt => return Err(format!("unsupported sample format: {fmt}").into()),
         };
         match built {
@@ -502,6 +505,7 @@ pub fn start(
                             tx,
                             devices.input.as_deref(),
                             handle.latency().clone(),
+                            handle.shared_counters(),
                         ) {
                             Ok(s) => {
                                 handle.input_channels = inputs;
@@ -553,6 +557,7 @@ fn open_input(
     tx: Producer<f32>,
     want: Option<&str>,
     latency: Latency,
+    counters: Arc<Counters>,
 ) -> Result<cpal::Stream, Box<dyn std::error::Error>> {
     let device = input_device(host, want).ok_or("no input device available")?;
     let format = device.default_input_config()?.sample_format();
@@ -562,9 +567,9 @@ fn open_input(
         buffer_size: cpal::BufferSize::Default,
     };
     let stream = match format {
-        cpal::SampleFormat::F32 => build_input_stream::<f32>(&device, cfg, tx, latency),
-        cpal::SampleFormat::I16 => build_input_stream::<i16>(&device, cfg, tx, latency),
-        cpal::SampleFormat::U16 => build_input_stream::<u16>(&device, cfg, tx, latency),
+        cpal::SampleFormat::F32 => build_input_stream::<f32>(&device, cfg, tx, latency, counters),
+        cpal::SampleFormat::I16 => build_input_stream::<i16>(&device, cfg, tx, latency, counters),
+        cpal::SampleFormat::U16 => build_input_stream::<u16>(&device, cfg, tx, latency, counters),
         fmt => return Err(format!("unsupported input sample format: {fmt}").into()),
     }?;
     stream.play()?;
@@ -608,11 +613,31 @@ fn wait_until_sounding(handle: &EngineHandle) {
     );
 }
 
+/// **What a running stream says went wrong.** An underrun or an overrun is a
+/// gap in the sound and not the stream's end: the device is made ready again
+/// and calls back from the next block on, so it is counted in `xruns`, and the
+/// server's own thread says it (`OscServer::tell_xruns`). This one is the
+/// audio's, which a line written to a terminal would hold past its next
+/// deadline too. Anything else says the stream is gone or is not what was
+/// asked for, and is said here.
+fn stream_said(which: &str, err: &cpal::Error, xruns: &AtomicU32) {
+    match err.kind() {
+        cpal::ErrorKind::Xrun => {
+            xruns.fetch_add(1, Ordering::Relaxed);
+        }
+        cpal::ErrorKind::DeviceChanged | cpal::ErrorKind::RealtimeDenied => {
+            tracing::warn!("audio {which}: {err}");
+        }
+        _ => tracing::error!("audio {which} stopped: {err}"),
+    }
+}
+
 fn build_input_stream<T>(
     device: &cpal::Device,
     config: cpal::StreamConfig,
     mut tx: Producer<f32>,
     latency: Latency,
+    counters: Arc<Counters>,
 ) -> Result<cpal::Stream, cpal::Error>
 where
     T: SizedSample,
@@ -640,7 +665,7 @@ where
             }
             capture.pushed(taken, frames);
         },
-        |err| tracing::error!("input stream error: {err}"),
+        move |err| stream_said("input", &err, &counters.input_xruns),
         None,
     )
 }
@@ -649,6 +674,7 @@ fn build_stream<T>(
     device: &cpal::Device,
     config: cpal::StreamConfig,
     mut adapter: BlockAdapter,
+    counters: Arc<Counters>,
 ) -> Result<cpal::Stream, cpal::Error>
 where
     T: SizedSample + FromSample<f32>,
@@ -672,7 +698,32 @@ where
             }
             adapter.engine.end_device_callback();
         },
-        |err| tracing::error!("stream error: {err}"),
+        move |err| stream_said("output", &err, &counters.output_xruns),
         None,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// **An underrun is a gap counted**, and nothing else a stream says is.
+    #[test]
+    fn an_underrun_is_counted_as_a_gap() {
+        let counters = Counters::default();
+        for kind in [cpal::ErrorKind::Xrun, cpal::ErrorKind::DeviceNotAvailable] {
+            stream_said("output", &kind.into(), &counters.output_xruns);
+        }
+        stream_said(
+            "input",
+            &cpal::ErrorKind::Xrun.into(),
+            &counters.input_xruns,
+        );
+        stream_said(
+            "input",
+            &cpal::ErrorKind::Xrun.into(),
+            &counters.input_xruns,
+        );
+        assert_eq!(counters.xruns(), [1, 2]);
+    }
 }

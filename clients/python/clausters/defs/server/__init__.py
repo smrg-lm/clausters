@@ -909,8 +909,10 @@ class Server(ServerQueries, ServerStreams, ServerTransport, ServerMidi):
         return heard
 
     #: what `_on_notice` takes in off a ring that carries every reply too,
-    #: beside the ``/fail`` of a node.
-    _NOTICES = frozenset(("/node_end", "/node_fault", "/server_query.reply"))
+    #: beside the ``/fail`` of a node. A node's start says nothing here and is
+    #: taken all the same: nobody waits for it, and kept it would be read again
+    #: before every id handed out.
+    _NOTICES = frozenset(("/node_start", "/node_end", "/node_fault", "/server_query.reply"))
 
     def _on_notice(self, addr, args, when=None, src=None):
         """One notification from the server.

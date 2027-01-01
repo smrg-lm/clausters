@@ -576,6 +576,12 @@ pub struct Counters {
     /// since boot) -- the engine-side xrun proxy: the callback cannot have met
     /// its deadline for that block unless the host buffered extra latency.
     pub late_blocks: AtomicU32,
+    /// How many times the output device ran out of samples, as it says
+    /// itself: each is a gap in the sound, after which the stream goes on.
+    pub output_xruns: AtomicU32,
+    /// How many times the input's samples were not taken in time: each is a
+    /// gap in what is heard of it.
+    pub input_xruns: AtomicU32,
     /// The longest device callback seen, in frames; zero until one runs (and
     /// always under NRT). One callback runs that many frames of blocks back to
     /// back, which is what an isolated plugin's pipeline has to cover.
@@ -595,6 +601,11 @@ impl Counters {
 
     pub fn late_blocks(&self) -> u32 {
         self.late_blocks.load(Ordering::Relaxed)
+    }
+
+    /// The gaps of the output and of the input, since boot.
+    pub fn xruns(&self) -> [u32; 2] {
+        [&self.output_xruns, &self.input_xruns].map(|n| n.load(Ordering::Relaxed))
     }
 }
 
@@ -959,6 +970,8 @@ pub fn engine_pair_of(spec: EngineSpec) -> (Engine, EngineHandle) {
         avg_cpu: AtomicU32::new(0),
         peak_cpu: AtomicU32::new(0),
         late_blocks: AtomicU32::new(0),
+        output_xruns: AtomicU32::new(0),
+        input_xruns: AtomicU32::new(0),
         device_frames: AtomicU32::new(0),
     });
     // With an IPC segment the control buses live inside it, so their count is

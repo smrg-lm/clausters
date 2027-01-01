@@ -817,6 +817,38 @@ fn a_midi_file_leaves_for_the_host_to_write() {
     );
 }
 
+/// **A client that reads its ring late is told of every node.** A graph made
+/// again starts and ends more nodes than a ring holds while a script at rest
+/// reads nothing: the notices wait, which is no work the server owes, and come
+/// whole when it reads.
+#[test]
+fn notices_wait_for_a_client_that_reads_late() {
+    let mut server = ClaustersHeadless::new(SR, CHANNELS, 0.0).unwrap();
+    assert!(server.send(&msg("/server_notify", vec![OscType::Int(1)])));
+    pull(&mut server, 2);
+    replies(&server);
+    let nodes = 3000;
+    for i in 0..nodes {
+        let id = OscType::Int(2000 + i);
+        let group = vec![id.clone(), OscType::Int(0), OscType::Int(0)];
+        assert!(server.send(&msg("/group_new", group)));
+        assert!(server.send(&msg("/node_free", vec![id])));
+        pull(&mut server, 1);
+    }
+    pull(&mut server, 4);
+    assert_eq!(server.backlog(), 0, "unread notices are no work");
+    let mut got = Vec::new();
+    for _ in 0..40 {
+        got.extend(replies(&server));
+        pull(&mut server, 1);
+    }
+    let of = |addr: &str| got.iter().filter(|m| m.addr == addr).count();
+    assert_eq!(
+        (of("/node_start"), of("/node_end")),
+        (nodes as usize, nodes as usize)
+    );
+}
+
 /// **An answer larger than the reply ring arrives whole and in order.** Every
 /// reply of a query is sent within one turn, while the client cannot read, so
 /// what the ring has no room for waits in the server and goes as it is drained.

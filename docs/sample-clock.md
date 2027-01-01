@@ -72,5 +72,5 @@ Every change is **pushed** to every `/server_notify` client as a `/transport_que
 ## Caveats
 
 - The counter counts **processed** samples, not heard ones: it runs one device buffer (plus the output latency) ahead of the speakers. For aligning with the outside world (recording overdubs, syncing to video), add the device latency; for pure scheduling it cancels out.
-- The counter **pauses on xruns** (no samples are processed). Periodic re-anchoring absorbs this — another reason to keep anchoring in the background rather than anchoring once.
+- The counter **pauses on xruns** (no samples are processed): a gap is heard, the device is started again and everything goes on from the next block, later by the gap and with nothing lost. The server logs them as a warning, with how many there were. Periodic re-anchoring absorbs this — another reason to keep anchoring in the background rather than anchoring once.
 - The counter advances in **device-buffer jumps** (the callback processes its blocks in a burst), so a single anchor sees up to a buffer of quantization. Like query latency this is bounded noise: it widens the slope estimate until the anchor window spans a long baseline (real crystal drift, tens of ppm, needs minutes to resolve), but it never affects *when a scheduled event fires*.

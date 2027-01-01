@@ -9,8 +9,8 @@ import platform
 
 import pytest
 
-from clausters import Session
-from clausters.base import OscShmInterface
+from clausters import Group, Session
+from clausters.base import OscShmInterface, _osclib
 from clausters.base.timebase import SampleClockTimebase
 from clausters.errors import CommandError
 
@@ -52,6 +52,23 @@ def test_a_session_plays_on_the_hosts_engine(gui_host, engine):
     # a host the session was given is the giver's, and stays
     assert gui_host.engine() == engine
     OscShmInterface(engine["shm"]).close()
+
+
+def test_the_notices_of_nodes_do_not_stay_on_the_ring(gui_host, engine):
+    # a node's start is nobody's answer: kept, every one the applications
+    # start would be read again before each id handed out
+    session = Session.live(engine=gui_host)
+    try:
+        nodes = [Group(server=session.server) for _ in range(20)]
+        session.server.sync()
+        for node in nodes:
+            node.free()
+        session.server.sync()
+        Group(server=session.server).free()
+        kept = [_osclib.decode(packet)[0] for packet in session.server.interface._kept]
+        assert "/node_start" not in kept, kept
+    finally:
+        session.close()
 
 
 def test_the_environment_names_the_engine(gui_host, engine, monkeypatch):

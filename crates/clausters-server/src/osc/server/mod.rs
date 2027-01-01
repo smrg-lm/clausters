@@ -204,6 +204,8 @@ pub struct OscServer {
     /// each turn puts what fits. Behind a cell because every reply is sent
     /// through a shared borrow.
     ring_backlog: std::cell::RefCell<RingBacklog>,
+    /// **The gaps in the sound already said**, and when ([`Self::tell_xruns`]).
+    xruns_told: ([u32; 2], Option<Instant>),
     /// **What is the embedding application's**, for a server an application
     /// holds in its process ([`OscServer::embedded`]): what the engine hands
     /// back that is the application's to act on, kept until it takes it
@@ -913,7 +915,7 @@ impl OscServer {
     /// Sends `addr` to every `/server_notify` client.
     fn notify(&self, addr: &str, args: Vec<OscType>) {
         for (client, _) in &self.clients {
-            self.send_reply(*client, addr, args.clone(), Late::Follows);
+            self.send_reply(*client, addr, args.clone(), Late::Notice);
         }
     }
 
@@ -921,7 +923,7 @@ impl OscServer {
     /// that caused it and already knows.
     fn notify_but(&self, writer: ClientId, addr: &str, args: Vec<OscType>) {
         for (client, _) in self.clients.iter().filter(|(c, _)| *c != writer) {
-            self.send_reply(*client, addr, args.clone(), Late::Follows);
+            self.send_reply(*client, addr, args.clone(), Late::Notice);
         }
     }
 
@@ -1023,9 +1025,7 @@ impl OscServer {
                 // it to that client and not to whoever else shares the segment.
                 if let Some(ipc) = &self.ipc {
                     let mut backlog = self.ring_backlog.borrow_mut();
-                    if !backlog.send(|p, b| ipc.push(p, b), peer, bytes, late) {
-                        warn!("reply ring full: dropping {addr}");
-                    }
+                    backlog.send(|p, b| ipc.push(p, b), peer, bytes, late);
                 }
             }
         }
@@ -1038,9 +1038,10 @@ enum Late {
     /// It waits: an answer somebody asked for, and a piece of a recording's
     /// overview, which no later one repeats.
     Waits,
-    /// It keeps its place among the ones waiting and does not begin the wait:
-    /// a notice, which a client that reads nothing would pile up for ever.
-    Follows,
+    /// It waits too, with less room of its own ([`MAX_RING_NOTICES`]): a
+    /// notice, which nobody asked for and a client that does nothing for a
+    /// while (a script at rest) does not read.
+    Notice,
     /// It is dropped: a snapshot of a bus, which the next one replaces.
     Dropped,
 }
@@ -1050,47 +1051,74 @@ enum Late {
 /// bound on what a client that stopped reading makes the server keep.
 const MAX_RING_BACKLOG: usize = 64 * 1024 * 1024;
 
+/// The most of them that may be notices, in bytes: tens of thousands of nodes
+/// started and ended, and few enough to be read in a moment by a client that
+/// comes back to its ring.
+const MAX_RING_NOTICES: usize = 1024 * 1024;
+
 /// **The replies a full ring has no room for yet.** The ring holds 64 KiB and
 /// an answer of many replies -- a catalog, a tree, a saved state -- may be
-/// larger than that, sent whole within one turn while the client cannot read:
-/// they wait here, in order, and go as the client drains.
+/// larger than that, sent whole within one turn while the client cannot read,
+/// and so may the notices of a graph made again: they wait here, in order, and
+/// go as the client drains.
 #[derive(Default)]
 struct RingBacklog {
-    waiting: std::collections::VecDeque<(u32, Vec<u8>)>,
-    bytes: usize,
+    /// Each with its peer, and whether it is a notice.
+    waiting: std::collections::VecDeque<(u32, Vec<u8>, bool)>,
+    /// The bytes of the answers waiting, and of the notices.
+    answers: usize,
+    notices: usize,
+    /// How many were lost since the client last had read everything: said
+    /// once, as it begins, and once more when the client reads again.
+    lost: usize,
 }
 
 impl RingBacklog {
     /// Puts one reply in the ring by `push`, or behind the ones already
-    /// waiting, as `late` says. Answers false when it was dropped.
-    fn send(
-        &mut self,
-        push: impl Fn(u32, &[u8]) -> bool,
-        peer: u32,
-        bytes: Vec<u8>,
-        late: Late,
-    ) -> bool {
-        let first = self.waiting.is_empty();
-        if first && push(peer, &bytes) {
-            return true;
+    /// waiting, as `late` says.
+    fn send(&mut self, push: impl Fn(u32, &[u8]) -> bool, peer: u32, bytes: Vec<u8>, late: Late) {
+        if self.waiting.is_empty() && push(peer, &bytes) {
+            return;
         }
-        let waits = late == Late::Waits || (late == Late::Follows && !first);
-        if !waits || self.bytes + bytes.len() > MAX_RING_BACKLOG {
-            return false;
+        let (held, most) = match late {
+            Late::Waits => (&mut self.answers, MAX_RING_BACKLOG),
+            Late::Notice => (&mut self.notices, MAX_RING_NOTICES),
+            Late::Dropped => return,
+        };
+        if *held + bytes.len() > most {
+            if self.lost == 0 {
+                warn!("a client does not read its ring: what it is sent is lost until it does");
+            }
+            self.lost += 1;
+            return;
         }
-        self.bytes += bytes.len();
-        self.waiting.push_back((peer, bytes));
-        true
+        *held += bytes.len();
+        self.waiting.push_back((peer, bytes, late == Late::Notice));
+    }
+
+    /// How many answers wait: a notice left unread is no work of the server's.
+    fn owed(&self) -> usize {
+        self.waiting.iter().filter(|(.., notice)| !notice).count()
     }
 
     /// Puts what fits of the ones waiting.
     fn flush(&mut self, push: impl Fn(u32, &[u8]) -> bool) {
-        while let Some((peer, bytes)) = self.waiting.front() {
+        while let Some((peer, bytes, notice)) = self.waiting.front() {
             if !push(*peer, bytes) {
                 return;
             }
-            self.bytes -= bytes.len();
+            match notice {
+                true => self.notices -= bytes.len(),
+                false => self.answers -= bytes.len(),
+            }
             self.waiting.pop_front();
+        }
+        if self.lost > 0 {
+            warn!(
+                "the client reads its ring again: {} replies were lost",
+                self.lost
+            );
+            self.lost = 0;
         }
     }
 }
