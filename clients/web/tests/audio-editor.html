@@ -54,7 +54,7 @@
         // it came from.
         const frames = Math.trunc(rate);
         const samples = new Float32Array(frames);
-        for (let i = 0; i < frames; i += 1) samples[i] = 0.5 - 0.5 * i / frames;
+        for (let i = 0; i < frames; i += 1) samples[i] = 0.15 - 0.15 * i / frames;
         await opfs.makeDirectory("out");
         const take = await SoundFile.write("out/audio_editor_page.wav", samples, 1, rate, {
           sampleFormat: "float",
@@ -131,14 +131,14 @@
         // the page's own engine, read back while the editor plays.
         const server = session.server;
         const toneBus = Bus.audio(1, { server });
-        await new SynthDef("beside", out(toneBus.index, sine(660).mul(0.5))).send(server);
+        await new SynthDef("beside", out(toneBus.index, sine(660).mul(0.1))).send(server);
         const tone = new Synth("beside", {}, { server });
         const taps = await data.TapStream.open(server, [toneBus.index], { frames: 1024, periodMs: 20 });
         const toneLevel = () => {
           const window = taps.window(toneBus.index);
           return window ? Math.max(...window.samples.map(Math.abs)) : 0;
         };
-        await until(() => toneLevel() > 0.4, "the page's engine to sound");
+        await until(() => toneLevel() > 0.08, "the page's engine to sound");
 
         // **The editor's own engine plays**: in a page, in an AudioWorklet
         // over the shared memory. The pass from the last tenth of a second
@@ -168,7 +168,7 @@
         const starved = (await editor.query("output")).starved - starvedBefore;
         if (starved !== 0) throw new Error(`the loop played ${starved} samples of silence`);
         const beside = toneLevel();
-        if (beside <= 0.4) throw new Error(`the page's engine fell to ${beside} while the editor played`);
+        if (beside <= 0.08) throw new Error(`the page's engine fell to ${beside} while the editor played`);
 
         // **A locate moves the head**: the loop let go of and the head put
         // near the take's end, the pass ends there.

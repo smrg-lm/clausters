@@ -87,7 +87,7 @@
         const regions = [];
         for (const [i, freq] of [[1, 440.0], [2, 550.0], [3, 660.0]]) {
           const samples = Float32Array.from({ length: frames },
-            (_, n) => 0.5 * Math.sin(2 * Math.PI * freq * n / rate));
+            (_, n) => 0.12 * Math.sin(2 * Math.PI * freq * n / rate));
           const name = `multitrack_page-${i}.wav`;
           await SoundFile.write(`out/${name}`, samples, 1, rate, { sampleFormat: "float" });
           saved.sources.set(i, Source.file(name).shaped(1, frames, rate));
@@ -178,7 +178,7 @@
         const canvas = document.querySelector("#stage canvas");
         const box = canvas.getBoundingClientRect();
         const tone = Float32Array.from({ length: frames },
-          (_, n) => 0.5 * Math.sin(2 * Math.PI * 770.0 * n / rate));
+          (_, n) => 0.12 * Math.sin(2 * Math.PI * 770.0 * n / rate));
         await SoundFile.write("out/multitrack_page-dragged.wav", tone, 1, rate, { sampleFormat: "float" });
         const bytes = await opfs.readFile("out/multitrack_page-dragged.wav");
         const dragged = new File([bytes], "dragged.wav", { type: "audio/wav" });

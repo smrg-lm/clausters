@@ -155,7 +155,7 @@ run_case() {   # $1 = case name, $2 = page under clients/web
     # --enable-logging=stderr puts the page's console -- its console.error, an
     # uncaught error, a worklet's failure to load -- in the browser's log, kept
     # and printed only when the case fails.
-    setsid "$CHROME" --headless=new --disable-gpu --no-sandbox \
+    setsid "$CHROME" --headless=new --mute-audio --disable-gpu --no-sandbox \
         --enable-unsafe-swiftshader \
         --window-size=1280,1600 \
         --autoplay-policy=no-user-gesture-required \

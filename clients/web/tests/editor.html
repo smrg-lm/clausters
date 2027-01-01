@@ -175,8 +175,8 @@
         const buf = control("buf", 0.0);
         const rate = bufRateScale(buf);
         await new SynthDef("editor_test_player",
-          out(0.0, playBuf(buf, 0.0, rate, 0.0).mul(0.8)),
-          out(1.0, playBuf(buf, 0.0, rate, 0.0).mul(0.8))).send(server);
+          out(0.0, playBuf(buf, 0.0, rate, 0.0).mul(0.15)),
+          out(1.0, playBuf(buf, 0.0, rate, 0.0).mul(0.15))).send(server);
         await server.sync();
 
         const win = host.open(gui.view(
@@ -248,8 +248,8 @@
         const phase = phasor(0.0, bufRateScale(rbuf), control("start", 0.0),
                              control("end", 1.0), control("start", 0.0));
         await new SynthDef("editor_test_region",
-          out(0.0, bufRd(rbuf, 0.0, phase).mul(0.8)),
-          out(1.0, bufRd(rbuf, 0.0, phase).mul(0.8))).send(server);
+          out(0.0, bufRd(rbuf, 0.0, phase).mul(0.15)),
+          out(1.0, bufRd(rbuf, 0.0, phase).mul(0.15))).send(server);
         await server.sync();
         const region = new Synth("editor_test_region", {
           buf: buffer.bufnum, start: 24000, end: 72000,

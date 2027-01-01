@@ -79,7 +79,7 @@
       const RATE = 48000;
       const BUCKET = 256;
       const FRAMES = BUCKET * 100;      // 0.53 s, a whole number of buckets
-      const AMP = 0.5;
+      const AMP = 0.1;
 
       async function run() {
         const server = await new Server().boot();
@@ -134,7 +134,7 @@
         const measured = reports.flatMap((r) => r.stats);
         if (measured.length === 0) throw new Error("no report carried a bucket");
         const peak = Math.max(...measured.map(([, hi]) => hi));
-        if (Math.abs(peak - AMP) > 0.02) {
+        if (Math.abs(peak - AMP) > 0.004) {
           throw new Error(`the reports read ${peak}, not ~${AMP}`);
         }
         // And no report ran past the frontier the page was told about.

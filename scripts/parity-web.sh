@@ -41,7 +41,7 @@ trap 'cleanup; exit 130' INT
 trap 'cleanup; exit 143' TERM HUP
 sleep 0.5
 
-setsid "$CHROME" --headless=new --disable-gpu --no-sandbox \
+setsid "$CHROME" --headless=new --mute-audio --disable-gpu --no-sandbox \
     --disable-dev-shm-usage --disable-background-networking \
     --disable-breakpad --no-first-run --user-data-dir="$PROFILE" \
     "http://127.0.0.1:$PORT/tests/parity.html" >/dev/null 2>&1 &

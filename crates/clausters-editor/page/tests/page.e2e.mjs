@@ -73,6 +73,7 @@ const browser = spawn(
     ? ["--headless", "--no-remote", "--profile", profile, "--remote-debugging-port", String(BIDI_PORT), "--width=1400", "--height=900"]
     : [
         "--headless=new",
+        "--mute-audio",
         "--disable-gpu",
         "--no-sandbox",
         "--enable-unsafe-swiftshader",

@@ -152,7 +152,7 @@ run_page() {   # $1 = page under tests/, $2 = optional WxH viewport
     if [ "$BROWSER" = firefox ]; then
         launch_firefox "$page" "$size" "$profile"
     else
-    $LEAD "$CHROME" --headless=new --disable-gpu --no-sandbox \
+    $LEAD "$CHROME" --headless=new --mute-audio --disable-gpu --no-sandbox \
         --enable-unsafe-swiftshader \
         --window-size="$size" \
         --autoplay-policy=no-user-gesture-required \

@@ -71,7 +71,7 @@ fi
 profile=$(mktemp -d)
 url="http://127.0.0.1:$PORT/tools/bus-stream-profile.html?canvases=$CANVASES&seconds=$SECONDS_PER_PHASE"
 [ -n "$CEILING" ] && url="$url&maxbuses=$CEILING"
-setsid "$CHROME" --headless=new --disable-gpu --no-sandbox \
+setsid "$CHROME" --headless=new --mute-audio --disable-gpu --no-sandbox \
     --enable-unsafe-swiftshader \
     --window-size=1600,1200 \
     --autoplay-policy=no-user-gesture-required \

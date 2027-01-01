@@ -205,7 +205,7 @@
 
         // two multitracks over one take share its peaks
         const rate = 48_000;
-        const samples = Float32Array.from({ length: rate }, (_, n) => 0.5 * Math.sin(2 * Math.PI * 440 * n / rate));
+        const samples = Float32Array.from({ length: rate }, (_, n) => 0.12 * Math.sin(2 * Math.PI * 440 * n / rate));
         await opfs.makeDirectory("/songs/first/audio");
         await opfs.makeDirectory("/songs/first/multitrack");
         await SoundFile.write("/songs/first/audio/take.wav", samples, 1, rate, { sampleFormat: "float" });

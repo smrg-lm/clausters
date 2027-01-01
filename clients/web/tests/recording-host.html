@@ -86,7 +86,7 @@
 
         await new SynthDef("host_recording",
           out(0.0, recordBuf(control("buf", 0.0, "ir"), 0.0,
-            sine(220.0).mul(0.5), { doneAction: 2 }))).send(server);
+            sine(220.0).mul(0.1), { doneAction: 2 }))).send(server);
         const take = await Buffer.alloc(FRAMES, 1, { server });
         await server.sync();
 
