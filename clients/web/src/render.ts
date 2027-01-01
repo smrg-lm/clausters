@@ -56,6 +56,7 @@
 // const values = await render(pseq([1, 2, 3], 2));   // [1, 2, 3, 1, 2, 3]
 // ```
 
+import { loadCore } from "./base/core.ts";
 import { Routine, Stream } from "./base/stream.ts";
 import { asDef, exprChannels, isExpr } from "./defs/asdef.ts";
 import type { Expr } from "./defs/asdef.ts";
@@ -348,6 +349,10 @@ export async function render(
     } = options;
 
     if (obj instanceof Uint8Array) return _renderScore(obj, cfg);
+
+    // A routine draws its random numbers from the core as it is made, which is
+    // before the session of the render has loaded it.
+    await loadCore();
 
     if (
         obj instanceof SynthDef || obj instanceof FaustDef || obj instanceof GraphDef

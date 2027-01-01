@@ -128,6 +128,10 @@ export function play(playable: SynthDef | FaustDef | GraphDef | Expr, options?: 
 export function play(playable: EventSequence, options?: PlayOptions): Promise<Transport>;
 export function play(playable: Timeline, options?: PlayOptions): Timeline;
 export function play(playable: Buffer, options?: PlayOptions): Promise<Synth>;
+export function play<R>(
+    playable: { play(destination: unknown): R },
+    options?: PlayOptions,
+): R;
 export function play(playable: Event | Record<string, unknown>, options?: PlayOptions): Event;
 export function play(playable: Playable, options?: PlayOptions): unknown;
 export function play(playable: Playable, options: PlayOptions = {}): unknown {
