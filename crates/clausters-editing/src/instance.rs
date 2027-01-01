@@ -888,6 +888,11 @@ pub struct Instance {
     /// again on a node made again.
     #[serde(default)]
     node_makings: BTreeMap<Handle, u32>,
+    /// **What this plan makes that holds effects**: a chain made with its
+    /// holder is whole from the first sample, and one that comes to a holder
+    /// that sounds fades in.
+    #[serde(skip)]
+    fresh: BTreeSet<Handle>,
     /// **The buses something is summed into**, each with its group
     /// ([`sum_handle`]).
     #[serde(default)]
@@ -1328,6 +1333,7 @@ impl Instance {
     /// the multitrack's structure is first made.
     pub fn reconcile(&mut self, plan: &Plan, gain: f32, transport: i32) -> Vec<Op> {
         let mut ops = Vec::new();
+        self.fresh.clear();
         self.defs(plan, &mut ops);
         if !self.grouped {
             // **The transport's group first, the tracks' group inside it and
@@ -1425,6 +1431,7 @@ impl Instance {
     /// `handle` has been made once more.
     fn made(&mut self, handle: &str) {
         *self.node_makings.entry(handle.to_string()).or_default() += 1;
+        self.fresh.insert(handle.to_string());
     }
 
     /// Which making of `handle` this is.
@@ -1991,8 +1998,8 @@ impl Instance {
             let beside = before.map(|id| Place::After(effect_handle(holder, id)));
             match held.iter().position(|(id, _)| *id == effect.id) {
                 None => {
-                    // silent until it is where it goes: it is heard as what it
-                    // is given, wherever that is
+                    // bypassed until it is where it goes: it is heard as what
+                    // it is given, wherever that is
                     let mut state = self.make_effect(holder, effect, curves, true, ops);
                     if let Some(place) = beside {
                         ops.push(Op::Order {
@@ -2029,8 +2036,9 @@ impl Instance {
         }
     }
 
-    /// **One effect inserted at the head of its holder's graph**, heard as what
-    /// it is given alone where it is `bypassed` for now.
+    /// **One effect inserted at the head of its holder's graph**, which begins
+    /// at what it is given and fades in where the holder already sounds,
+    /// `bypassed` for now or not.
     fn make_effect(
         &mut self,
         holder: &str,
@@ -2068,6 +2076,9 @@ impl Instance {
             mixer::FX_ON.into(),
             Port::Number(if state.bypass { 0.0 } else { 1.0 }),
         );
+        if !self.fresh.contains(holder) {
+            ports.insert(mixer::FX_FROM.into(), Port::Number(0.0));
+        }
         ports.insert(
             mixer::FX_SLOT_ID.into(),
             Port::Node {
@@ -2751,6 +2762,7 @@ impl Instance {
                         ports: ports.clone(),
                     });
                     ops.push(named(&clip_handle(id), &clip_handle(id)));
+                    self.fresh.insert(clip_handle(id));
                     let made = self.makings.entry(id).or_default();
                     *made += 1;
                     *made
@@ -4939,11 +4951,19 @@ mod chain_tests {
         );
 
         // one more, in the middle: inserted alone, bypassed until it is there
+        // and faded in from what it is given
         let more = Effect::new(3, "eq");
         multitrack.tracks[0].effects.insert(1, more);
         let ops = instance.reconcile(&planned(&multitrack), 1.0, 1);
         assert_eq!(inserts(&ops), [("fx:track:1:3".into(), "eq".into())]);
         assert!(!ops.iter().any(|op| matches!(op, Op::Free { .. })));
+        let fades = |ops: &[Op]| {
+            ops.iter().any(|op| {
+                matches!(op, Op::Insert { ports, .. }
+                if ports.get(mixer::FX_FROM) == Some(&Port::Number(0.0)))
+            })
+        };
+        assert!(fades(&ops), "{ops:?}");
         let at = |wanted: &dyn Fn(&Op) -> bool| ops.iter().position(wanted);
         let made = at(&|op| {
             matches!(op, Op::Insert { ports, .. }
@@ -4972,6 +4992,16 @@ mod chain_tests {
             ops.iter()
                 .any(|op| matches!(op, Op::FreeBus { handle } if handle == "fxdry:track:1"))
         );
+
+        // the first of an empty chain fades in too, and one made with its
+        // track is whole from the start
+        multitrack.tracks[0].effects.push(Effect::new(4, "eq"));
+        assert!(fades(&instance.reconcile(&planned(&multitrack), 1.0, 1)));
+        assert!(!fades(&Instance::new().reconcile(
+            &planned(&multitrack),
+            1.0,
+            1
+        )));
     }
 
     /// A mono effect on a stereo track is played on each channel by a graph

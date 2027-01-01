@@ -1808,6 +1808,42 @@ fn an_effect_on_a_track_is_heard_and_bypassed() {
     let _ = peaks(&mut s, 32);
     let (bypassed, _) = peaks(&mut s, 8);
     assert!((bypassed / dry - 1.0).abs() < 0.02, "as given: {bypassed}");
+
+    // Made while the track sounds, it goes from what it is given to what it
+    // makes of it with no step.
+    send(&mut s, "/node_free", vec![OscType::Int(950)]);
+    s.settle_for(2);
+    send(
+        &mut s,
+        "/graph_addSlot",
+        vec![
+            OscType::Int(910),
+            OscType::String(mixer::FX_SLOT.into()),
+            OscType::Int(951),
+            OscType::String("halve".into()),
+            OscType::String(mixer::fx_dry_port(0)),
+            OscType::Float(100.0),
+            OscType::String(mixer::fx_dry_port(1)),
+            OscType::Float(101.0),
+            OscType::String(mixer::FX_SLOT_ID.into()),
+            OscType::Float(951.0),
+            OscType::String(mixer::FX_FROM.into()),
+            OscType::Float(0.0),
+        ],
+    );
+    s.settle_for(4);
+    let out = s.run_to_vec(1024).expect("the render ran");
+    let refused = fails(&mut s);
+    assert!(refused.is_empty(), "nothing was refused: {refused:?}");
+    let left: Vec<f32> = out.as_chunks::<2>().0.iter().map(|f| f[0]).collect();
+    let step = left.windows(2).map(|w| (w[1] - w[0]).abs());
+    let step = step.fold(0.0f32, f32::max);
+    assert!((left[0] / dry - 1.0).abs() < 0.02, "as given at first");
+    assert!(step < dry * 0.01, "a step of {step} under {dry}");
+    assert!(
+        (left[left.len() - 1] / dry - 0.5).abs() < 0.02,
+        "and halved"
+    );
 }
 
 /// **A hand holds a curve in its own node**: while `held` is 1 the bus the

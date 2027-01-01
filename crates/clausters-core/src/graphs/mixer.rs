@@ -231,6 +231,11 @@ pub const FX_ON: &str = "fx/on";
 /// The port that tells an effect's blend the slot it is in, which it pauses
 /// once a bypass has faded out.
 pub const FX_SLOT_ID: &str = "fx/slot";
+/// The port that says where an effect begins as it is made: `0` what it is
+/// given, which it fades in from, `1` what it makes ([`blend_def`]).
+pub const FX_FROM: &str = "fx/from";
+/// How long an effect takes to fade in, in seconds: a control's lag.
+const FX_FADE: f64 = 0.01;
 /// The port channel `channel` of what an effect was given is kept on, for
 /// its blend: a bus its holder allocates.
 pub fn fx_dry_port(channel: usize) -> String {
@@ -1082,6 +1087,11 @@ fn copy_def(channels: usize, name: String, reads: &str, writes: &str) -> Result<
 /// a paused one, and costs nothing. A paused slot writes nothing, so the bus
 /// goes on as it was given, which is what the fade had arrived at. Whoever
 /// unbypasses runs the slot again and sets `on`.
+///
+/// **An effect put into a chain that sounds fades in** as well: with `from` at
+/// 0 as it is made it begins at what it is given and goes to what it makes of
+/// it over those ten milliseconds. A chain made with what it is on begins at
+/// 1, whole from its first sample, as a render's does.
 pub fn blend_def(channels: usize) -> Result<Value, String> {
     check_track(channels, "blend")?;
     let mut controls = Vec::new();
@@ -1093,13 +1103,18 @@ pub fn blend_def(channels: usize) -> Result<Value, String> {
     let on = controls.len() as u32;
     controls.push(lagged("on", 1.0));
     controls.push(control("slot", -1.0));
-    let slot = on + 1;
+    controls.push(control("from", 1.0));
+    let (slot, from) = (on + 1, on + 2);
     let mut ugens = vec![
         // 0..2: heard while `on` or its fade is above silence; the slot paused
         // once neither is.
         json!({"kind": "BinaryOpUGen", "op": "max", "inputs": [{"control": on}, {"const": 0.0}]}),
         json!({"kind": "BinaryOpUGen", "op": "gt", "inputs": [{"ugen": 0}, {"const": 0.0001}]}),
         json!({"kind": "Pause", "inputs": [{"ugen": 1}, {"control": slot}]}),
+        // 3..4: how much of the effect is heard
+        json!({"kind": "Line", "inputs": [
+            {"control": from}, {"const": 1.0}, {"const": FX_FADE}, {"const": 0.0}]}),
+        json!({"kind": "Mul", "inputs": [{"control": on}, {"ugen": 3}]}),
     ];
     let n = channels as u32;
     for channel in 0..n {
@@ -1107,7 +1122,7 @@ pub fn blend_def(channels: usize) -> Result<Value, String> {
         ugens.push(json!({"kind": "In", "inputs": [{"control": channel}]}));
         ugens.push(json!({"kind": "In", "inputs": [{"control": n + channel}]}));
         ugens.push(json!({"kind": "BinaryOpUGen", "op": "sub", "inputs": [{"ugen": dry + 1}, {"ugen": dry}]}));
-        ugens.push(json!({"kind": "Mul", "inputs": [{"ugen": dry + 2}, {"control": on}]}));
+        ugens.push(json!({"kind": "Mul", "inputs": [{"ugen": dry + 2}, {"ugen": 4}]}));
         ugens.push(json!({"kind": "Add", "inputs": [{"ugen": dry}, {"ugen": dry + 3}]}));
         ugens.push(
             json!({"kind": "ReplaceOut", "inputs": [{"control": n + channel}, {"ugen": dry + 4}]}),
@@ -1282,6 +1297,10 @@ pub fn fx_members(
     ports.insert(
         FX_SLOT_ID.into(),
         json!([{"member": blend, "control": "slot"}]),
+    );
+    ports.insert(
+        FX_FROM.into(),
+        json!([{"member": blend, "control": "from"}]),
     );
     for channel in 0..channels {
         ports.insert(

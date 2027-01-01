@@ -3672,6 +3672,10 @@ move inside it.
 - **One more is inserted bypassed, put in its place and then heard**, so an
   endpoint that sends the three as messages is never heard with the effect
   where it does not go.
+- **It fades in from what it is given**, over the ten milliseconds of a bypass.
+  The bypass alone did not do it: a lag begins at the first value it reads, and
+  the two commands usually reach the same block. A chain made together with the
+  track it is on has no fade, or every render would begin with one.
 - **A chain keeps what its effects are given on one bus**, in place of one an
   effect: each is done with it before the next writes it. The copy replaces what
   the bus held, which the delay compensation reads as another signal. An effect
