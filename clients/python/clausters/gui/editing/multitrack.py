@@ -1087,7 +1087,8 @@ class MultitrackEditor(Marking, HostedEditor, Counting):
 
     def set_input(self, track, bus: "int | None") -> bool:
         """**What** ``track`` **is fed by**: the bus ``bus``, which makes it
-        a bus track or a return, or its regions with ``None``. One edit."""
+        a bus track or a return, or its regions with ``None``. One edit,
+        refused for a group, which is fed by the tracks it sums."""
         return self._mixer_verb("set_input", track, bus=None if bus is None else int(bus))
 
     def add_send(self, track, to: int, *, tap: "str | None" = None,

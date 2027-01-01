@@ -620,7 +620,9 @@ pan or a send's level puts it back at its default: unity, or the centre.
 
 **A strip is as tall whatever its track holds.** Under the name, a line of
 icons says what the track is fed by, how many effects it has and how many
-sends; one with nothing behind it is dimmed. **Press an icon** and its section
+sends. Each has its color, green, violet and blue: an icon is filled with it
+while its section is open, has its **outline** in it while something is set
+there, and is dimmed with nothing behind it. **Press an icon** and its section
 opens over the pan and the fader, leaving the mute, the solo, the level and the
 output in view; another icon takes its place, and the **×**, or the icon
 again, shows the fader. A section longer than the strip scrolls. The secondary
@@ -628,9 +630,12 @@ button on an icon or in a section opens a menu of what it does, and on an
 effect or a send, what is done to that one.
 
 - **Input**, the first icon: a waveform for a track that plays its audio, a
-  keyboard for one that plays notes with an instrument, and an arrow going in
-  for one fed by a bus. In its section, what the track plays: its *Regions* or
-  a **bus**.
+  keyboard for one that plays notes with an instrument, a folder for a group
+  and an arrow going in for one fed by a bus. In its section, what the track
+  plays: *Audio* or *Notes*, what its boxes hold, or a **bus**. A track that
+  holds boxes plays them and has no other input, and so has a group, which
+  plays the *Tracks* it sums; an empty track may be given a bus, which is any
+  but a group's own. A group is made a folder in the track's menu, never here.
   A track fed by a bus is the **bus's track** (a return): it plays whatever
   the tracks sending to that bus give it. Deleted, it takes with it its bus
   and the sends to it, unless another track or an effect's sidechain listens

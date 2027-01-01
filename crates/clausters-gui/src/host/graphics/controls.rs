@@ -1432,6 +1432,15 @@ pub fn lit_switch(
     button_face(mesh, label, icon, rect, size, m, ink);
 }
 
+/// **A [`lit_switch`]'s ring: a border that says something its fill does
+/// not**, in the color it is lit with, wide enough to be read as one and as
+/// strong as `strength`, whether the switch is on or not.
+pub fn ring_switch(d: &mut Draw, rect: Rect, lit: Color, strength: f32) {
+    let (mesh, m, _) = d.parts();
+    let ring = with_alpha(lit, strength);
+    mesh.round_border(rect, 2.0 * m.divider_w, m.radius_md, ring);
+}
+
 /// Draws a `choice` as the design system's select: the chosen option in a
 /// field, and a chevron at its right pointing down, since a press opens the
 /// option list over the window. The chevron's room is taken out of the

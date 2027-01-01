@@ -486,11 +486,10 @@ pub(crate) fn draw_toggle(
     super::controls::lit_switch(d, on, Some(letter), None, r, Some(lit), false, size);
 }
 
-/// **A toggle whose border says something its fill does not**: `rung`, how
-/// strong a border of its color it has, wide enough to be read as one, whether
-/// the toggle is on or not. A track's `A` is lit while its automation is shown
-/// and rung while it has any, faintly while none is heard; a chain's `E` is
-/// lit while it is heard and rung while there is one.
+/// **[`draw_toggle`] with a ring** ([`super::controls::ring_switch`]). A
+/// track's `A` is lit while its automation is shown and rung while it has any,
+/// faintly while none is heard; a chain's `E` is lit while it is heard and rung
+/// while there is one.
 pub(crate) fn draw_rung_toggle(
     d: &mut Draw,
     r: Rect,
@@ -500,9 +499,7 @@ pub(crate) fn draw_rung_toggle(
 ) {
     draw_toggle(d, r, on, letter, lit);
     if let Some(strength) = rung {
-        let (mesh, m, _) = d.parts();
-        let ring = clausters_gui_draw::theme::with_alpha(lit, strength);
-        mesh.round_border(r, 2.0 * m.divider_w, m.radius_md, ring);
+        super::controls::ring_switch(d, r, lit, strength);
     }
 }
 

@@ -2103,6 +2103,7 @@ def toggle(control=None, *, label: str | None = None, value: bool | None = None,
            on: float | None = None, off: float | None = None,
            view: str | None = None, icon: str | None = None,
            variant: str | None = None, lit: str | None = None,
+           ring: float | None = None,
            text_size: "TextSize | None" = None, color: str | None = None,
            id: int | None = None, **props) -> View:
     """A boolean ``toggle``. ``value`` is its state; what it *sends* is ``on``
@@ -2129,7 +2130,10 @@ def toggle(control=None, *, label: str | None = None, value: bool | None = None,
     is off, and ``lit`` is the color that fills it while it is on, a role of
     the theme or a ``"#rrggbb"`` -- a mixer's mute and solo::
 
-        toggle(label="M", view="button", variant="outline", lit="mute")"""
+        toggle(label="M", view="button", variant="outline", lit="mute")
+
+    ``ring`` is how strong a border in that color it has, on or off, from ``0``
+    (none, the default) to ``1``: there is something behind it."""
     if view is not None and view not in ("check", "switch", "button"):
         raise ValueError(
             f"unknown toggle view {view!r}; use \"check\", \"switch\" or \"button\"")
@@ -2137,7 +2141,7 @@ def toggle(control=None, *, label: str | None = None, value: bool | None = None,
         raise ValueError(
             f"unknown toggle variant {variant!r}; use \"default\" or \"outline\"")
     extra = _drop_none(label=label, on=on, off=off, view=view, icon=icon,
-                       variant=variant, lit=lit,
+                       variant=variant, lit=lit, ring=ring,
                        text_size=text_size, color=color)
     if value is not None:
         extra["value"] = _flag(value)

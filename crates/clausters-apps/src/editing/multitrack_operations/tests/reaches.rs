@@ -983,7 +983,7 @@ fn what_a_verb_changes_its_window_is_told() {
             let fed: Vec<i64> = crate::multitrack::dialogs::names()
                 .iter()
                 .enumerate()
-                .filter(|(_, name)| name.starts_with("mx:") && name.ends_with("_input"))
+                .filter(|(_, name)| name.starts_with("mx:") && name.ends_with("input"))
                 .map(|(k, _)| 60 + k as i64)
                 .collect();
             (whole.0).retain(|widget, _| window.0.contains_key(widget) && !fed.contains(widget));

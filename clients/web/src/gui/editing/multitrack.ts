@@ -1340,7 +1340,8 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
 
     /**
      * **What** `track` **is fed by**: the bus `bus`, which makes it a bus
-     * track or a return, or its regions with `null`. One edit.
+     * track or a return, or its regions with `null`. One edit, refused for a
+     * group, which is fed by the tracks it sums.
      */
     setInput(track: Track, bus: number | null): Promise<boolean> {
         return this.mixerVerb("set_input", track, { bus });

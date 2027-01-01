@@ -438,9 +438,19 @@ code that keeps it lives.
   strip that needed most, and the mixer covered the tracks.)* The parts are
   told apart by what they stand on, a role of the theme (`ground`), and a card
   has the ground of its strip and an edge, never a darker one of its own.
-  In a strip only the signal and a switch that is on are colored: a fader's
+  In a strip only the signal and a switch that is on, or that has something
+  set behind it, are colored: a fader's
   cap and a dial are neutral, and a track header's switches and dials are the
   mixer's own drawing.
+- **An icon that opens a section says what is set in it while it is closed.**
+  Each section has a color, the track's own where the track has that switch
+  (the effects'), and the icon is filled with it while the section is open and
+  outlined with it while something is set there, as a track's switches are.
+- **A choice offers only what takes effect, each option named for what it is.**
+  A track that holds boxes is fed by them and a group by the tracks it sums, so
+  their input says so and has nothing else to choose; what turns one kind of
+  track into another is a verb of its own. *(Found 2027-01-01, the user: a
+  group's input offered "Regions", which made it a folder, with no strip.)*
 - **The status line says the last thing done, whoever knows what it was.** A
   report that names its edit is said by the host; one that only says what was
   pressed (a row of a list, a dialog accepted) is said by its owner once it

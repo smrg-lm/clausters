@@ -2817,6 +2817,11 @@ export interface ToggleOptions extends WidgetOptions {
      * theme or a `"#rrggbb"`: a mixer's mute and solo.
      */
     lit?: string;
+    /**
+     * How strong a border in the `lit` color an outlined button has, on or
+     * off, from `0` (none, the default) to `1`: there is something behind it.
+     */
+    ring?: number;
     textSize?: TextSize;
 }
 
@@ -2839,7 +2844,7 @@ export function toggle(
 ): View {
     const [source_, opts] = controlArgs<ToggleOptions>(control, options);
     const {
-        label: text, value, on, off, view: look, icon, variant, lit, textSize, ...rest
+        label: text, value, on, off, view: look, icon, variant, lit, ring, textSize, ...rest
     } = opts;
     if (look !== undefined && !["check", "switch", "button"].includes(look)) {
         throw new Error(
@@ -2853,7 +2858,7 @@ export function toggle(
     }
     const props = drop([
         ["label", text], ["on", on], ["off", off], ["view", look], ["icon", icon],
-        ["variant", variant], ["lit", lit],
+        ["variant", variant], ["lit", lit], ["ring", ring],
         ["text_size", textSize], ["value", value instanceof Param ? value : flag(value)],
     ]);
     // A toggle needs no range: it is 0/1 whatever the control declares.

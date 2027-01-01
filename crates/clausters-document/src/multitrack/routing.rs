@@ -888,6 +888,40 @@ fn plays(track: &Track, vca: &dyn Fn(NodeId) -> bool) -> bool {
     track.feed.bus().is_none() && !track.is_folder() && !vca(track.id)
 }
 
+/// **What `track` may be fed by**, the one it is fed by among them: a group
+/// by its own bus alone, which is what sums its tracks; a track that holds
+/// boxes by what it holds, since a bus would leave them silent
+/// ([`check_boxes`]); any other by what it will hold, or by a bus that is not
+/// a group's.
+pub fn feeds(multitrack: &Multitrack, track: &Track) -> Vec<Feed> {
+    if track.sums() {
+        return vec![track.feed];
+    }
+    let holds = !region_ids(track).is_empty();
+    let summed = |bus: NodeId| {
+        let mut groups = multitrack.tracks.iter().filter(|t| t.sums());
+        groups.any(|t| t.feed.bus() == Some(bus))
+    };
+    let buses = multitrack.buses.iter().map(|b| b.id);
+    let buses = buses.filter(|bus| {
+        let held = track.feed.bus() == Some(*bus);
+        held || !(holds || summed(*bus))
+    });
+    std::iter::once(Feed::Regions)
+        .chain(buses.map(Feed::Bus))
+        .collect()
+}
+
+/// **Whether `track` may be fed by `feed`**: `Err` says why a group may not.
+/// Its bus is its sum, so another input would take the sum away with it; a
+/// group is made a folder by the verb that says so.
+pub fn check_feed(track: &Track, feed: Feed) -> Result<(), String> {
+    if track.sums() && feed != track.feed {
+        return Err(format!("{} is fed by the tracks it sums", named(track)));
+    }
+    Ok(())
+}
+
 /// **Whether `intent` leaves every box on a track that plays it**: `Err`
 /// names the track, and why. A box placed, pasted, imported or rendered
 /// onto a track that plays no regions ([`plays_regions`]) is refused, and so
@@ -997,6 +1031,33 @@ mod tests {
 
     fn track(id: u64) -> Track {
         Track::new(NodeId(id), NodeId(id + 100))
+    }
+
+    /// **A group is fed by its own bus and nothing else**, which no other
+    /// track is offered: an empty track is fed by what it will hold or by a
+    /// bus that is no group's.
+    #[test]
+    fn a_group_is_fed_by_its_sum_alone() {
+        let mut multitrack = Multitrack {
+            tracks: vec![track(1), track(2)],
+            buses: vec![Bus::new(NodeId(50), 2)],
+            ..Default::default()
+        };
+        sum_on(
+            &mut multitrack.tracks,
+            &mut multitrack.buses,
+            NodeId(1),
+            NodeId(51),
+        );
+        let [group, empty] = &multitrack.tracks[..] else {
+            panic!("two tracks")
+        };
+        let bus = |id| Feed::Bus(NodeId(id));
+        assert_eq!(feeds(&multitrack, group), [bus(51)]);
+        assert_eq!(feeds(&multitrack, empty), [Feed::Regions, bus(50)]);
+        assert!(check_feed(group, Feed::Regions).is_err());
+        assert!(check_feed(group, bus(51)).is_ok());
+        assert!(check_feed(empty, bus(50)).is_ok());
     }
 
     /// A multitrack of two sources, a reverb return fed by a bus both send
@@ -1590,6 +1651,7 @@ mod tests {
         tracks[0].feed = Feed::Bus(NodeId(50));
         let fed = apply(&mut multitrack, MultitrackIntent::SetTracks { tracks });
         assert!(fed.reason.as_deref().unwrap().contains("holds boxes"));
+        assert_eq!(feeds(&multitrack, &multitrack.tracks[0]), [Feed::Regions]);
         let mut tracks = multitrack.tracks.clone();
         tracks[0].folder = true;
         assert!(!apply(&mut multitrack, MultitrackIntent::SetTracks { tracks }).applied);

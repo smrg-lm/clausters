@@ -49,6 +49,9 @@ pub struct Toggle {
     /// The `lit` prop: what an outlined one is filled with while it is on, a
     /// color of the theme by name or one of its own.
     lit: Option<Tint>,
+    /// The `ring` prop: how strong a border of its `lit` color an outlined one
+    /// has, on or off, `0` for none: there is something behind it.
+    ring: f32,
     /// The `reads` prop: a control bus the state follows, on where it is
     /// nearer `on` than `off`.
     reads: Option<i32>,
@@ -92,6 +95,7 @@ fn from_props(props: &Map<String, Value>) -> Toggle {
             .get("lit")
             .and_then(Value::as_str)
             .and_then(Tint::parse),
+        ring: parse::number(props, "ring", 0.0).clamp(0.0, 1.0),
         reads: None,
     }
 }
@@ -125,6 +129,10 @@ impl Toggle {
         if self.outlined && self.view == ToggleView::Button {
             let lit = self.lit.map(|lit| lit.on(d.theme));
             controls::lit_switch(d, on, label, self.icon, ctx.rect, lit, ctx.hovered, size);
+            if self.ring > 0.0 {
+                let ink = lit.unwrap_or(d.theme.text_dim);
+                controls::ring_switch(d, ctx.rect, ink, self.ring);
+            }
             return;
         }
         controls::toggle(
@@ -185,6 +193,11 @@ impl Element for Toggle {
                     .map(|lit| self.lit = Some(lit))
                     .is_some(),
             },
+            "ring" => {
+                let set = parse::set_f(&mut self.ring, v);
+                self.ring = self.ring.clamp(0.0, 1.0);
+                set
+            }
             "icon" => {
                 self.icon = crate::host::menu::icon_of(v);
                 true

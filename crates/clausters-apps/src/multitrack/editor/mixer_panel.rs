@@ -555,6 +555,24 @@ fn outputs(multitrack: &Multitrack, track: &Track) -> Vec<(String, Output)> {
     out
 }
 
+/// **What a track's input may be**, in the order its choice lists them, each
+/// with its name ([`routing::feeds`]): what the track holds, its `notes` or its
+/// audio, and the buses; a group's is the tracks it sums.
+fn inputs(multitrack: &Multitrack, track: &Track, notes: bool) -> Vec<(String, Feed)> {
+    let buses = &multitrack.buses;
+    let called = |feed: Feed| match feed.bus() {
+        None if notes => "Notes".to_string(),
+        None => "Audio".to_string(),
+        Some(_) if track.sums() => "Tracks".to_string(),
+        Some(bus) => (buses.iter().position(|b| b.id == bus))
+            .map_or_else(|| "?".to_string(), |at| bus_label(buses, at)),
+    };
+    routing::feeds(multitrack, track)
+        .into_iter()
+        .map(|feed| (called(feed), feed))
+        .collect()
+}
+
 /// Which of `outputs` a track that names `named`, heard at `heard`, is at.
 fn output_at(outputs: &[(String, Output)], named: Output, heard: Output) -> usize {
     let at = |output: Output| outputs.iter().position(|(_, o)| *o == output);
@@ -731,13 +749,14 @@ impl MultitrackEditor {
         let labels = bus_labels(&buses);
         let (gain_min, gain_max) = range(GAIN);
         let (pan_min, pan_max) = range(PAN);
-        // **a section's icon**, which says how much is behind it and is lit
-        // while its card is open, with the card and what closes it: a card
+        // **a section's icon**, which says how much is behind it, is lit in
+        // the section's color while its card is open and is ringed with it
+        // while something is set there, open or not, with the card and what closes it: a card
         // answers the secondary button with what its section does
         let section = |who: &str,
                        of: Section,
                        (icon, tip): (&str, &str),
-                       count: Option<usize>,
+                       (lit, count, set): (&str, Option<usize>, bool),
                        open: Option<Section>,
                        menu: Vec<Value>|
          -> [Shown; 4] {
@@ -749,7 +768,8 @@ impl MultitrackEditor {
                     "toggle",
                     props(&[
                         ("view", json!("button")),
-                        ("lit", json!("text")),
+                        ("lit", json!(lit)),
+                        ("ring", json!(u8::from(set))),
                         ("variant", json!("outline")),
                         ("text_size", json!("caption_scale")),
                         ("icon", json!(icon)),
@@ -802,6 +822,7 @@ impl MultitrackEditor {
                     ("label", json!(label)),
                     ("tip", json!(tip)),
                     ("variant", json!("outline")),
+                    ("text_size", json!("caption_scale")),
                 ])
             };
             let called = |e: &clausters_document::multitrack::Effect| {
@@ -862,8 +883,8 @@ impl MultitrackEditor {
                     "enabled": !effects.is_empty()}),
             ];
             let (open, index) = pages_of(owner);
-            let count = Some(effects.len());
-            out.extend(section(who, Section::Effects, face, count, open, menu));
+            let counted = ("effects", Some(effects.len()), !effects.is_empty());
+            out.extend(section(who, Section::Effects, face, counted, open, menu));
             out.push((format!("{PREFIX}:{who}:{PAGES}"), "layout", index));
             out
         };
@@ -900,6 +921,7 @@ impl MultitrackEditor {
                 ("options", json!(WIDTHS)),
                 ("index", json!(self.multitrack().channels.max(1) - 1)),
                 ("tip", json!("Channels")),
+                ("text_size", json!("caption_scale")),
             ]),
         ));
         out.push((
@@ -957,10 +979,6 @@ impl MultitrackEditor {
             out.push((format!("{MASTER}:{part}"), "meter", reading));
         }
         // each strip
-        // **what a strip's input is**, said on its choice: a bus's track reads
-        // its bus where a track reads its regions
-        let mut inputs = vec!["Regions".to_string()];
-        inputs.extend(labels.iter().cloned());
         // **a send is added from a menu**: a new bus, or one there is; the
         // button's caption is what it does, never one of its entries
         let mut adds = vec![json!({"label": "New bus", "verb": format!("{SEND_TO}{TO_NEW}")})];
@@ -1022,18 +1040,24 @@ impl MultitrackEditor {
             let owner = ChainOwner::Track(track.id);
             let who = n.to_string();
             let open = self.strip_section(owner);
-            let input = track.feed.bus().and_then(bus_index).map_or(0, |i| i + 1);
+            let instrument = self.instrument_row(&self.multitrack(), track.id);
+            let fed = inputs(&self.multitrack(), &track, instrument.is_some());
+            let input = (fed.iter().position(|(_, feed)| *feed == track.feed)).unwrap_or(0);
+            let options: Vec<&String> = fed.iter().map(|(label, _)| label).collect();
             out.push((
                 at("input"),
                 "choice",
                 props(&[
-                    ("options", json!(inputs)),
+                    ("options", json!(options)),
                     ("index", json!(input)),
                     ("tip", json!("Input")),
+                    ("text_size", json!("caption_scale")),
+                    // what it is fed by, said and not asked, where it has no
+                    // other
+                    ("enabled", json!(fed.len() > 1)),
                 ]),
             ));
-            let instrument = self.instrument_row(&self.multitrack(), track.id);
-            let mut feeds: Vec<Value> = inputs
+            let mut feeds: Vec<Value> = options
                 .iter()
                 .enumerate()
                 .map(|(i, l)| {
@@ -1042,8 +1066,10 @@ impl MultitrackEditor {
                 })
                 .collect();
             // what feeds it, said by its icon: a bus, its notes or its audio
-            let face = if input > 0 {
-                ("log-in", format!("Input: {}", inputs[input]))
+            let face = if track.sums() {
+                ("folder", "Input: tracks".to_string())
+            } else if track.feed.bus().is_some() {
+                ("log-in", format!("Input: {}", options[input]))
             } else if instrument.is_some() {
                 feeds.push(json!({"separator": true}));
                 feeds.push(json!({"label": "Instrument...", "verb": INPUT_INSTRUMENT}));
@@ -1052,7 +1078,10 @@ impl MultitrackEditor {
                 ("audio-lines", "Input: audio".to_string())
             };
             let face = (face.0, face.1.as_str());
-            out.extend(section(&who, Section::Input, face, None, open, feeds));
+            // set by hand: a bus, or an instrument of its own
+            let set = track.instrument.is_some() || (track.feed.bus().is_some() && !track.sums());
+            let fed = ("accent", None, set);
+            out.extend(section(&who, Section::Input, face, fed, open, feeds));
             if let Some(instrument) = instrument {
                 out.push((
                     at("instrument"),
@@ -1061,6 +1090,7 @@ impl MultitrackEditor {
                         ("label", json!(crate::effects::called(&instrument))),
                         ("tip", json!("Instrument")),
                         ("variant", json!("outline")),
+                        ("text_size", json!("caption_scale")),
                     ]),
                 ));
             }
@@ -1070,9 +1100,9 @@ impl MultitrackEditor {
                 json!({"label": "Remove all sends", "verb": SENDS_REMOVE,
                     "enabled": !track.sends.is_empty()}),
             ];
-            let count = Some(track.sends.len());
+            let counted = ("sends", Some(track.sends.len()), !track.sends.is_empty());
             let face = ("corner-up-right", "Sends");
-            out.extend(section(&who, Section::Sends, face, count, open, menu));
+            out.extend(section(&who, Section::Sends, face, counted, open, menu));
             out.push((
                 at("send"),
                 "button",
@@ -1126,6 +1156,7 @@ impl MultitrackEditor {
                             json!(format!("Send to {to}, {}", TAPS[tap].0.to_lowercase())),
                         ),
                         ("variant", json!("ghost")),
+                        ("text_size", json!("caption_scale")),
                         ("menu", json!(menu)),
                         ("context", json!(menu)),
                     ]),
@@ -1177,6 +1208,7 @@ impl MultitrackEditor {
                 props(&[
                     ("label", json!(TAPS[point].1)),
                     ("tip", json!("Meter point")),
+                    ("text_size", json!("caption_scale")),
                     ("variant", json!("outline")),
                     ("menu", json!(taps(point))),
                 ]),
@@ -1191,6 +1223,7 @@ impl MultitrackEditor {
                     ("options", json!(options)),
                     ("index", json!(output_at(choices, track.output, *goes))),
                     ("tip", json!("Output")),
+                    ("text_size", json!("caption_scale")),
                 ]),
             ));
             // the routing grid's row: the master, then each bus
@@ -1305,7 +1338,7 @@ impl MultitrackEditor {
         // a card's header: what it is, what adds to it, what closes it
         let header = |who: &str, of: Section, add: Option<Value>| -> Value {
             let mut children = vec![json!({"type": "label", "text": of.title(), "weight": 1,
-                "variant": "caption"})];
+                "variant": "caption", "text_size": "caption_scale"})];
             for mut tool in add.into_iter().chain(widget(&of.widget(who, "close"))) {
                 tool["w"] = json!("button_h");
                 children.push(tool);
@@ -1398,8 +1431,8 @@ impl MultitrackEditor {
             "master_w",
             json!({"type": "label", "text": "Master", "align": "center"}),
             line(weighed(vec![
-                (master("width"), 2),
-                (icon("m", Section::Effects), 1),
+                (master("width"), 3),
+                (icon("m", Section::Effects), 2),
             ])),
             vec![
                 near,
@@ -1427,7 +1460,7 @@ impl MultitrackEditor {
                 let mut input: Vec<Value> = at("input").into_iter().collect();
                 if let Some(instrument) = at("instrument") {
                     input.push(json!({"type": "label", "text": "Instrument", "muted": 1,
-                        "variant": "caption"}));
+                        "variant": "caption", "text_size": "caption_scale"}));
                     input.push(instrument);
                 }
                 // each send in one line: its dial, then where it goes
@@ -1874,17 +1907,16 @@ impl MultitrackEditor {
         shown
     }
 
-    /// **`track` fed by what its input's choice lists at `at`**: its regions,
-    /// then each bus.
+    /// **`track` fed by what its input's choice lists at `at`** ([`inputs`]).
     fn fed_by(
         &mut self,
         track: NodeId,
         at: usize,
         out: &mut Outcome,
     ) -> Option<(Option<String>, Vec<Correction>)> {
-        let feed = match at.checked_sub(1) {
-            None => Feed::Regions,
-            Some(i) => Feed::Bus(self.multitrack().buses.get(i)?.id),
+        let feed = {
+            let multitrack = self.multitrack();
+            *routing::feeds(&multitrack, multitrack.track(track)?).get(at)?
         };
         let payload = self.tracks_with(track, |t| t.feed = feed)?;
         Some(self.mixed(vec![payload], "set a track's input", out))
@@ -2538,12 +2570,13 @@ impl MultitrackEditor {
                     "set a track's output",
                 )
             }),
-            "set_input" => known(args.bus.bus()).map(|bus| {
+            "set_input" => known(args.bus.bus()).and_then(|bus| {
                 let feed = bus.map_or(Feed::Regions, Feed::Bus);
-                (
+                routing::check_feed(&track, feed)?;
+                Ok((
                     self.tracks_with(id, |t| t.feed = feed),
                     "set a track's input",
-                )
+                ))
             }),
             "add_send" => match known(args.to.map(NodeId)) {
                 Ok(Some(to)) => {

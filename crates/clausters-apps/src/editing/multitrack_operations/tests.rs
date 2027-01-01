@@ -6284,6 +6284,17 @@ fn a_strip_opens_a_section_over_its_fader() {
         (&feed["icon"], &feed["tip"]),
         (&json!("log-in"), &json!("Input: Reverb"))
     );
+    // **each section has its color**, and its icon is ringed with it while
+    // something is set there, its card open or not
+    let ringed = |f: &Fixture, strip: usize, of: &str| {
+        let icon = shown(f, &format!("mx:{strip}:icon_{of}")).unwrap();
+        (icon["lit"].as_str().unwrap().to_string(), icon["ring"] == 1)
+    };
+    assert_eq!(ringed(&f, 0, "effects"), ("effects".into(), true));
+    assert_eq!(ringed(&f, 0, "sends"), ("sends".into(), true));
+    assert_eq!(ringed(&f, 1, "sends"), ("sends".into(), false));
+    assert_eq!(ringed(&f, 0, "input"), ("accent".into(), false));
+    assert_eq!(ringed(&f, 2, "input"), ("accent".into(), true));
 
     // **an icon pressed opens its card, another takes its place**, and its
     // `x` shows the fader again: a page each, corrected and never recomposed
@@ -6334,18 +6345,46 @@ fn a_strip_opens_a_section_over_its_fader() {
     assert_eq!(sends(&f), 2);
     f.gesture(ids["mx:0:menu_sends"], 44, "menu", json!(["sends_remove"]));
     assert_eq!(sends(&f), 0);
-    // a track with boxes is fed by no bus, and says so; an empty one is
+    // a track with boxes is fed by what it holds, and says it with nothing
+    // else to choose; an empty one may be fed by a bus
     let feeds = |f: &mut Fixture, n: usize, seq| {
         let entry = json!(["input_to:1"]);
         let ran = f.gesture(ids[&format!("mx:{n}:menu_input")], seq, "menu", entry);
         json!(ran.effects).to_string()
     };
-    assert!(feeds(&mut f, 1, 45).contains("holds boxes"));
+    let input = shown(&f, "mx:1:input").unwrap();
+    assert_eq!(input["options"], json!(["Audio"]));
+    assert_eq!(input["enabled"], false);
+    feeds(&mut f, 1, 45);
+    let held = f.editor().multitrack().tracks[1].feed.bus();
+    assert_eq!(held, None, "an entry it does not list");
     f.gesture(39, 46, "add_track", json!([{"beside": a.0, "below": true}]));
     feeds(&mut f, 1, 47);
     let fed = f.editor().multitrack().tracks[1].feed.bus();
     let bus = f.editor().multitrack().buses[0].id;
     assert_eq!(fed, Some(bus));
+
+    // **a group is fed by the tracks it sums**: its strip says so, and no
+    // input takes the sum, and its strip, away
+    let b = f.editor().multitrack().tracks[2].id;
+    f.gesture(39, 50, "make_group", json!([{"tracks": [b.0]}]));
+    let group = f
+        .editor()
+        .multitrack()
+        .tracks
+        .iter()
+        .find(|t| t.sums())
+        .cloned();
+    let group = group.expect("a group");
+    let refused = f.gesture(
+        39,
+        51,
+        "set_input",
+        json!([{"track": group.id.0, "bus": null}]),
+    );
+    let refused = json!(refused.effects).to_string();
+    assert!(refused.contains("fed by the tracks it sums"), "{refused}");
+    assert!(f.editor().multitrack().track(group.id).unwrap().sums());
 
     // an effect pressed is the chain shown with it chosen
     f.click(ids["mx:0:e5"], 48);

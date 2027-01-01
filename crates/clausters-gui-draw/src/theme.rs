@@ -177,6 +177,8 @@ theme_roles! {
     solo = [0.949, 0.8, 0.251, 1.0];
     /// Effects that are heard: a track's and a box's switch of its chain, on.
     effects = [0.655, 0.545, 0.980, 1.0];
+    /// Sends: a strip's switch of what it sends to the buses, on.
+    sends = [0.220, 0.741, 0.973, 1.0];
     /// The color that carries a widget's function: a slider's fill, a knob's
     /// pointer, a meter's bar, the live views' frame.
     accent = [0.29, 0.871, 0.502, 1.0];
@@ -611,6 +613,7 @@ const LIGHT: &[(&str, &str)] = &[
     ("mute", "#c2410c"),
     ("solo", "#facc15"),
     ("effects", "#7c3aed"),
+    ("sends", "#0369a1"),
     ("trace_body", "#14532d9e"),
     ("trace_signal", "#c2410cf2"),
     ("trace_loudness", "#1d4ed8f2"),
@@ -825,6 +828,7 @@ impl Theme {
             mute: quiet(self.mute),
             solo: quiet(self.solo),
             effects: quiet(self.effects),
+            sends: quiet(self.sends),
             trace: quiet(self.trace),
             point: quiet(self.point),
             ..self.clone()
