@@ -1861,7 +1861,9 @@ code that keeps it lives.
   the bus, the fader, the mute and the solo are the input's too, with the
   transport stopped as with it rolling. While one is heard a stop freezes none
   of the tracks: what they hold fades out and the input goes on, and the
-  effects ring. A roll's input has no track and goes to the device.
+  effects ring. A track with no strip (a folder that sums nothing, a VCA, one
+  there was no room for) has no input heard: it would reach the device past
+  every level and mute. A roll's input has no track and goes to the device.
 - **What is armed is the window's; how a track is monitored and whether it is
   record safe are the track's.** Arming writes no history and no file, so a
   document opened again records on nothing until a hand says so. A window

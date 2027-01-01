@@ -772,6 +772,11 @@ impl<M: Medium> MultitrackPlayback<M> {
     /// is given, ahead of its effects, so its sends, its bus, its fader and
     /// its mute are the input's too. Nothing before a [`Self::sync`].
     ///
+    /// **A track with no strip has no input heard**: a folder that sums
+    /// nothing, a VCA, one there was no room for. What it was given would
+    /// reach the device past every fader and every mute. A MIDI output is
+    /// heard with none, since its sound is not the server's.
+    ///
     /// **While one is heard the transport is kept open**
     /// ([`Op::TransportOpen`]), since a stop freezes the tracks and the input
     /// goes on.
@@ -792,10 +797,13 @@ impl<M: Medium> MultitrackPlayback<M> {
                 Some((*id, (bus, *channels)))
             })
             .collect();
-        let open = inputs.iter().any(|input| {
-            let midi_out = input.player.as_ref().is_some_and(|p| p.channels == 0);
-            input.heard && !midi_out
-        });
+        let midi_out =
+            |input: &Input| (input.player.as_ref()).is_some_and(|player| player.channels == 0);
+        let inputs: Vec<Input> = (inputs.iter())
+            .filter(|input| midi_out(input) || into.contains_key(&input.track))
+            .cloned()
+            .collect();
+        let open = (inputs.iter()).any(|input| input.heard && !midi_out(input));
         let mut steps = Vec::new();
         // open before the input is there, and shut once it is gone
         if open {
@@ -805,7 +813,7 @@ impl<M: Medium> MultitrackPlayback<M> {
             &mut self.applier,
             ids,
             &Place::Before(crate::instance::TRACKS.into()),
-            inputs,
+            &inputs,
             self.outputs,
             &meters,
             &|track| into.get(&track).copied(),

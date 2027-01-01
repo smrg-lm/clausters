@@ -1161,6 +1161,12 @@ fn an_input_is_heard_through_its_track() {
         }),
         1.0,
     );
+    // a VCA has no strip, so there is nothing an input would be heard through
+    let vca = |m: &mut Multitrack| {
+        let set = json!({"id": 70, "vca": 1, "members": [3]});
+        m.links.push(serde_json::from_value(set).unwrap());
+    };
+    near(heard("vca", &vca), 0.0);
 }
 
 /// A multitrack of a track of notes, played by the default def, and one of
