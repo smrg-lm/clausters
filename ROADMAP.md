@@ -122,6 +122,9 @@ number, so one coming or going moves none of the others.
   is left to run:
   - a page with a keyboard and a synthesizer: the inputs and the outputs named
     in the menus, one chosen, one unplugged and plugged again;
+  - the web client's own output in a page (`MidiRtInterface`), with the last
+    part of `clients/web/examples/io/midi.html`: the headless browser grants no
+    port, so only its refusal was run;
   - a real sound card: its input open from the start, on a headset too, and a
     keyboard unplugged and plugged again on the desktop;
   - macOS, where a device's port is a connection to it
