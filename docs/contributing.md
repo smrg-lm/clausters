@@ -69,8 +69,8 @@ seen and nothing heard, and fail on the first that raises an error, prints one
 from a thread, or does not end:
 
 ```sh
-.venv/bin/python scripts/run-examples.py --jobs 6          # clients/python/examples
-.venv/bin/python scripts/run-examples.py views/ basics/tempo   # the ones with this in their path
+.venv/bin/python scripts/run-examples.py --jobs 6          # clients/python/examples, and the server's Python ones
+.venv/bin/python scripts/run-examples.py views/ server/   # the ones with this in their path
 cd clients/web && node tools/run-examples.mjs --jobs 4     # clients/web/examples, in headless Chrome
 node tools/check-examples.mjs                              # the pages' scripts, type-checked
 ```

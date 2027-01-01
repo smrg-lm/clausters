@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Run the Python client's examples as scripts, with nobody at the machine.
+"""Run the Python examples as scripts, with nobody at the machine: the client's
+and the server's.
 
     scripts/run-examples.py                 # every example
     scripts/run-examples.py views/ editors/patch   # those whose path has one of these
+    scripts/run-examples.py server/         # the server's own
     scripts/run-examples.py --list          # what would run
 
-Each example is a notebook of ``# %%`` cells and a script too, and this runs
+Each of the client's is a notebook of ``# %%`` cells and a script too, and this runs
 the script: its cells in order, to its last line. It passes when it ends by
 itself, with no error raised in any of its threads. Where it holds a window
 open, the window is captured into ``clients/python/examples/out/look/`` and the
@@ -36,6 +38,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 EXAMPLES = ROOT / "clients" / "python" / "examples"
+#: The server's, which are scripts that boot the servers they need.
+SERVER = ROOT / "crates" / "clausters-server" / "examples"
 WORK = ROOT / "target" / "examples"
 CARD = ROOT / ".agents" / "skills" / "app-exploration"
 #: An error a thread of the example, the host or the server printed and
@@ -74,10 +78,18 @@ def silent_card() -> dict:
     return {"LD_PRELOAD": str(library), "ALSA_CONFIG_PATH": str(CARD / "null-alsa.conf")}
 
 
+def named(example: Path) -> Path:
+    """What an example is called here: its folder and its file, the server's
+    under `server`."""
+    if SERVER in example.parents:
+        return Path("server") / example.name
+    return example.relative_to(EXAMPLES)
+
+
 def run(example: Path, card: dict, limit: float) -> "tuple[str, float, str]":
     """How one example ended: ``ok`` or what went wrong, the seconds it took
     and the last of what it printed."""
-    name = example.relative_to(EXAMPLES).with_suffix("")
+    name = named(example).with_suffix("")
     home = WORK / str(name).replace(os.sep, "-")
     (home / "config" / "clausters").mkdir(parents=True, exist_ok=True)
     server, front = ports(2)
@@ -97,6 +109,7 @@ def run(example: Path, card: dict, limit: float) -> "tuple[str, float, str]":
     log = home / "log.txt"
     with open(log, "w") as out:
         child = subprocess.Popen(
+            [sys.executable, str(example)] if SERVER in example.parents else
             [sys.executable, str(ROOT / "scripts" / "look.py"), "--script", str(example)],
             cwd=home, env=env, stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
             start_new_session=True)
@@ -127,19 +140,19 @@ def main() -> int:
                         help="how much of what a failing one printed to show (6)")
     parser.add_argument("--list", action="store_true", help="name them and run nothing")
     args = parser.parse_args()
-    chosen = [e for e in sorted(EXAMPLES.glob("*/*.py"))
-              if not args.names or any(n in str(e.relative_to(EXAMPLES)) for n in args.names)]
+    chosen = [e for e in sorted(EXAMPLES.glob("*/*.py")) + sorted(SERVER.glob("*.py"))
+              if not args.names or any(n in str(named(e)) for n in args.names)]
     if not chosen:
         parser.error("no example has that in its path")
     if args.list:
-        print("\n".join(str(e.relative_to(EXAMPLES)) for e in chosen))
+        print("\n".join(str(named(e)) for e in chosen))
         return 0
     WORK.mkdir(parents=True, exist_ok=True)
     card, failed = silent_card(), []
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
         runs = {pool.submit(run, e, card, args.timeout): e for e in chosen}
         for done in concurrent.futures.as_completed(runs):
-            name = runs[done].relative_to(EXAMPLES)
+            name = named(runs[done])
             ended, took, said = done.result()
             print(f"{'ok  ' if ended == 'ok' else 'FAIL'} {took:5.1f} s  {name}"
                   + ("" if ended == "ok" else f": {ended}"), flush=True)

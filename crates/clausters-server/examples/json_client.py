@@ -9,14 +9,16 @@ rather than through the client's public surface. Run it from a checkout: it
 finds the client next to it, and the client needs its native library
 (`cargo build -p clausters-ffi`).
 
-Start a server first:
+With no names it runs every demo, one after another, on a server of its own,
+which it boots on a free port and quits at the end:
 
-    cargo run --release                    # UGen defs only
-    cargo run --release --features faust   # + Faust defs
+    python3 crates/clausters-server/examples/json_client.py
+    python3 crates/clausters-server/examples/json_client.py ugen faust
 
-then run one or more demos (default: status):
+`--port` names a server that is running already instead (`cargo run --release`),
+and `quit` is then what ends it:
 
-    python3 crates/clausters-server/examples/json_client.py status ugen faust quit
+    python3 crates/clausters-server/examples/json_client.py --port 57110 status quit
 
 `ugen`   defines an amplitude-modulated noise synth via /def_send synth and plays it.
 `faust`  builds two Faust defs as JSON box trees via /def_send faust (needs the
@@ -46,21 +48,26 @@ then run one or more demos (default: status):
          (`/node_setRange`), value queries (`/synth_getRange`), tree reordering (`/group_head`),
          control-bus ranges (`/bus_setRange`/`/bus_getRange`), a server command (`/server_cmd`)
          and `/sched_clear` -- no Faust needed.
+`score`  writes a binary OSC score of the same melody and renders it offline.
 `replies` the side-effect UGens: an **output-less** def (no `Out` at all)
          whose `SendTrig`/`SendReply` fire on a trigger control; a `/server_notify`
          client receives the `/node_trigger` and custom-address replies.
 """
 
+import argparse
+import contextlib
 import json
 import math
 import os
 import socket
 import struct
+import subprocess
 import sys
+import tempfile
 import time
 import wave
-
-SERVER = ("127.0.0.1", 57110)
+from pathlib import Path
+from typing import Any
 
 # ---- OSC: the client's codec, which is the core's ----
 
@@ -70,20 +77,94 @@ from clausters.base._osclib import (  # noqa: E402
     Int64, bundle, decode, message, score, score_bundle,
 )
 
-__all__ = ["Int64", "bundle", "decode", "message", "score", "score_bundle", "Client"]
+__all__ = ["Int64", "bundle", "decode", "message", "score", "score_bundle", "Client",
+           "booted", "free_port", "server_binary", "OUT"]
+
+ROOT = Path(__file__).resolve().parents[3]
+#: Where the examples of this folder leave what they write.
+OUT = Path(__file__).resolve().parent / "out"
+
+
+# ---- A server of the script's own ----
+
+
+def free_port() -> int:
+    """A port nothing listens on, over UDP and TCP both."""
+    while True:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp, \
+                socket.socket(socket.AF_INET, socket.SOCK_STREAM) as tcp:
+            udp.bind(("127.0.0.1", 0))
+            try:
+                tcp.bind(udp.getsockname())
+            except OSError:
+                continue
+            return udp.getsockname()[1]
+
+
+def server_binary() -> str:
+    """The server to run: `CLAUSTERS_BIN`, else the newest build of the checkout."""
+    if named := os.environ.get("CLAUSTERS_BIN"):
+        return named
+    built = [p for p in (ROOT / "target" / kind / "clausters" for kind in ("release", "debug"))
+             if p.exists()]
+    if not built:
+        sys.exit("no server to run: build it with `cargo build --release`")
+    return str(max(built, key=lambda p: p.stat().st_mtime))
+
+
+@contextlib.contextmanager
+def booted(*flags: str, port: "int | None" = None, log=None):
+    """Boots a server with `flags` and gives a `Client` of it; the server quits
+    when the block ends. What it prints goes to the file `log`, or nowhere."""
+    port = port or free_port()
+    process = subprocess.Popen([server_binary(), "--port", str(port), *flags],
+                               stdout=log or subprocess.DEVNULL, stderr=log or subprocess.DEVNULL)
+    client = Client(port)
+    client.process = process
+    try:
+        client.wait()
+        yield client
+        client.send("/server_quit")
+        process.wait(5)
+    finally:
+        process.kill()
+        process.wait()
+        client.sock.close()
 
 
 class Client:
-    def __init__(self):
+    def __init__(self, port: int = 57110):
+        self.server = ("127.0.0.1", port)
+        self.process: Any = None  # the server, where the script booted it
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.sock.bind(("127.0.0.1", 0))
         self.sock.settimeout(5.0)
 
     def send(self, addr: str, *args):
-        self.sock.sendto(message(addr, *args), SERVER)
+        self.sock.sendto(message(addr, *args), self.server)
 
     def send_raw(self, packet: bytes):
-        self.sock.sendto(packet, SERVER)
+        self.sock.sendto(packet, self.server)
+
+    def wait(self, seconds: float = 10.0):
+        """Waits until the server answers, asking again until it does."""
+        self.sock.settimeout(0.1)
+        for _ in range(int(seconds * 10)):
+            if self.process is not None and self.process.poll() is not None:
+                sys.exit("the server ended as it booted (is there an audio device?)")
+            self.send("/server_status")
+            try:
+                self.reply(quiet=True)
+                break
+            except (TimeoutError, ConnectionError):
+                time.sleep(0.05)
+        else:
+            sys.exit(f"no server answers at port {self.server[1]}")
+        # one answer for each time it was asked: the late ones are let go
+        with contextlib.suppress(TimeoutError):
+            while True:
+                self.reply(quiet=True)
+        self.sock.settimeout(5.0)
 
     def reply(self, quiet: bool = False) -> tuple[str, list]:
         packet, _ = self.sock.recvfrom(65536)
@@ -91,6 +172,15 @@ class Client:
         if not quiet:
             print(f"  <- {addr} {args}")
         return addr, args
+
+
+    def until(self, wanted: str) -> list:
+        """The next message named `wanted`, past the notices of other nodes."""
+        while True:
+            addr, args = self.reply(quiet=True)
+            if addr == wanted:
+                print(f"  <- {addr} {args}")
+                return args
 
 
 # ---- /def_send synth: SynthDef JSON generation ----
@@ -116,6 +206,12 @@ class SynthDefBuilder:
     def blob(self) -> bytes:
         spec = {"name": self.name, "controls": self.controls, "ugens": self.ugens}
         return json.dumps(spec).encode()
+
+
+def demo_status(client: Client):
+    """How the server is: its nodes, its load and its rates."""
+    client.send("/server_status")
+    client.reply()
 
 
 def demo_ugen(client: Client):
@@ -579,12 +675,10 @@ def demo_fft(client: Client):
 
 def demo_score():
     """Writes a binary score file (the same arpeggio as the bundle demo) for
-    the offline renderer; no server needed. Render and listen with:
-
-        ./target/release/clausters --nrt /tmp/clausters_score.osc /tmp/out.wav
-        pw-play /tmp/out.wav
-    """
-    path = "/tmp/clausters_score.osc"
+    the offline renderer, and renders it: the server run with `--nrt`, which
+    opens no device and answers nobody."""
+    OUT.mkdir(exist_ok=True)
+    path, rendered = OUT / "score.osc", OUT / "score.wav"
     notes = [330.0, 440.0, 550.0, 660.0, 880.0]
     packets = []
     for i, freq in enumerate(notes):
@@ -600,8 +694,10 @@ def demo_score():
     packets.append(score_bundle(0.1 + len(notes) * 0.4, message("/node_free", 3100)))
     with open(path, "wb") as f:
         f.write(score(*packets))
-    print(f"wrote {path} ({len(packets)} bundles); render it with:")
-    print(f"  ./target/release/clausters --nrt {path} /tmp/out.wav")
+    print(f"score demo: wrote {path} ({len(packets)} bundles)")
+    print(f"  clausters --nrt {path} {rendered}")
+    subprocess.run([server_binary(), "--nrt", str(path), str(rendered)], check=True,
+                   stderr=subprocess.DEVNULL)
 
 
 def demo_commands(client: Client):
@@ -661,15 +757,18 @@ def demo_replies(client: Client):
     client.send("/def_send", "synth", d.blob())
     client.reply(quiet=True)  # /done
     client.send("/synth_new", "replies", 3200, 1, 0)
-    print("  <- (n_go)", client.reply(quiet=True))
+    client.until("/node_start")
     time.sleep(0.2)
 
     print("  /node_set 3200 t 1  -> fires SendTrig then SendReply")
     client.send("/node_set", 3200, "t", 1.0)
-    print("  <-", client.reply(quiet=True))  # /node_trigger 3200 7 0.5
-    print("  <-", client.reply(quiet=True))  # /custom 3200 42 1.5 2.5
+    client.until("/node_trigger")  # 3200 7 0.5
+    client.until("/custom")  # 3200 42 1.5 2.5
 
     client.send("/node_free", 3200)
+    client.until("/node_end")
+    client.send("/server_notify", 0)
+    client.until("/done")
 
 
 def demo_serverinfo(client: Client):
@@ -715,53 +814,44 @@ def demo_serverinfo(client: Client):
     client.send("/node_free", 3100)
 
 
+#: The demos, by the name each is asked for; those that need no server last.
+DEMOS = {
+    "status": demo_status, "serverinfo": demo_serverinfo, "ugen": demo_ugen,
+    "bgen": demo_bgen, "buffer": demo_buffer, "disk": demo_disk, "bundle": demo_bundle,
+    "feedback": demo_feedback, "demand": demo_demand, "fft": demo_fft,
+    "commands": demo_commands, "replies": demo_replies, "faust": demo_faust,
+    "signal": demo_signal, "wavetable": demo_wavetable, "soundfile": demo_soundfile,
+}
+
+
 def main():
-    demos = sys.argv[1:] or ["status"]
-    client = Client()
-    for demo in demos:
-        if demo == "status":
-            client.send("/server_status")
-            client.reply()
-        elif demo == "ugen":
-            demo_ugen(client)
-        elif demo == "faust":
-            demo_faust(client)
-        elif demo == "soundfile":
-            demo_soundfile(client)
-        elif demo == "wavetable":
-            demo_wavetable(client)
-        elif demo == "bgen":
-            demo_bgen(client)
-        elif demo == "buffer":
-            demo_buffer(client)
-        elif demo == "disk":
-            demo_disk(client)
-        elif demo == "bundle":
-            demo_bundle(client)
-        elif demo == "feedback":
-            demo_feedback(client)
-        elif demo == "demand":
-            demo_demand(client)
-        elif demo == "fft":
-            demo_fft(client)
-        elif demo == "signal":
-            demo_signal(client)
-        elif demo == "commands":
-            demo_commands(client)
-        elif demo == "replies":
-            demo_replies(client)
-        elif demo == "serverinfo":
-            demo_serverinfo(client)
-        elif demo == "score":
-            demo_score()
-        elif demo == "quit":
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("demos", nargs="*", choices=[*DEMOS, "score", "quit", []],
+                        metavar="demo", help="the demos to run, every one with none")
+    parser.add_argument("--port", type=int, help="a server that is running already")
+    args = parser.parse_args()
+    demos = args.demos or [*DEMOS, "score"]
+    if "score" in demos:
+        demo_score()
+    live = [demo for demo in demos if demo in DEMOS]
+    if args.port is None and live:
+        with tempfile.TemporaryDirectory(prefix="clausters-demos-") as data, \
+                booted("--data-dir", data) as server:
+            # a client each, so none reads what answers another
+            for demo in live:
+                DEMOS[demo](Client(server.server[1]))
+    elif args.port is not None:
+        for demo in live:
+            DEMOS[demo](Client(args.port))
+        if "quit" in demos:
+            client = Client(args.port)
             client.send("/server_quit")
             client.reply()
-        else:
-            sys.exit(
-                f"unknown demo: {demo} (use status, ugen, faust, soundfile, wavetable, bgen, buffer, disk, bundle, feedback, demand, fft, signal, commands, replies, serverinfo, score, quit)"
-            )
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except TimeoutError:
+        sys.exit("no reply -- is the server running at that port?")

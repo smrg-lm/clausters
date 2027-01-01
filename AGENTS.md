@@ -307,10 +307,10 @@ cargo refuses to build a caller of a signature that moved. Everything else is
 on trust, so that is where drift accumulates:
 
 - **CI runs no example, and two commands run them all**:
-  `scripts/run-examples.py` the Python client's, as scripts, and
-  `clients/web/tools/run-examples.mjs` the pages, in headless Chrome
-  (`docs/contributing.md`, "Running every example"). Run the ones a change
-  touches, by their path; the server's own `examples/` are run by hand.
+  `scripts/run-examples.py` the Python client's and the server's Python ones,
+  as scripts, and `clients/web/tools/run-examples.mjs` the pages, in headless
+  Chrome (`docs/contributing.md`, "Running every example"). Run the ones a
+  change touches, by their path; the server's Rust `examples/` are run by hand.
   `clients/web/tools/check-examples.mjs` type-checks the pages' scripts, which
   no compiler reads, and `scripts/audit-example-pairs.py` reads a script
   against its page; CI runs these two. **After changing

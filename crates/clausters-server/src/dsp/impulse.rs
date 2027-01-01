@@ -10,7 +10,7 @@ use crate::dsp::{ProcessCtx, UGen};
 /// the synth's first sample *is* the target -- this places one pristine
 /// impulse on an exact sample of the clock, and a frequency of `0` then emits
 /// that single impulse and silence forever after, which is how
-/// `examples/clock_recorder.py` marks each scheduled instant.
+/// `examples/sample_clock.py` marks each scheduled instant.
 ///
 /// What scsynth's does and this keeps:
 ///

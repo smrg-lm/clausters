@@ -109,7 +109,7 @@ name = "measure_turn"
 required-features = ["synth", "embed"]
 
 [[example]]
-name = "plugin_scan"
+name = "plugins"
 required-features = ["plugin"]
 
 [dependencies]

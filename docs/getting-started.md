@@ -72,8 +72,8 @@ oscsend localhost 57110 /node_free i 1000                 # stop it
 No audio device needed — the same engine renders a score to WAV:
 
 ```sh
-python3 crates/clausters-server/examples/json_client.py score    # writes /tmp/clausters_score.osc
-cargo run --release -- --nrt /tmp/clausters_score.osc /tmp/out.wav
+python3 crates/clausters-server/examples/json_client.py score    # writes its examples/out/score.osc
+cargo run --release -- --nrt crates/clausters-server/examples/out/score.osc /tmp/out.wav
 ```
 
 A score is the scsynth binary format: length-prefixed OSC bundles whose timetags count seconds from the start of the render. Options: `--rate`, `--channels`, `--format int8|int16|int24|int32|float|double`, `--seed`, `--workers` (all in the [command-line reference](cli.md)). See the *NRT mode* section of [Defs, UGens & the OSC protocol](schemas.md) for what a score is.

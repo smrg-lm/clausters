@@ -848,7 +848,7 @@ fn a_write_behind_an_undrained_alloc_reaches_the_shared_buffer() {
 /// This is what makes "separate processes" a claim rather than a diagram. Both
 /// servers are built here in one process -- what is under test is the
 /// *ownership* rules, not the process boundary, and running them apart is the
-/// example's job (`examples/editor_processes.sh`).
+/// example's job (`examples/shared_memory.py`).
 #[test]
 fn a_second_server_attaches_to_the_buffers_and_owns_none_of_them() {
     let path = std::env::temp_dir().join(format!(

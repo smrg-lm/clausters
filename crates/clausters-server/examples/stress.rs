@@ -44,7 +44,7 @@ use std::net::UdpSocket;
 use std::time::Duration;
 
 use clausters::osc::server::DEFAULT_PORT;
-use clausters::rosc::{OscMessage, OscPacket, OscType, decoder, encoder};
+use clausters::rosc::{OscMessage, OscPacket, OscType, encoder};
 
 struct Options {
     addr: String,
@@ -193,7 +193,7 @@ fn recv(
     let Ok((len, _)) = socket.recv_from(&mut buf) else {
         return Ok(None);
     };
-    if let (_, OscPacket::Message(msg)) = decoder::decode_udp(&buf[..len])? {
+    if let OscPacket::Message(msg) = clausters::osc::decode_packet(&buf[..len])? {
         if msg.addr == "/fail" {
             *fails += 1;
         }

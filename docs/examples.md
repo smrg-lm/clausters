@@ -6,10 +6,9 @@ checkout:
 
 | where | what runs there |
 |---|---|
-| `crates/clausters-server/examples/` | the Rust demos and the Python scripts that drive a server from a source checkout (a `sys.path` shim finds the client; a few build their OSC bytes with nothing but the standard library) |
+| `crates/clausters-server/examples/` | the Rust demos and the Python scripts that drive a server from a source checkout (they find the client beside them, and boot the server they need) |
 | `clients/python/examples/` | the installed package's examples, a folder for each category and a file for each subject of it, in `# %%` cells |
 | `clients/web/examples/` | the same examples as pages, a button for each cell, and the node scripts (`.mjs`) that author the bundles some of them mount |
-| `crates/clausters-server/examples/*.sh` | the shell demos (they need `oscsend`) |
 
 **What a run leaves behind goes in `out/`**, at the root of the tree it belongs
 to (`crates/clausters-server/examples/out/`, `clients/python/examples/out/`,
@@ -42,8 +41,8 @@ its header comment names the script to run, which is the `.mjs` beside it.
 
 The Python client's examples are read by hand, a cell at a time in
 `clausters-editor`, or run whole from a terminal; either way they start the
-server and the GUI host they need. The server's own say what they expect, which
-for some is a server running in another terminal (`cargo run --release`).
+server and the GUI host they need. The server's own are scripts run whole, which
+boot theirs too, from the newest build of the checkout (`cargo build --release`).
 
 The examples are also this project's **manual test surface**: new audible or
 visual behavior is checked by running one, so an example that exercises a

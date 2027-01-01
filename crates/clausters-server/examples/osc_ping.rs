@@ -9,7 +9,7 @@ use std::net::UdpSocket;
 use std::time::Duration;
 
 use clausters::osc::server::DEFAULT_PORT;
-use clausters::rosc::{OscMessage, OscPacket, OscType, decoder, encoder};
+use clausters::rosc::{OscMessage, OscPacket, OscType, encoder};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let server = ("127.0.0.1", DEFAULT_PORT);
@@ -27,7 +27,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let recv = |for_addr: &str| -> Result<(), Box<dyn std::error::Error>> {
         let mut buf = [0u8; 65536];
         let (len, _) = socket.recv_from(&mut buf)?;
-        if let (_, OscPacket::Message(reply)) = decoder::decode_udp(&buf[..len])? {
+        if let OscPacket::Message(reply) = clausters::osc::decode_packet(&buf[..len])? {
             println!("{} -> {} {:?}", for_addr, reply.addr, reply.args);
         }
         Ok(())

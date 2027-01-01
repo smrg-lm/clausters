@@ -45,9 +45,16 @@ being demonstrated. So they take arguments, do their run, and finish with an
 exit code. `argparse` or a positional `sys.argv` read, a `main()`, the
 `__main__` guard. The reader runs it; they do not live inside it.
 
+**A script boots the servers it needs and quits them**, so it runs with no
+arguments and is a test when it does (`scripts/run-examples.py server/`). The
+Python ones take the server from `json_client.py`: `booted(*flags)` gives a
+client of a server on a free port, and `OUT` is the folder for what a run
+leaves. A new part of a subject goes into the script of that subject (the
+sample clock, the transports, the shared memory, what persists), never beside
+it.
+
 The non-Python ones are the same shape in their language: `bench.rs`,
-`osc_ping.rs`, `stress.rs` are `cargo run --example` binaries;
-`persistence.sh` and `midi_standalone.sh` are scripts.
+`osc_ping.rs`, `stress.rs` are `cargo run --example` binaries.
 
 ### The Python client's examples are notebooks
 
@@ -255,8 +262,8 @@ These are what a generated example gets wrong, every time.
    `node.set(...)`, `buf.gen(...)` — a raw `send_msg("/synth_new", ...)` in a
    *client* example teaches the protocol where the client's own surface exists.
    The server's `examples/` are the opposite case: several of them are there
-   precisely to show the wire (`json_client.py`, `shm_client.py`,
-   `tcp_client.py`, `osc_ping.rs`).
+   precisely to show the wire (`json_client.py`, `shared_memory.py`,
+   `sample_clock.py`, `osc_ping.rs`).
 5. **Nothing that is already the default is passed.** Both clients resolve an
    ambient server and clock the same way — the running routine's, else the
    **active session's**, else the default session's (`main`, which is a session

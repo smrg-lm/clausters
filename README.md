@@ -125,8 +125,8 @@ oscsend localhost 57110 /node_free i    1000
 Render a score offline, no audio device needed:
 
 ```sh
-python3 crates/clausters-server/examples/json_client.py score    # writes /tmp/clausters_score.osc
-cargo run --release -- --nrt /tmp/clausters_score.osc /tmp/out.wav
+python3 crates/clausters-server/examples/json_client.py score    # writes its examples/out/score.osc
+cargo run --release -- --nrt crates/clausters-server/examples/out/score.osc /tmp/out.wav
 ```
 
 Or drive everything from Python — the package is
