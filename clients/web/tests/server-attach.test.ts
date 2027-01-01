@@ -16,6 +16,7 @@ import test from "node:test";
 import { loadCore } from "../src/base/core.ts";
 import type { Connection } from "../src/base/connection.ts";
 import { Server } from "../src/defs/server/index.ts";
+import { DEFAULT_AUDIO_BUSES } from "../src/defs/server/options.ts";
 import { ServerError } from "../src/errors.ts";
 
 await loadCore();
@@ -50,7 +51,7 @@ test("a handle reaches nothing, and says nothing, until it is told to", () => {
     assert.equal(carrier.packets.length, 0);
     // And the allocators are sized from what it was told (here, the compiled
     // defaults), which is the guess `reconcile` exists to replace.
-    assert.equal(server.sizing.audioBuses, 1024);
+    assert.equal(server.sizing.audioBuses, DEFAULT_AUDIO_BUSES);
     server.close();
 });
 
