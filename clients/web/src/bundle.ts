@@ -33,7 +33,7 @@ import { bundle_requirements, bundle_resolve } from "./core/clausters_core_web.j
 import { pagePools } from "./base/pool.ts";
 import type { Pools } from "./base/pool.ts";
 import { server } from "./engine/server.ts";
-import { guiHost } from "./gui/page.ts";
+import { canvasBox, guiHost, openCanvas } from "./gui/page.ts";
 import { decodeSoundfile } from "./engine/codec.ts";
 
 /** A declared parameter, as `bundle.json` carries it. */
@@ -345,8 +345,13 @@ export async function openBundle(options: MountOptions): Promise<Mounted> {
 
     // The canvas comes first: the host holds one per def, and it must know
     // where this def draws before the def opens.
+    const box = canvas && canvasBox(canvas);
+    if (canvas) openCanvas(canvas, canvas);
     gui.attach(resolved.def_id, canvas);
     gui.bridge.def(resolved.def_id, JSON.stringify(resolved.tree));
+    // A canvas the page placed keeps the box the page gave it, rather than
+    // the size the def would open a window at.
+    if (box) gui.bridge.resize(resolved.def_id, box.width, box.height, box.scale);
 
     const mounted: Mounted = {
         defId: resolved.def_id,

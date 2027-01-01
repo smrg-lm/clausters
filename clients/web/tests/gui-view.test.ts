@@ -556,3 +556,9 @@ test("unbind gives every control widget back to the script", () => {
     assert.equal(after.length, 1);
     assert.equal(after[0]!.args.length, 1, "a bind with no target is the unbind");
 });
+
+test("the keys of a view are one scope's name, or a list of them", () => {
+    assert.deepEqual(view({ keys: "deck" }).keys, ["deck"]);
+    assert.deepEqual(view({ keys: ["score", "deck"] }).keys, ["score", "deck"]);
+    assert.equal(view({}).keys, undefined);
+});

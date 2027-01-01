@@ -1135,7 +1135,7 @@ export interface SourceOptions extends WidgetOptions {
      * A short signal inline in the JSON, or {@link KEEP} -- the run the host is
      * already drawing, named rather than re-sent.
      */
-    data?: readonly number[] | Source | typeof KEEP;
+    data?: readonly number[] | Float32Array | Float64Array | Source | typeof KEEP;
     /**
      * The index of a binary blob carried beside the JSON (see
      * `samplesToBlob` and `GuiHost.define`).
@@ -1778,7 +1778,7 @@ export function view(
      * them -- every key in force in the window and what it does, on a sheet
      * in the middle of it that its close mark or Escape takes down.
      */
-    keys?: readonly string[];
+    keys?: string | readonly string[];
     /**
      * The **scopes the window's application brings**: a scope's name to its
      * verbs, each verb's default chords (one, or a list) or `{ keys, label }`
@@ -1984,7 +1984,7 @@ export function view(
             ["status", flag(status)],
             ["status_items", statusItems === undefined ? undefined : statusItems.map((s) => ({ ...s }))],
             ["plays", flag(plays)],
-            ["keys", keys === undefined ? undefined : [...keys]],
+            ["keys", typeof keys === "string" ? [keys] : keys && [...keys]],
             ["verbs", verbs === undefined ? undefined : { ...verbs }],
             ["ask_close", flag(askClose)],
             ["answers", flag(answers)],
