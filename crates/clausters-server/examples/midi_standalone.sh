@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# MIDI-standalone demo (M19): set up a SynthDef + a GraphDef + a MIDI binding
+# MIDI-standalone demo: set up a SynthDef + a GraphDef + a MIDI binding
 # ONCE over OSC, then every later boot comes up already bound and playable from
 # a controller with no OSC programming at all. The binding (and an optional
 # boot preset) live in the data directory next to the defs.

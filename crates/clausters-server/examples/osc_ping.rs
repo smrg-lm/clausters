@@ -79,7 +79,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 send("/node_free", vec![OscType::Int(1000)])?;
             }
             "vibrato" => {
-                // M3 demo: define a synth as JSON, then play it
+                // Define a synth as JSON, then play it
                 let json = r#"{
                     "name": "vibrato",
                     "controls": [{"name": "freq", "default": 440.0}],

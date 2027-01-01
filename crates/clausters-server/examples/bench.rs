@@ -137,7 +137,7 @@ fn main() {
         bench_ugen_vs_faust();
         bench_gain_overhead();
     }
-    // M13: parallel groups. Independent chains on disjoint buses become one
+    // Parallel groups. Independent chains on disjoint buses become one
     // stage that fans out across the worker pool; the speedup column is the
     // whole point of /group_parallel.
     let chains = 8usize;
@@ -318,7 +318,7 @@ fn bench_sine_vs_wavetable() {
     }
 }
 
-/// What the pan family's one deliberate deviation costs (U7). Every equal-power
+/// What the pan family's one deliberate deviation costs. Every equal-power
 /// row computes its gain pair from a polynomial rather than a table, **once per
 /// block** when the position is a scalar and **per sample** when it is audio
 /// rate -- because interpolating the two gains across the block, the way a
@@ -701,10 +701,10 @@ fn bench_spectral() {
         .expect("spectral def compiles"),
     );
 
-    // Node ids drive the S11 hop-phase stagger, so the id spacing selects the
+    // Node ids drive the hop-phase stagger, so the id spacing selects the
     // scenario: consecutive ids spread their hops (the default behavior),
     // while ids congruent modulo blocks-per-hop (512-sample hop / 64 = 8) all
-    // hop on the same block -- the pre-S11 aligned worst case, kept measurable
+    // hop on the same block -- the aligned worst case, kept measurable
     // on purpose.
     let run = |n: usize, id_step: i32| {
         let (mut engine, mut handle) = engine_pair(SAMPLE_RATE as f32, 2);
@@ -731,7 +731,7 @@ fn bench_spectral() {
     };
 
     say!(
-        "\nspectral chain (Sine -> FFT 1024 -> PV_MagAbove -> IFFT -> Out), aligned vs S11-staggered hops:"
+        "\nspectral chain (Sine -> FFT 1024 -> PV_MagAbove -> IFFT -> Out), aligned vs staggered hops:"
     );
     say!(
         "  {:>6}  {:>11}  {:>12}  {:>14}  {:>14}",
@@ -772,7 +772,7 @@ fn bench_spectral() {
     }
     say!(
         "  (peak = the worst single block; aligned, every chain transforms on the same\n\
-         \x20  hop block, staggered (S11, id-derived) the spikes spread. The budget is\n\
+         \x20  hop block, staggered (id-derived) the spikes spread. The budget is\n\
          \x20  {budget_us:.0} us per block -- and the hard deadline is the audio callback,\n\
          \x20  which further amortizes when it covers more than one block.)"
     );
@@ -780,7 +780,7 @@ fn bench_spectral() {
     bench_conv(budget_us);
 }
 
-/// The M28 partitioned convolver: one voice convolving white noise with a
+/// The partitioned convolver: one voice convolving white noise with a
 /// 2 s impulse response (94 partitions of 1024 at fft 2048). The point is the
 /// peak-vs-average gap: the FDL MACs are spread across the hop's blocks, so
 /// the hop block only adds the input FFT/IFFT pair -- without the spreading,
