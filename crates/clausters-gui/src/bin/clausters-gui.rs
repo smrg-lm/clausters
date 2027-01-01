@@ -7,8 +7,8 @@
 //! to be captured and played to, on any adapter a software one included --
 //! and with none at all it runs the protocol alone, for tests, automation and
 //! machines with no GPU. Drive it from a language client
-//! over OSC -- see `clients/python/examples/views/window.py` (windowed) and
-//! `skeleton.py` (protocol only).
+//! over OSC -- see `clients/python/examples/panels/controls.py` (its windows)
+//! and `hosts.py` (the host itself).
 
 use std::net::{SocketAddr, ToSocketAddrs, UdpSocket};
 use std::path::Path;
@@ -25,7 +25,7 @@ use clausters_gui::host::native::store::GuiStore;
 use clausters_gui::host::native::transport::{self, DEFAULT_PORT};
 use clausters_gui::host::recent::DiskKeep;
 use clausters_gui::host::style::Layer;
-use clausters_gui::host::{Host, ServerLeg, gui};
+use clausters_gui::host::{BusSource, Host, ServerLeg, gui};
 
 // Feeding a window a GuiDef this binary built: the standalone boot does it.
 #[cfg(feature = "standalone")]
@@ -774,11 +774,12 @@ fn load_face(host: &mut Host, path: Option<String>, headless: bool) {
 /// is the editor's own (File -> Save, over the file it opened).
 fn run_audio(path: Option<&str>, udp_bind: SocketAddr, look: Look) -> Result<(), String> {
     let mut host = Host::new();
+    let headless = look.headless;
     look.apply(&mut host)?;
     let title = path.map_or_else(|| "Audio".to_string(), file_name);
     host.open_audio(path, &title)
         .map_err(|e| format!("--audio: {e}"))?;
-    serve(host, udp_bind)
+    serve(host, udp_bind, None, headless)
 }
 
 /// **Opens the notes editor over the sequence a file holds**, with this host
@@ -792,6 +793,7 @@ fn run_roll(
     look: Look,
 ) -> Result<(), String> {
     let mut host = Host::new();
+    let headless = look.headless;
     look.apply(&mut host)?;
     let title = match (path.map(file_name), save_to) {
         (Some(name), Some(out)) => format!("{name} -> {out}"),
@@ -800,7 +802,7 @@ fn run_roll(
     };
     host.open_roll_file(path, save_to, &title)
         .map_err(|e| format!("--roll: {e}"))?;
-    serve(host, udp_bind)
+    serve(host, udp_bind, None, headless)
 }
 
 /// The name a window over the file at `path` is titled with.
@@ -810,11 +812,24 @@ fn file_name(path: &str) -> String {
         .map_or_else(|| path.to_string(), |n| n.to_string_lossy().into_owned())
 }
 
-/// A host that owns its application, served on the UDP leg at `udp_bind`.
-fn serve(host: Host, udp_bind: SocketAddr) -> Result<(), String> {
+/// A host that owns what it opens, an application or a saved GuiDef: its
+/// windows on the screen, or drawn offscreen with `headless`, and its script
+/// front on the UDP leg at `udp_bind` alone. `bus` is where its meters read.
+fn serve(
+    host: Host,
+    udp_bind: SocketAddr,
+    bus: Option<Arc<dyn BusSource>>,
+    headless: bool,
+) -> Result<(), String> {
     let socket =
         UdpSocket::bind(udp_bind).map_err(|e| format!("failed to bind UDP {udp_bind}: {e}"))?;
-    gui::run(host, Arc::new(socket), None, None, None)
+    let run = if headless {
+        gui::can_draw_offscreen().map_err(|e| format!("--headless: {e}"))?;
+        gui::run_headless
+    } else {
+        gui::run
+    };
+    run(host, Arc::new(socket), bus, None, None)
 }
 
 /// **Opens the multitrack editor over a file**, with this host as its
@@ -828,6 +843,7 @@ fn run_multitrack(
     look: Look,
 ) -> Result<(), String> {
     let mut host = Host::new();
+    let headless = look.headless;
     look.apply(&mut host)?;
     let title = match path {
         None => "Multitrack".to_string(),
@@ -841,7 +857,7 @@ fn run_multitrack(
     };
     host.open_multitrack_saving_to(path, save_to, &title)
         .map_err(|e| format!("--multitrack: {e}"))?;
-    serve(host, udp_bind)
+    serve(host, udp_bind, None, headless)
 }
 
 /// **Opens a score in the score editor**, with this host as its owner: the same
@@ -863,6 +879,7 @@ fn run_score(
             .map_err(|e| format!("--score {path}: {e}"))?;
     }
     let mut host = Host::new();
+    let headless = look.headless;
     look.apply(&mut host)?;
     let name = path.map(file_name);
     let title = match (name, save_to) {
@@ -873,7 +890,7 @@ fn run_score(
     host.open_score_saving_to(path, save_to, &title)
         .map_err(|e| format!("--score: {e}"))?;
     tracing::info!("score: opened {}", path.unwrap_or("no document"));
-    serve(host, udp_bind)
+    serve(host, udp_bind, None, headless)
 }
 
 /// `--id-share i/of`, as the share it names.
@@ -984,6 +1001,7 @@ fn run_standalone(
     // the host's server link, so bound widgets drive it directly.
     let mut host = host.with_server_link(ServerLink::Embed(Box::new(embed)));
     host.on_link_attached();
+    let headless = look.headless;
     look.apply(&mut host)?;
     host.handle_packet(
         OscPacket::Message(OscMessage {
@@ -996,12 +1014,8 @@ fn run_standalone(
         ClientId::own(),
     );
 
-    // gui::run still wants a script-front socket, unused in standalone (a
-    // script could still attach over UDP; the TCP and WS legs stay off here).
-    let socket =
-        UdpSocket::bind(udp_bind).map_err(|e| format!("failed to bind UDP {udp_bind}: {e}"))?;
     tracing::info!("standalone: opening GuiDef \"{name}\" (id {id})");
-    gui::run(host, Arc::new(socket), bus, None, None)
+    serve(host, udp_bind, bus, headless)
 }
 
 /// Encodes and sends one OSC message to the embedded server, warning if the ring
