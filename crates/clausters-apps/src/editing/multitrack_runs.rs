@@ -815,7 +815,7 @@ impl Editing {
                 } else {
                     let (_, cursor) = self.multitrack_view(member);
                     let view = tracks.view(range, cursor);
-                    tracks.playback.play(*looping, view);
+                    self.start_pass(member, tracks, *looping, view, ids);
                 }
                 Ok(Value::Null)
             }
@@ -1496,7 +1496,7 @@ impl Editing {
                 } else if tracks.playback.paused() {
                     tracks.playback.resume();
                 } else {
-                    tracks.playback.play(looping, view);
+                    self.start_pass(member, tracks, looping, view, ids);
                 }
             }
             Some(TransportVerb::PlayStop {
@@ -1509,7 +1509,7 @@ impl Editing {
                     tracks.playback.stop(back);
                 } else {
                     let view = tracks.view(range, mark);
-                    tracks.playback.play(looping, view);
+                    self.start_pass(member, tracks, looping, view, ids);
                 }
             }
             Some(TransportVerb::Loop { range, looping }) => {
@@ -1918,6 +1918,23 @@ impl Editing {
             // the edit stands, so it is news and no refusal
             super::multitrack_recording::tell(ran, reason);
         }
+    }
+
+    /// **A pass from `view`**, over everything there is room for: what was left
+    /// out for want of it is made first, where something was freed since while
+    /// another pass went on.
+    fn start_pass(
+        &mut self,
+        member: MemberId,
+        tracks: &mut Tracks,
+        looping: bool,
+        view: View,
+        ids: &mut IdSpaces,
+    ) {
+        if tracks.playback.has_room_again() {
+            self.sound(member, tracks, Reach::ALL, ids);
+        }
+        tracks.playback.play(looping, view);
     }
 
     /// **The multitracks made again** after something else freed what they
