@@ -10759,3 +10759,32 @@ configured apart from a server a client boots for its own work.
   its space at once, a megabyte for the few each editor names. A window opened
   and closed with nothing in it kept 418 KB and keeps 82, with a file 362 and
   26, and the whole cycle stands at 73 MB where it went on past 93.
+
+- ✅ **What a session costs with nothing to hear** *(2027-01-01, a review of
+  the applications' graphs)*. With 44 tracks and 83 effects a block took 532
+  us of 1333: a fully wet effect still copies and blends the dry sound (about
+  17 %), the meters and the loudness run with nobody looking (about 10 %), a
+  silent track costs what a sounding one does (4 to 7 us), and the ways out
+  run while stopped (36 to 53 us). Each is a design to decide.
+
+  *Settled 2027-01-01*, measured over 40 stereo tracks and 80 effects in
+  blocks of 1333 us. Playing, all threads together went from some 630 us a
+  block to 340, and what was left of each part was decided:
+
+  - A wet effect's copy and blend cost a third less, and stay: they are what a
+    bypass fades to without a hole.
+  - The meters cost half of what they did. A track's header shows its own, so
+    a window on a screen always looks at them.
+  - A silent track goes on costing what a sounding one does. Whether an effect
+    or an instrument is done cannot be known from outside it, and a session
+    has to fit at its fullest, which skipping the silent ones does not help.
+  - The ways out while stopped went from 32 us to 24, under two hundredths of
+    a block: an input is heard through them with the transport stopped.
+
+- ✅ **The first effect of a box came in at once as it played** *(2027-01-01,
+  a review of the applications' graphs)*. A design error: a box with effects
+  is read apart from its track's take, so the graph that plays it is new, and
+  one made new has its effects whole from its first sample. The box had been
+  heard without them, in the take, and a filter began from nothing with a
+  click. They fade in now, as the later ones of a chain did, and stay whole
+  where the box is made again with its track.

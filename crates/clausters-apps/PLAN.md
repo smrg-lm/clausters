@@ -3699,10 +3699,3 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
-- ⬜ **What a session costs with nothing to hear** *(2027-01-01, a review of
-  the applications' graphs)*. With 44 tracks and 83 effects a block took 532
-  us of 1333: a fully wet effect still copies and blends the dry sound (about
-  17 %), the meters and the loudness run with nobody looking (about 10 %), a
-  silent track costs what a sounding one does (4 to 7 us), and the ways out
-  run while stopped (36 to 53 us). Each is a design to decide.
-

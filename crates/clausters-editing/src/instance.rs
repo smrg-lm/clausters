@@ -934,6 +934,9 @@ pub struct Instance {
     /// How many names have been given to what rings out.
     #[serde(default)]
     tails_named: u64,
+    /// The boxes this plan makes again as what they were rings out.
+    #[serde(skip)]
+    rang: BTreeSet<u64>,
     /// Whether an effect taken out of a chain fades out
     /// ([`Self::set_fading`]).
     #[serde(skip)]
@@ -1447,6 +1450,7 @@ impl Instance {
     pub fn reconcile(&mut self, plan: &Plan, gain: f32, transport: i32) -> Vec<Op> {
         let mut ops = Vec::new();
         self.fresh.clear();
+        self.rang.clear();
         self.defs(plan, &mut ops);
         if !self.grouped {
             // **The transport's group first, the tracks' group inside it and
@@ -2935,6 +2939,9 @@ impl Instance {
                 }
             }
             let held = self.clips.get(&id).cloned();
+            // **a box given its first effect as it plays was heard without
+            // it**, in its track's take: the effect fades in over that
+            let fades = self.fading && held.is_none() && !self.rang.contains(&id);
             let name = label(&clip.name, "clip", id);
             // **What a `set` cannot express.** A source of another width is
             // another clip def, so that clip is made again, and so is one on a
@@ -2973,7 +2980,9 @@ impl Instance {
                         ports: ports.clone(),
                     });
                     ops.push(named(&clip_handle(id), &name));
-                    self.fresh.insert(clip_handle(id));
+                    if !fades {
+                        self.fresh.insert(clip_handle(id));
+                    }
                     let made = self.makings.entry(id).or_default();
                     *made += 1;
                     *made
@@ -3602,6 +3611,7 @@ impl Instance {
         };
         let to = name();
         let clips: Vec<(u64, u64)> = ringing.iter().map(|region| (*region, name())).collect();
+        self.rang.extend(ringing.iter().copied());
         for of in [track_handle, taps_handle, meter_bus_handle, output_handle] {
             renamed.insert(of(id), of(to));
         }
@@ -4578,6 +4588,37 @@ mod tests {
             [named("track:1", "lead:1")],
             "a name is told alone"
         );
+    }
+
+    /// **A box given effects as it plays fades them in**, since it was heard
+    /// without them, in its track's take; one made while nothing plays, or
+    /// made again with its track as what it was rings out, is whole.
+    #[test]
+    fn the_effects_of_a_box_fade_in_where_it_was_heard_without_them() {
+        use clausters_document::multitrack::Effect;
+        let mut with = multitrack();
+        with.tracks[0].take_lanes[0].regions[0].effects = vec![Effect::new(1, "verb")];
+        let mut without = with.clone();
+        without.tracks[0].take_lanes[0].regions.clear();
+        let fades = |ops: &[Op]| {
+            let made = ops.iter().find_map(|op| match op {
+                Op::Insert { def, ports, .. } if def == "verb" => Some(ports),
+                _ => None,
+            });
+            made.expect("made").get(mixer::FX_FROM) == Some(&Port::Number(0.0))
+        };
+        for plays in [false, true] {
+            let mut instance = Instance::new();
+            instance.reconcile(&planned(&without), 1.0, 0);
+            instance.set_fading(plays);
+            assert_eq!(fades(&instance.reconcile(&planned(&with), 1.0, 0)), plays);
+
+            let mut wider = with.clone();
+            wider.tracks[0].channels = 2;
+            let ops = instance.reconcile(&planned(&wider), 1.0, 0);
+            assert!(!fades(&ops), "{ops:?}");
+            assert_eq!(instance.tails().len(), usize::from(plays));
+        }
     }
 
     /// **No node of a track writes a bus another track writes**, which is what
