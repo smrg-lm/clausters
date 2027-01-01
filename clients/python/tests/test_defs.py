@@ -550,6 +550,15 @@ def test_server_stream_buses_subscribes_and_cancels():
     assert iface.sent[-1] == ("/bus_stream", [0])
 
 
+def test_server_stream_levels_subscribes_to_audio_buses():
+    iface = _FakeInterface()
+    srv = Server(interface=iface)
+    iface.queue_reply("/done", "/bus_levelStream")
+    bus = Bus.audio(2, server=srv)
+    srv.stream_levels(33, 0, bus)
+    assert iface.sent[-1] == ("/bus_levelStream", [33, 0, bus.index])
+
+
 def test_node_run_pause_resume_emit_n_run():
     # S4: /node_run pauses (flag 0) / resumes (flag 1) a node.
     iface = _FakeInterface()

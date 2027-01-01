@@ -124,12 +124,34 @@ impl PageServerLink {
     }
 }
 
+/// What one subscription to a set of buses holds.
+#[derive(Default)]
+pub(super) struct Subscribed {
+    /// The buses, sorted, so a tree change only subscribes again when the set
+    /// actually changed.
+    pub(super) buses: Vec<i32>,
+    /// How many were left out, so the log says so when it *changes* rather
+    /// than once per canvas: a document's opening pass re-derives the
+    /// subscription per canvas, and a line each would bury the one thing worth
+    /// reading.
+    dropped: usize,
+}
+
 impl WebApp {
-    /// Subscribes the audio server to exactly the control buses the drawing
-    /// canvases read live (`/bus_stream`, replacing this client's previous
-    /// subscription), or cancels when none are left. Skipped without a server
-    /// leg; `ConnectServer` re-runs it once the leg exists.
-    pub(super) fn sync_bus_stream(&mut self, mut wanted: Vec<i32>) {
+    /// What the page holds of the subscription `command` names.
+    fn subscribed(&mut self, command: &str) -> &mut Subscribed {
+        match command {
+            "/bus_levelStream" => &mut self.levels_streamed,
+            _ => &mut self.streamed,
+        }
+    }
+
+    /// Subscribes the audio server to exactly the buses the drawing canvases
+    /// read live, replacing this client's previous subscription, or cancels
+    /// when none are left: the control buses with `/bus_stream` and the levels
+    /// of audio buses with `/bus_levelStream`, one rule for both. Skipped
+    /// without a server leg; `ConnectServer` re-runs it once the leg exists.
+    pub(super) fn sync_bus_stream(&mut self, command: &'static str, mut wanted: Vec<i32>) {
         // The subscription is the union over every visible canvas, so what is
         // asked for grows with the document. Past the server's ceiling the
         // whole request is refused and the previous subscription kept, which
@@ -137,13 +159,15 @@ impl WebApp {
         // for as much as the carrier takes, in the order the canvases opened
         // (the demand walk is sorted by def id), and say what was left out.
         let dropped = live::clamp_stream_set(&mut wanted, self.stream_bus_cap);
-        if dropped != self.stream_dropped {
-            self.stream_dropped = dropped;
+        if dropped != self.subscribed(command).dropped {
+            self.subscribed(command).dropped = dropped;
             if dropped == 0 {
-                log("/bus_stream: every bus the canvases read is subscribed again");
+                log(&format!(
+                    "{command}: every bus the canvases read is subscribed again"
+                ));
             } else {
                 log(&format!(
-                    "/bus_stream: {dropped} of {} buses left unsubscribed -- this \
+                    "{command}: {dropped} of {} buses left unsubscribed -- this \
                  server carries {} per subscription to this client, and the \
                  widgets reading the rest will hold their last value \
                  (raise it with --max-stream-buses, or the page engine's \
@@ -153,7 +177,7 @@ impl WebApp {
                 ));
             }
         }
-        if wanted == self.streamed {
+        if wanted == self.subscribed(command).buses {
             return;
         }
         let Some(server) = self.host.server() else {
@@ -167,14 +191,14 @@ impl WebApp {
             args.extend(wanted.iter().map(|&bus| OscType::Int(bus)));
         }
         match server.send(OscMessage {
-            addr: "/bus_stream".into(),
+            addr: command.into(),
             args,
         }) {
             Ok(()) => {
-                log(&format!("/bus_stream subscription: {wanted:?}"));
-                self.streamed = wanted;
+                log(&format!("{command} subscription: {wanted:?}"));
+                self.subscribed(command).buses = wanted;
             }
-            Err(e) => log(&format!("failed to (re)subscribe /bus_stream: {e}")),
+            Err(e) => log(&format!("failed to (re)subscribe {command}: {e}")),
         }
     }
 
@@ -252,6 +276,13 @@ impl WebApp {
                 }
                 self.buses.snapshot();
             }
+            "/bus_levelStream.reply" => {
+                for pair in msg.args.chunks(2) {
+                    if let [OscType::Int(bus), OscType::Float(level)] = pair {
+                        self.buses.set_level(*bus, *level);
+                    }
+                }
+            }
             "/bus_tapStream.reply" => {
                 // (tap, stream position, raw LE f32 blob): the newest window
                 // of one tap; store it for the tick to align and draw.
@@ -317,7 +348,8 @@ impl WebApp {
                     self.stream_bus_cap = *cap as usize;
                     // Re-derive: the set already asked for may have been
                     // truncated against the floor, or may now fit.
-                    self.streamed.clear();
+                    self.streamed.buses.clear();
+                    self.levels_streamed.buses.clear();
                     self.schedule_stream_sync();
                 }
             }
@@ -329,15 +361,18 @@ impl WebApp {
                 // widget happened to come or go. Forget it, take the ceiling
                 // the refusal names, and ask again for what fits.
                 if let Some(OscType::String(addr)) = msg.args.first()
-                    && addr == "/bus_stream"
+                    && (addr == "/bus_stream" || addr == "/bus_levelStream")
                 {
                     if let Some(OscType::String(why)) = msg.args.get(1)
                         && let Some(cap) = live::refused_stream_cap(why)
                     {
                         self.stream_bus_cap = cap;
+                        self.subscribed(addr).buses.clear();
+                        self.schedule_stream_sync();
+                    } else if addr == "/bus_stream" {
+                        self.streamed.buses.clear();
+                        self.schedule_stream_sync();
                     }
-                    self.streamed.clear();
-                    self.schedule_stream_sync();
                 }
             }
             _ => {}

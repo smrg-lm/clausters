@@ -530,10 +530,21 @@ pub(crate) fn collect_live_buses(tree: &Widget, out: &mut Vec<i32>) {
     out.sort_unstable();
 }
 
+/// The distinct, sorted audio buses a tree reads the **level** of, which a
+/// page subscribes to with `/bus_levelStream`.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))] // browser-front only
+pub(crate) fn collect_live_levels(tree: &Widget, out: &mut Vec<i32>) {
+    for widget in tree.descendants() {
+        out.extend(widget.kind.needs().levels.iter().filter(|bus| **bus >= 0));
+    }
+    out.sort_unstable();
+    out.dedup();
+}
+
 /// What a set of drawing trees asks of the audio server and of the frame clock.
 ///
-/// The browser front holds one canvas per `window`-rooted def and derives all
-/// three of these from the canvases that are **visible**, so a component
+/// The browser front holds one canvas per `window`-rooted def and derives
+/// these from the canvases that are **visible**, so a component
 /// scrolled out of the viewport costs nothing: not a frame computed here, not a
 /// bus streamed over the wire, not the server CPU that fills it. (The same
 /// waste exists on the desktop behind an occluded window; only the browser front
@@ -542,6 +553,8 @@ pub(crate) fn collect_live_buses(tree: &Widget, out: &mut Vec<i32>) {
 pub(crate) struct LiveDemand {
     /// The `/bus_stream` set: distinct, sorted.
     pub buses: Vec<i32>,
+    /// The `/bus_levelStream` set: distinct, sorted.
+    pub levels: Vec<i32>,
     /// The `/bus_tapStream` set: distinct, sorted.
     pub taps: Vec<i32>,
     /// The window every tap consumer needs, in frames -- the largest any of them
@@ -567,6 +580,7 @@ pub(crate) fn demand<'a>(
     let mut out = LiveDemand::default();
     for tree in trees {
         collect_live_buses(tree, &mut out.buses);
+        collect_live_levels(tree, &mut out.levels);
         collect_live_taps(tree, &mut out.taps);
         out.tap_frames = out.tap_frames.max(tap_stream_frames(tree, sample_rate));
         out.animated |= tree_animates(tree) || tree_has_live_widget(tree, groups);
@@ -587,6 +601,9 @@ pub(crate) fn demand<'a>(
 #[derive(Default)]
 pub struct StreamedBuses {
     values: Mutex<HashMap<usize, f32>>,
+    /// The levels of the audio buses a meter reads, from
+    /// `/bus_levelStream.reply`.
+    levels: Mutex<HashMap<i32, f32>>,
     /// The counters a playhead can be drawn from, polled rather than mapped:
     /// the device clock from `/clock_query.reply` and each transport's
     /// position from `/transport_query.reply`, keyed by transport. They live
@@ -612,6 +629,11 @@ impl StreamedBuses {
     /// Stores one streamed `(busIndex, value)` pair.
     pub fn set(&self, index: usize, value: f32) {
         self.values.lock().unwrap().insert(index, value);
+    }
+
+    /// Stores one streamed `(busIndex, level)` pair of an audio bus.
+    pub fn set_level(&self, bus: i32, level: f32) {
+        self.levels.lock().unwrap().insert(bus, level);
     }
 
     /// Stores the newest device sample clock (`/clock_query.reply`).
@@ -674,6 +696,11 @@ impl BusSource for StreamedBuses {
             .get(&index)
             .copied()
             .unwrap_or(0.0)
+    }
+
+    fn level(&self, bus: i32) -> f32 {
+        let levels = self.levels.lock().unwrap();
+        levels.get(&bus).copied().unwrap_or(0.0)
     }
 
     fn mark(&self) -> f64 {
@@ -750,9 +777,9 @@ impl StreamedTaps {
 ///
 /// The native front has one object for both -- the shared segment -- and the tick
 /// asks it for a control value and for a tap window alike. The browser fills the
-/// two halves from two different subscriptions (`/bus_stream` and
-/// `/bus_tapStream`), and this is where they become one thing, so nothing above
-/// here has to know that a page reads its data twice.
+/// halves from different subscriptions (`/bus_stream` and `/bus_levelStream`,
+/// and `/bus_tapStream`), and this is where they become one thing, so nothing
+/// above here has to know that a page reads its data more than once.
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))] // browser-front only
 pub struct StreamedSource {
     pub buses: std::sync::Arc<StreamedBuses>,
@@ -762,6 +789,10 @@ pub struct StreamedSource {
 impl BusSource for StreamedSource {
     fn control(&self, index: usize) -> f32 {
         self.buses.control(index)
+    }
+
+    fn level(&self, bus: i32) -> f32 {
+        self.buses.level(bus)
     }
 
     fn mark(&self) -> f64 {
@@ -1322,6 +1353,29 @@ pub(crate) mod tests {
         let d = demand([&one, &two], &groups(), 48_000.0);
         assert_eq!(d.buses, vec![1, 3, 9]);
         assert!(d.animated, "meters and scopes animate");
+    }
+
+    /// **A level is asked for as one**: an audio-rate meter's buses are their
+    /// own subscription, apart from the control buses with the same numbers,
+    /// and what it brings is what the meter reads.
+    #[test]
+    fn levels_are_a_subscription_of_their_own() {
+        let strip = tree(
+            r#"{"type":"window","children":[
+                {"id":1,"type":"meter","bus":2,"rate":"audio","channels":2},
+                {"id":2,"type":"meter","bus":2,"rate":"audio"},
+                {"id":3,"type":"meter","bus":3,"rate":"control"}]}"#,
+        );
+        let d = demand([&strip], &groups(), 48_000.0);
+        assert_eq!((d.levels, d.buses), (vec![2, 3], vec![3]));
+        let source = StreamedSource {
+            buses: Default::default(),
+            taps: Default::default(),
+        };
+        source.buses.set(3, 0.25);
+        source.buses.set_level(3, 0.75);
+        assert_eq!((source.control(3), source.level(3)), (0.25, 0.75));
+        assert_eq!(source.level(2), 0.0, "none has come yet");
     }
 
     /// The point of the visibility flag: what the caller leaves out of the set

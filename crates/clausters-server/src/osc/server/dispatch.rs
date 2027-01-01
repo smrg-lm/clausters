@@ -352,6 +352,9 @@ pub(super) static COMMANDS: &[(&str, Command)] = &[
     ("/bus_getRange", |s, _, m, f| {
         s.handle_bus_get_range(Args::new(m), f)
     }),
+    ("/bus_levelStream", |s, _, m, f| {
+        s.handle_bus_level_stream(Args::new(m), f)
+    }),
     ("/bus_set", |s, _, m, _| s.handle_bus_write(m)),
     ("/bus_setRange", |s, _, m, _| s.handle_bus_write(m)),
     ("/bus_stream", |s, _, m, f| {

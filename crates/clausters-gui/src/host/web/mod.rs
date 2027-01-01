@@ -422,9 +422,9 @@ struct WebApp {
     /// Live control-bus values streamed from the audio server (`/bus_stream` ->
     /// `/bus_stream.reply`), the browser's [`BusSource`] for meters/scopes/canvases.
     buses: Arc<StreamedBuses>,
-    /// The bus set currently subscribed with `/bus_stream` (sorted), so a tree
-    /// change only resubscribes when the set actually changed.
-    streamed: Vec<i32>,
+    /// What is subscribed with `/bus_stream`, and with `/bus_levelStream`.
+    streamed: serverleg::Subscribed,
+    levels_streamed: serverleg::Subscribed,
     /// The newest `/bus_tapStream.reply` window per tap -- the browser's source for
     /// audio-rate scopes, read on the tick exactly as the native front reads
     /// the segment's tap rings.
@@ -463,11 +463,6 @@ struct WebApp {
     /// **Frames are being drawn at rest**: a dock's capture draws its panes
     /// with what opens over them standing ([`crate::host::motion`]).
     still: bool,
-    /// How many buses the last subscription had to leave out, so the log says
-    /// so when it *changes* rather than once per canvas: a document's opening
-    /// pass re-derives the subscription per canvas, and a line each would bury
-    /// the one thing worth reading.
-    stream_dropped: usize,
     /// The server's sample rate (from `/clock_query.reply`, requested when the leg
     /// connects); `0.0` until known -- window sizing then assumes 48 kHz.
     server_rate: f64,
@@ -613,12 +608,12 @@ impl WebApp {
             pending_dock: None,
             cursors: Default::default(),
             buses: Arc::new(StreamedBuses::default()),
-            streamed: Vec::new(),
+            streamed: serverleg::Subscribed::default(),
+            levels_streamed: serverleg::Subscribed::default(),
             taps: Arc::new(StreamedTaps::default()),
             tap_streamed: (Vec::new(), 0),
             notified: false,
             stream_bus_cap: live::INITIAL_STREAM_BUS_CAP,
-            stream_dropped: 0,
             stream_sync_pending: false,
             caret_drawn: None,
             blink_at: None,
@@ -760,7 +755,8 @@ impl WebApp {
     }
 
     fn on_server_attached(&mut self) {
-        self.streamed.clear();
+        self.streamed.buses.clear();
+        self.levels_streamed.buses.clear();
         self.tap_streamed = (Vec::new(), 0);
         if let Some(server) = self.host.server() {
             let _ = server.send(OscMessage {
@@ -891,7 +887,8 @@ impl WebApp {
     fn sync_streams(&mut self) {
         self.stream_sync_pending = false;
         let demand = self.demand();
-        self.sync_bus_stream(demand.buses);
+        self.sync_bus_stream("/bus_stream", demand.buses);
+        self.sync_bus_stream("/bus_levelStream", demand.levels);
         self.sync_tap_stream(demand.taps, demand.tap_frames);
     }
 
@@ -1247,7 +1244,9 @@ impl WebApp {
                     let mut taps = Vec::new();
                     live::collect_live_buses(tree, &mut buses);
                     live::collect_live_taps(tree, &mut taps);
-                    buses.len() + taps.len()
+                    let mut levels = Vec::new();
+                    live::collect_live_levels(tree, &mut levels);
+                    buses.len() + levels.len() + taps.len()
                 }
                 _ => 0,
             };

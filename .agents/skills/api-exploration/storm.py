@@ -46,7 +46,7 @@ GOOD = [
     ("/buffer_attach", 1), ("/buffer_touch", 1, 0, 0, 8), ("/buffer_close", 1), ("/buffer_query", 1), ("/buffer_get", 1, 0),
     ("/buffer_getRange", 1, 0, 16), ("/buffer_export", 1, "x.raw"), ("/buffer_stream", 20, 256, 1),
     ("/bus_set", 1, 1.0), ("/bus_setRange", 1, 2, 1.0, 2.0), ("/bus_fill", 1, 4, 1.0), ("/bus_get", 1), ("/bus_getRange", 1, 4),
-    ("/bus_stream", 20, 1, 2), ("/bus_tap", 0, 1), ("/bus_tapStream", 20, 256, 0), ("/bus_event", 0, NOTE), ("/clock_query",),
+    ("/bus_stream", 20, 1, 2), ("/bus_levelStream", 20, 0, 1), ("/bus_tap", 0, 1), ("/bus_tapStream", 20, 256, 0), ("/bus_event", 0, NOTE), ("/clock_query",),
     ("/def_send", "synth", JSON_DEF), ("/def_send", "graph", JSON_GRAPH), ("/def_free", "none"), ("/def_load", "d.json"),
     ("/def_loadDir", "."), ("/def_query", "d"), ("/ugen_query", "Sine"), ("/graph_new", "g", -1, 0, 0, "p", 1.0),
     ("/graph_addSlot", 1300, "v", -1, "q", 1.0), ("/graph_newVoice", 1300, -1), ("/graph_map", 1300, "p", 3, 0),

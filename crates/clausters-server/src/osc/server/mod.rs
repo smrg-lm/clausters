@@ -470,10 +470,36 @@ impl Pace {
     }
 }
 
-/// One client's `/bus_stream` subscription: which control buses it watches and
-/// when its next `/bus_set` snapshot is due.
+/// What a [`BusStream`] reads of the buses it lists.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum BusReading {
+    /// The value of a control bus (`/bus_stream`).
+    Value,
+    /// The published level of an audio bus (`/bus_levelStream`).
+    Level,
+}
+
+impl BusReading {
+    fn command(self) -> &'static str {
+        match self {
+            Self::Value => "/bus_stream",
+            Self::Level => "/bus_levelStream",
+        }
+    }
+
+    fn reply(self) -> &'static str {
+        match self {
+            Self::Value => "/bus_stream.reply",
+            Self::Level => "/bus_levelStream.reply",
+        }
+    }
+}
+
+/// One client's `/bus_stream` or `/bus_levelStream` subscription: which buses
+/// it watches, what it reads of them and when its next snapshot is due.
 struct BusStream {
     client: ClientId,
+    reading: BusReading,
     pace: Pace,
     buses: Vec<i32>,
 }
@@ -926,7 +952,9 @@ impl OscServer {
 
     fn reply(&self, to: ClientId, addr: &str, args: Vec<OscType>) {
         let late = match addr {
-            "/bus_stream.reply" | "/bus_tapStream.reply" => Late::Dropped,
+            "/bus_stream.reply" | "/bus_levelStream.reply" | "/bus_tapStream.reply" => {
+                Late::Dropped
+            }
             _ => Late::Waits,
         };
         self.send_reply(to, addr, args, late);

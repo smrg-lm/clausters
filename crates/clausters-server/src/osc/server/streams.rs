@@ -1,7 +1,8 @@
 //! Subscriptions: the server pushing without being asked again.
 //!
-//! `/bus_stream` (control-bus snapshots) and `/bus_tapStream` (windows of audio
-//! samples) are one subscription per client, replaced by each new request. They
+//! `/bus_stream` (control-bus snapshots), `/bus_levelStream` (the levels of
+//! audio buses) and `/bus_tapStream` (windows of audio samples) are one
+//! subscription each per client, replaced by each new request. They
 //! exist for clients that cannot map the shared-memory segment -- a browser over
 //! WebSocket -- and their pacing reads [`OscServer::mono_secs`], so a headless
 //! server paces on the sample clock and stays deterministic.
@@ -58,9 +59,33 @@ impl OscServer {
     /// clients cancel explicitly (same posture as `/server_notify`).
     pub(in crate::osc::server) fn handle_bus_stream(
         &mut self,
-        mut args: Args,
+        args: Args,
         from: ClientId,
     ) -> Answer {
+        self.subscribe_buses(args, from, BusReading::Value)
+    }
+
+    /// `/bus_levelStream periodMs busIndex...`: the same subscription over the
+    /// **levels of audio buses**, the peak the engine publishes for each one
+    /// every block, held with a decay. It is the network counterpart of reading
+    /// them from the segment, and like that reading it takes no tap ring: what
+    /// a page's meter of an audio bus is fed by. A bus there is not reads 0,
+    /// as a control bus does; a server with no segment publishes none, and
+    /// refuses.
+    pub(in crate::osc::server) fn handle_bus_level_stream(
+        &mut self,
+        args: Args,
+        from: ClientId,
+    ) -> Answer {
+        if self.handle.segment().is_none() {
+            return Err("this server has no shared segment, so it publishes no levels".into());
+        }
+        self.subscribe_buses(args, from, BusReading::Level)
+    }
+
+    /// The two subscriptions over a set of buses, each of which a client has
+    /// one of at most.
+    fn subscribe_buses(&mut self, mut args: Args, from: ClientId, reading: BusReading) -> Answer {
         let period_ms = args.int()?;
         let mut buses = Vec::with_capacity(args.len());
         while !args.is_empty() {
@@ -72,26 +97,29 @@ impl OscServer {
                 "at most {cap} bus indices per subscription on this carrier"
             ));
         }
-        self.streams.retain(|s| s.client != from);
-        self.done(from, "/bus_stream");
+        self.streams
+            .retain(|s| s.client != from || s.reading != reading);
+        self.done(from, reading.command());
         if period_ms > 0 && !buses.is_empty() {
             self.streams.push(BusStream {
                 client: from,
+                reading,
                 pace: Pace::start(period_ms, self.mono_secs()),
                 buses,
             });
             // The immediate snapshot: the client paints without waiting a period.
             let args = self.stream_args(self.streams.len() - 1);
-            self.reply(from, "/bus_stream.reply", args);
+            self.reply(from, reading.reply(), args);
         }
         self.retune_timeout();
         Ok(())
     }
 
-    /// Sends every due stream its `/bus_stream.reply` snapshot. Called once per run-loop
+    /// Sends every due stream its snapshot. Called once per run-loop
     /// iteration; the socket timeout is tuned so an idle loop still ticks at
     /// the fastest subscribed period (see [`Self::retune_timeout`]). Reading a
-    /// control bus is one relaxed atomic load -- no engine round-trip.
+    /// control bus, or a level, is one relaxed atomic load -- no engine
+    /// round-trip.
     pub(in crate::osc::server) fn pump_streams(&mut self) {
         if self.streams.is_empty() {
             return;
@@ -101,21 +129,25 @@ impl OscServer {
             if !self.streams[i].pace.due(now) {
                 continue;
             }
-            let client = self.streams[i].client;
+            let (client, reading) = (self.streams[i].client, self.streams[i].reading);
             let args = self.stream_args(i);
-            self.reply(client, "/bus_stream.reply", args);
+            self.reply(client, reading.reply(), args);
         }
     }
 
     /// The `(busIndex, value)` pairs of stream `i`'s snapshot.
     fn stream_args(&self, i: usize) -> Vec<OscType> {
-        let buses = &self.streams[i].buses;
+        let BusStream { buses, reading, .. } = &self.streams[i];
         let mut args = Vec::with_capacity(buses.len() * 2);
         for &bus in buses {
             args.push(OscType::Int(bus));
-            args.push(OscType::Float(
-                self.handle.control_buses().get(bus as usize),
-            ));
+            args.push(OscType::Float(match reading {
+                BusReading::Value => self.handle.control_buses().get(bus as usize),
+                BusReading::Level => self
+                    .handle
+                    .segment()
+                    .map_or(0.0, |segment| segment.level(bus as usize)),
+            }));
         }
         args
     }

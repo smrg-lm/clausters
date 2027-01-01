@@ -35,6 +35,17 @@ class ServerStreams:
         return self.request("/bus_stream", int(period_ms), *indices,
                             timeout=timeout, expect=("/done", "/fail"))
 
+    def stream_levels(self, period_ms: int, *buses, timeout: "float | None" = None):
+        """Subscribes this client to a periodic ``/bus_levelStream.reply`` snapshot
+        of the **levels** of the given audio buses (``/bus_levelStream``): the
+        peak the server publishes for each one every block, held with a decay,
+        which is what a meter draws. It takes no tap, so any number of buses
+        can be watched, up to `ServerInfo.max_stream_buses`. Everything else is
+        as in `stream_buses`, and a client may have one subscription of each."""
+        indices = [b.index if isinstance(b, Bus) else int(b) for b in buses]
+        return self.request("/bus_levelStream", int(period_ms), *indices,
+                            timeout=timeout, expect=("/done", "/fail"))
+
     def stream_buffers(self, period_ms: int, *buffers, bucket: int = 256,
                        timeout: "float | None" = None):
         """Subscribes this client to the **overview of the audio as it is

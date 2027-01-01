@@ -148,6 +148,42 @@ fn bus_stream_replies_pace_on_the_sample_clock() {
     }
 }
 
+/// The levels of audio buses are a subscription of their own, beside the one
+/// of the control buses with the same numbers, and take no tap.
+#[test]
+fn bus_level_stream_carries_what_an_audio_bus_reaches() {
+    let mut server = ClaustersHeadless::new(SR, CHANNELS, 0.0).unwrap();
+    server.ctl_set(0, 0.75);
+    for address in ["/bus_stream", "/bus_levelStream"] {
+        assert!(server.send(&msg(address, vec![OscType::Int(100), OscType::Int(0)])));
+    }
+    assert!(server.send(&msg(
+        "/synth_new",
+        vec![
+            OscType::String("default".into()),
+            OscType::Int(1000),
+            OscType::Int(0),
+            OscType::Int(0),
+        ],
+    )));
+    let sounded = pull(&mut server, (0.25 * SR) as usize / BLOCK_SIZE);
+    let all = replies(&server);
+    let of = |address: &str| -> Vec<f32> {
+        (all.iter().filter(|m| m.addr == address))
+            .map(|m| match m.args[..] {
+                [OscType::Int(0), OscType::Float(value)] => value,
+                _ => panic!("one pair of bus 0: {m:?}"),
+            })
+            .collect()
+    };
+    assert_eq!(of("/bus_stream.reply"), vec![0.75; 3]);
+    let levels = of("/bus_levelStream.reply");
+    assert_eq!(levels.len(), 3, "immediate + 2 paced snapshots");
+    assert_eq!(levels[0], 0.0, "nothing had sounded");
+    let peak = sounded.iter().fold(0.0f32, |top, v| top.max(v.abs()));
+    assert!(peak > 0.0 && levels[2] > 0.0 && levels[2] <= peak);
+}
+
 #[test]
 fn timed_bundle_lands_on_its_exact_sample() {
     let mut server = ClaustersHeadless::new(SR, CHANNELS, 0.0).unwrap();

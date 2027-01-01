@@ -9,6 +9,7 @@ script reads and writes itself.
 | What | Path | For |
 |---|---|---|
 | a **control bus** | `/bus_stream` → periodic snapshots | meters, read-outs, slow traces |
+| the **level** of an audio bus | `/bus_levelStream` → periodic snapshots ({{alt `server.stream_levels(...)` || `server.streamLevels(...)`}}) | meters of a mixer |
 | an **audio bus** | `/bus_tapStream` → windows of samples | oscilloscopes, phasescopes, spectra |
 | a **take as it records** | `/buffer_stream` → the overview as it is written | a picture that grows with the sound |
 | a **buffer** | `/buffer_getRange` in chunks | an edit made by a script, a measurement |

@@ -78,7 +78,7 @@ You can also construct `Cmd` values directly (see the rustdoc for the enum) if y
 Between the raw engine pair (above) and the threaded in-process server (below)
 sits `clausters::embed::ClaustersHeadless` (feature `embed`, no `realtime`
 needed): the **complete server** — the OSC translator, def machinery, buffer
-commands, `/bus_stream`/`/bus_tapStream`, `/server_sync`, everything — with **no device,
+commands, `/bus_stream`/`/bus_levelStream`/`/bus_tapStream`, `/server_sync`, everything — with **no device,
 no sockets and no threads**. The host owns the audio thread and pulls,
 callback-style:
 

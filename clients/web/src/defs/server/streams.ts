@@ -41,6 +41,26 @@ export class ServerStreams {
     }
 
     /**
+     * Subscribes this client to a periodic `/bus_levelStream.reply` snapshot of
+     * the **levels** of the given audio buses (`/bus_levelStream`): the peak
+     * the server publishes for each one every block, held with a decay, which
+     * is what a meter draws. It takes no tap, so any number of buses can be
+     * watched, up to `ServerInfo.maxStreamBuses`. Everything else is as in
+     * `streamBuses`, and a client may have one
+     * subscription of each.
+     */
+    async streamLevels(
+        this: Server,
+        periodMs: number,
+        buses: readonly BusLike[],
+        timeout?: number,
+    ): Promise<void> {
+        const args: MsgArg[] = [["i", Math.trunc(periodMs)]];
+        for (const bus of buses) args.push(["i", busIndex(bus)]);
+        await this.command("/bus_levelStream", args, timeout);
+    }
+
+    /**
      * Subscribes this client to a periodic `/bus_tapStream.reply` snapshot of `buses`
      * (`/bus_tapStream`): every `periodMs` (10 ms floor) the server sends, per
      * bus, its newest `frames` samples -- the path an oscilloscope, a
