@@ -120,7 +120,7 @@ impl From<f32> for Port {
 pub type Ports = BTreeMap<String, Port>;
 
 /// **Where a plain group stands**: right beside a node, which is what says
-/// which of the two writes first.
+/// which of the two writes first, or inside another group.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Place {
@@ -128,6 +128,8 @@ pub enum Place {
     Before(Handle),
     /// Right after this node.
     After(Handle),
+    /// At the tail of this group.
+    In(Handle),
 }
 
 /// **One thing a client does to a server** to make what sounds be what is
@@ -167,8 +169,13 @@ pub enum Op {
         parent: Handle,
         /// The graph's name.
         graph: String,
-        /// Its ports.
+        /// Its ports, and the buses it is given by the names of its external
+        /// ones.
         ports: Ports,
+        /// What its group is called in the server's tree; what its handle
+        /// names it where it says nothing.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
     },
     /// **A group at the top that follows transport `transport`**
     /// (`/transport_follow`): its nodes read that transport and nothing
@@ -199,14 +206,21 @@ pub enum Op {
         /// The transport that governs it.
         transport: i32,
     },
-    /// **Bind a node that is already made as the group transport
-    /// `transport` governs** (`/transport_group`): the multitrack's tracks'
-    /// group, a slot of its graph, so the master around it is not frozen.
-    Govern {
+    /// **The children of a group run side by side**, as many at once as their
+    /// buses allow, in an order the server keeps by those buses
+    /// (`/group_sortMode`, mode 1, and `/group_parallel`).
+    Parallel {
         /// The group.
         handle: Handle,
-        /// The transport that governs it.
-        transport: i32,
+    },
+    /// **What a group is called** in the server's tree (`/group_name`), in
+    /// place of what its handle names it: one segment of the path a person
+    /// reads and a `/group_query` takes.
+    Name {
+        /// The group.
+        handle: Handle,
+        /// Its name.
+        name: String,
     },
     /// Allocate a run of `channels` **audio** buses -- one an application
     /// passes between two graphs of its own. Given back by [`Op::FreeBus`].
@@ -223,7 +237,7 @@ pub enum Op {
         /// Whether it runs.
         run: bool,
     },
-    /// A plain group, immediately before or after another node.
+    /// A plain group, beside another node or inside another group.
     Group {
         /// What to call it.
         handle: Handle,
@@ -480,25 +494,29 @@ pub enum Op {
     },
 }
 
-/// The multitrack's own instance.
+/// **The master's graph**, which is the one of the multitrack's own: what the
+/// whole of it is summed into.
 pub const MULTITRACK: &str = "multitrack";
 
-/// The group the curve nodes live in, **before** the multitrack so a value is
+/// The group the curve nodes live in, **before** the tracks so a value is
 /// written in the block it is read.
 pub const CURVES: &str = "curves";
 
 /// **The transport's group**: made at the top by every endpoint alike, it
-/// **follows** the multitrack's transport, and the multitrack's graph is made
-/// inside it -- so every node of the multitrack reads that transport, and a
-/// stop freezes only [`TRACKS`].
+/// **follows** the multitrack's transport, and everything of the multitrack is
+/// made inside it, in the order of its signal -- the curves, the voices, the
+/// tracks, the master -- so every node reads that transport, and a stop
+/// freezes only [`TRACKS`].
 pub const TRANSPORT: &str = "transport";
 
-/// **The tracks' group**: the slot of the multitrack's graph the tracks are
-/// made in, and the group the transport governs -- the tracks, their clips
-/// and their readers freeze on a stop, and the master around them does not.
+/// **The tracks' group**: each track a graph of its own in it, and a group for
+/// each bus of the session something is summed into ([`sum_handle`]). It is
+/// the group the transport governs -- the tracks, their clips and their
+/// readers freeze on a stop, and the master beside them does not -- and its
+/// children run side by side, since no two of them write one bus.
 pub const TRACKS: &str = "tracks";
 
-/// **The group the notes' voices are made in**, before the multitrack: a
+/// **The group the notes' voices are made in**, before the tracks: a
 /// voice writes the bus of its box, and the box's clip reads it in the same
 /// block only if the voice ran first. Inside the transport's group, so its
 /// nodes read the transport, and outside the tracks', so a stop releases a
@@ -540,20 +558,24 @@ fn input_handle(track: u64) -> Handle {
     format!("in:{track}")
 }
 
-/// The strip a track's output to a bus goes through.
+/// **What carries a track's output** into the master or into a bus: a node of
+/// what it goes into.
 fn output_handle(track: u64) -> Handle {
     format!("out:{track}")
 }
 
-/// **A track's own bus into the master** ([`mixer::way_out_port`]).
-fn way_bus_handle(track: u64) -> Handle {
-    format!("way:{track}")
+/// **The buses a track writes**, one tap after another ([`mixer::Tap`]): this
+/// instance's, so what carries the track anywhere has them to read.
+fn taps_handle(track: u64) -> Handle {
+    format!("taps:{track}")
 }
 
-/// **The master's return of a track**: the copy that sums the track's own
-/// bus into the master's mix ([`mixer::RETURN_SLOT`]).
-fn return_handle(track: u64) -> Handle {
-    format!("return:{track}")
+/// **What is summed into bus `bus` of the session**: a group of the tracks',
+/// one node for each output and each send that goes into it. One group for
+/// them all, so the bus is written in one place of the tracks' order however
+/// many feed it.
+fn sum_handle(bus: u64) -> Handle {
+    format!("sum:{bus}")
 }
 
 /// **A send of a track**, by the track and the send's id in it.
@@ -643,12 +665,12 @@ fn curve_buffer_handle(id: u64, generation: u32) -> Handle {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct TrackState {
     channels: usize,
-    /// How wide its own bus into the master is: the master's, as it was when
-    /// the track was made.
-    master: usize,
     ports: Ports,
     /// The slot its meters are in, which is where they read it.
     meters: String,
+    /// What it is called in the server's tree.
+    #[serde(default)]
+    name: String,
 }
 
 /// What a clip is, once it is sounding.
@@ -726,11 +748,14 @@ pub struct Instance {
     /// again only for others, since every edit comes through here.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     made_for: Option<(Vec<(usize, usize)>, usize)>,
-    /// Whether the multitrack's own instance is up.
+    /// Whether the transport's group and the tracks' are up.
+    #[serde(default)]
+    grouped: bool,
+    /// Whether the master's graph is up.
     multitrack: bool,
-    /// **The graph it is an instance of** (`mixer::multitrack_name`), which
-    /// says how wide the master is: a plan that names another is the
-    /// multitrack made again.
+    /// **The graph the master is an instance of** (`mixer::multitrack_name`),
+    /// which says how wide it is: a plan that names another is the master made
+    /// again.
     #[serde(default)]
     graph: String,
     /// Whether the curve group is up.
@@ -778,10 +803,15 @@ pub struct Instance {
     /// **Each sounding track's instrument**, by the track's id.
     #[serde(default)]
     instruments: BTreeMap<u64, InstrumentState>,
-    /// **How many times each send has been made**, by its handle: a curve
-    /// over one of its ports is mapped again on a send made again.
+    /// **How many times each track, each send and the master have been
+    /// made**, by their handles: a curve over one of their ports is mapped
+    /// again on a node made again.
     #[serde(default)]
-    send_makings: BTreeMap<Handle, u32>,
+    node_makings: BTreeMap<Handle, u32>,
+    /// **The buses something is summed into**, each with its group
+    /// ([`sum_handle`]).
+    #[serde(default)]
+    sums: BTreeSet<u64>,
     /// What the master's own ports were last told.
     #[serde(default)]
     master_ports: Ports,
@@ -817,18 +847,29 @@ struct InstrumentState {
 /// The master's meters, as a track's are keyed: by an id no track has.
 pub const MASTER_METER: u64 = u64::MAX;
 
+/// **What a track's output goes into**: a bus of the session, or the master,
+/// how wide that is and how wide the track.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+struct Way {
+    /// The bus, or `None` for the master.
+    bus: Option<u64>,
+    channels: usize,
+    from: usize,
+}
+
 /// **Where a track's signal goes, once it is sounding**: the bus it is fed
-/// by, the bus its output goes to (each with the bus's width and the
-/// track's), and its sends.
+/// by (with the bus's width and the track's), what its output goes into, and
+/// its sends.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 struct RouteState {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     input: Option<(u64, usize, usize)>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    output: Option<(u64, usize, usize)>,
+    output: Option<Way>,
     #[serde(default)]
     output_ports: Ports,
-    /// The curve its output's pan is mapped to: the track's own.
+    /// The curve its output's pan is mapped to: the track's own, where the
+    /// track is panned on its way ([`mixer::way_out_pans`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     output_pan: Option<u64>,
     #[serde(default)]
@@ -841,7 +882,7 @@ struct SendState {
     bus: u64,
     channels: usize,
     track_channels: usize,
-    slot: String,
+    tap: mixer::Tap,
     ports: Ports,
 }
 
@@ -907,6 +948,33 @@ fn moved(now: &Ports, sent: &Ports) -> Ports {
         .collect()
 }
 
+/// `handle`'s group called `name` in the server's tree.
+fn named(handle: &str, name: &str) -> Op {
+    Op::Name {
+        handle: handle.into(),
+        name: name.into(),
+    }
+}
+
+/// **What a track is called in the server's tree**: its name and its id, which
+/// no other track has, with nothing that separates a path.
+fn track_label(track: &PlannedTrack) -> String {
+    let name = track.name.replace('/', "-");
+    let name = match name.trim() {
+        "" => "track",
+        name => name,
+    };
+    format!("{name}:{}", track.track.0)
+}
+
+/// **The buses of the session an output or a send goes into.**
+fn summed(plan: &Plan) -> BTreeSet<u64> {
+    (plan.tracks.iter())
+        .flat_map(|track| track.output.iter().chain(track.sends.iter().map(|s| &s.to)))
+        .map(|to| to.bus.0)
+        .collect()
+}
+
 impl Instance {
     /// Nothing is sounding yet.
     pub fn new() -> Self {
@@ -926,7 +994,8 @@ impl Instance {
     /// holds, and a torn-down instance that sent it again would be sending what
     /// is already there.
     pub fn is_sounding(&self) -> bool {
-        self.multitrack
+        self.grouped
+            || self.multitrack
             || self.curve_group
             || !self.tracks.is_empty()
             || !self.clips.is_empty()
@@ -1082,19 +1151,28 @@ impl Instance {
     pub fn reconcile(&mut self, plan: &Plan, gain: f32, transport: i32) -> Vec<Op> {
         let mut ops = Vec::new();
         self.defs(plan, &mut ops);
-        // **A master of another width is another graph**, which a `set`
-        // cannot reach: everything made is freed and made again over it
+        if !self.grouped {
+            // **The transport's group first, the tracks' group inside it and
+            // governed, the master after them**: every node reads the
+            // transport, a stop freezes the tracks, and the master -- its
+            // strip, its meter and its way out -- goes on running, so its
+            // meter falls and its declick is heard across the stop.
+            ops.extend(crate::pass::following_and_governed(
+                TRANSPORT, TRACKS, transport,
+            ));
+            ops.push(named(TRANSPORT, "multitrack"));
+            ops.push(Op::Parallel {
+                handle: TRACKS.into(),
+            });
+            self.grouped = true;
+        }
+        // **A master of another width is another graph**, which a `set` cannot
+        // reach: it is made again, and no track is
         if self.multitrack && self.graph != plan.graph {
-            ops.extend(self.teardown());
+            self.free_master(&mut ops);
         }
         if !self.multitrack {
             self.graph = plan.graph.clone();
-            // **The transport's group first, the multitrack inside it, and the
-            // tracks' group governed**: every node reads the transport, a stop
-            // freezes the tracks, and the master around them -- its strip, its
-            // meter and its way out -- goes on running, so its meter falls and
-            // its declick is heard across the stop.
-            ops.extend(crate::pass::following(TRANSPORT, transport));
             ops.push(Op::Graph {
                 handle: MULTITRACK.into(),
                 parent: TRANSPORT.into(),
@@ -1102,23 +1180,15 @@ impl Instance {
                 ports: [("gain".to_string(), Port::from(gain))]
                     .into_iter()
                     .collect(),
+                name: Some("master".into()),
             });
-            ops.push(Op::Slot {
-                handle: TRACKS.into(),
-                target: MULTITRACK.into(),
-                slot: mixer::TRANSPORT_SLOT.into(),
-                ports: Ports::new(),
-            });
-            ops.push(Op::Govern {
-                handle: TRACKS.into(),
-                transport,
-            });
+            self.made(MULTITRACK);
             self.multitrack = true;
         }
         if !self.curve_group {
             ops.push(Op::Group {
                 handle: CURVES.into(),
-                place: Place::Before(MULTITRACK.into()),
+                place: Place::Before(TRACKS.into()),
             });
             self.curve_group = true;
         }
@@ -1127,11 +1197,11 @@ impl Instance {
             .iter()
             .any(|t| t.instrument.is_some() || t.clips.iter().any(|clip| clip.voices > 0));
         if voiced && !self.voice_group {
-            // **Before the multitrack**, so a voice has written its box's bus
-            // by the time the box's clip reads it.
+            // **Before the tracks**, so a voice has written its box's bus by
+            // the time the box's clip reads it.
             ops.push(Op::Group {
                 handle: VOICES.into(),
-                place: Place::Before(MULTITRACK.into()),
+                place: Place::Before(TRACKS.into()),
             });
             self.voice_group = true;
         }
@@ -1149,23 +1219,101 @@ impl Instance {
         }
         self.strips(plan, &mut ops);
         self.alloc_buses(plan, &mut ops);
+        let summed = summed(plan);
+        for bus in &summed {
+            if self.sums.insert(*bus) {
+                ops.push(Op::Group {
+                    handle: sum_handle(*bus),
+                    place: Place::In(TRACKS.into()),
+                });
+            }
+        }
         self.tracks(&plan.tracks, plan.channels.max(1), &mut ops);
         self.master(plan, gain, &mut ops);
         self.fold(plan.channels, &mut ops);
         self.reap_curves(plan, &mut ops);
+        for bus in std::mem::replace(&mut self.sums, summed) {
+            if !self.sums.contains(&bus) {
+                ops.push(Op::Free {
+                    handle: sum_handle(bus),
+                    forget: Vec::new(),
+                });
+            }
+        }
         self.free_buses(plan, &mut ops);
         ops
     }
 
-    /// **The strips a send or an output plays through**, sent once each.
+    /// `handle` has been made once more.
+    fn made(&mut self, handle: &str) {
+        *self.node_makings.entry(handle.to_string()).or_default() += 1;
+    }
+
+    /// Which making of `handle` this is.
+    fn making(&self, handle: &str) -> u32 {
+        self.node_makings.get(handle).copied().unwrap_or(0)
+    }
+
+    /// **The master, freed**: its graph and everything in it, its fold-down and
+    /// the buses they wrote. What a track's output goes into it through is the
+    /// master's, so it goes too, and is made again with it.
+    fn free_master(&mut self, ops: &mut Vec<Op>) {
+        let mut inside = self.free_chain(MULTITRACK, false, ops);
+        for (id, route) in &mut self.routes {
+            if route.output.is_some_and(|way| way.bus.is_none()) {
+                route.output = None;
+                route.output_pan = None;
+                inside.push(output_handle(*id));
+            }
+        }
+        if std::mem::take(&mut self.master_meter) {
+            inside.extend([0, 1].map(|n| meter_handle(MASTER_METER, n)));
+            ops.push(Op::FreeBus {
+                handle: meter_bus_handle(MASTER_METER),
+            });
+        }
+        if std::mem::take(&mut self.loudness) {
+            inside.push(LOUDNESS.into());
+            ops.push(Op::FreeBus {
+                handle: LOUDNESS_BUS.into(),
+            });
+        }
+        if self.fold.take().is_some() {
+            ops.push(Op::Free {
+                handle: FOLD.into(),
+                forget: Vec::new(),
+            });
+            ops.push(Op::FreeBus {
+                handle: FOLD_BUS.into(),
+            });
+        }
+        self.master_ports.clear();
+        self.multitrack = false;
+        ops.push(Op::Free {
+            handle: MULTITRACK.into(),
+            forget: inside,
+        });
+    }
+
+    /// **What a send, an instrument or an output to a bus plays through**,
+    /// sent once each; what an output to the master does is with the master's
+    /// own defs ([`mixer::defs_for`]).
     fn strips(&mut self, plan: &Plan, ops: &mut Vec<Op>) {
         let before = ops.len();
-        for &(from, to) in &plan.strips {
-            let name = mixer::routing_def(from, to);
+        let strips = plan.strips.iter().map(|&(from, to)| {
+            let def = mixer::strip_def as fn(usize, usize) -> Result<Value, String>;
+            (mixer::routing_def(from, to), def, from, to)
+        });
+        let outputs = plan.tracks.iter().filter_map(|track| {
+            let (from, to) = (track.channels.max(1), track.output?.channels);
+            let def = mixer::way_out_def as fn(usize, usize) -> Result<Value, String>;
+            Some((mixer::way_out(from, to), def, from, to))
+        });
+        for (name, def, from, to) in strips.chain(outputs) {
             if self.sent.contains(&name) {
                 continue;
             }
-            let Ok(spec) = mixer::strip_def(from, to) else {
+            let Ok(spec) = def(from, to) else {
                 continue;
             };
             self.sent.insert(name);
@@ -1232,8 +1380,10 @@ impl Instance {
                         if state.input.is_some_and(|(bus, _, _)| bus == id) {
                             state.input = Some((u64::MAX, 0, 0));
                         }
-                        if state.output.is_some_and(|(bus, _, _)| bus == id) {
-                            state.output = Some((u64::MAX, 0, 0));
+                        if let Some(way) = &mut state.output
+                            && way.bus == Some(id)
+                        {
+                            way.channels = 0;
                         }
                         for send in state.sends.values_mut() {
                             if send.bus == id {
@@ -1291,7 +1441,8 @@ impl Instance {
             self.loudness(ops);
             self.master_meter = true;
         }
-        self.curves(MULTITRACK, false, 0, 0, &strip, ops);
+        let making = self.making(MULTITRACK);
+        self.curves(MULTITRACK, false, 0, making, &strip, ops);
         for curve in &strip {
             if let Some(state) = self.curves.get_mut(&curve.id.0) {
                 state.master = true;
@@ -1376,10 +1527,18 @@ impl Instance {
     }
 
     /// **Where one track's signal goes**: the copy it reads a bus through,
-    /// the strip its output to a bus goes through, and its sends, each made
-    /// again when what it reads or writes changed and set when only its
-    /// values did; then the curves over its sends.
-    fn route(&mut self, track: &PlannedTrack, curves: &[PlannedCurve], ops: &mut Vec<Op>) {
+    /// what carries its output into the master (`master` channels wide) or
+    /// into a bus, and its sends, each made again when what it reads or writes
+    /// changed and set when only its values did; then the curves over its
+    /// sends. All but the first are nodes of what they go into, and read the
+    /// track's buses.
+    fn route(
+        &mut self,
+        track: &PlannedTrack,
+        master: usize,
+        curves: &[PlannedCurve],
+        ops: &mut Vec<Op>,
+    ) {
         let id = track.track.0;
         let channels = track.channels.max(1);
         let mut state = self.routes.remove(&id).unwrap_or_default();
@@ -1410,12 +1569,34 @@ impl Instance {
             }
             state.input = input;
         }
-        // the bus its output goes to
-        let output = track.output.map(|r| (r.bus.0, r.channels, channels));
-        let mut out_ports: Ports = hand_ports(&[("pan", track.pan)], &strip_curves(curves));
-        out_ports.insert("gain".into(), Port::Number(1.0));
+        let reads = |tap: mixer::Tap| {
+            (0..channels).map(move |k| {
+                let (bus, offset) = (taps_handle(id), tap.offset(channels) + k);
+                (format!("in{k}"), Port::Bus { bus, offset })
+            })
+        };
+        // what its output goes into
+        let output = match track.output {
+            Some(to) => Some(Way {
+                bus: Some(to.bus.0),
+                channels: to.channels,
+                from: channels,
+            }),
+            None => track.to_master.then_some(Way {
+                bus: None,
+                channels: master,
+                from: channels,
+            }),
+        };
+        // **a track of one channel has its image here**, where it meets more
+        let pans = output.is_some_and(|way| mixer::way_out_pans(way.from, way.channels));
+        let out_ports: Ports = if pans {
+            hand_ports(&[("pan", track.pan)], &strip_curves(curves))
+        } else {
+            Ports::new()
+        };
         let driven = curves.iter().find(|c| c.is_strip() && c.port == "pan");
-        let driven = driven.filter(|_| output.is_some()).map(|c| c.id.0);
+        let driven = driven.filter(|_| pans).map(|c| c.id.0);
         if state.output != output {
             if state.output.is_some() {
                 ops.push(Op::Free {
@@ -1423,17 +1604,29 @@ impl Instance {
                     forget: Vec::new(),
                 });
             }
-            if let Some((bus, width, _)) = output {
+            if let Some(way) = output {
                 let mut ports = out_ports.clone();
-                for k in 0..width {
-                    ports.insert(format!("out{k}"), bus_port(bus, k));
-                }
-                ops.push(Op::Insert {
-                    handle: output_handle(id),
-                    target: track_handle(id),
-                    slot: mixer::OUTPUT_SLOT.into(),
-                    def: mixer::routing_def(channels, width),
-                    ports,
+                ports.extend(reads(mixer::Tap::PostFader));
+                let def = mixer::way_out(channels, way.channels);
+                ops.push(match way.bus {
+                    None => Op::Insert {
+                        handle: output_handle(id),
+                        target: MULTITRACK.into(),
+                        slot: mixer::RETURN_SLOT.into(),
+                        def,
+                        ports,
+                    },
+                    Some(bus) => {
+                        ports.extend(
+                            (0..way.channels).map(|k| (format!("out{k}"), bus_port(bus, k))),
+                        );
+                        Op::Synth {
+                            handle: output_handle(id),
+                            def,
+                            target: sum_handle(bus),
+                            ports,
+                        }
+                    }
                 });
             }
             state.output = output;
@@ -1455,9 +1648,8 @@ impl Instance {
             }
         }
         state.output_ports = out_ports;
-        // **a pan's curve is heard where the track's signal is placed**: over a
-        // bus that is this strip and not the track's own, so it is mapped here
-        // as well, to the bus the curve writes
+        // **a pan's curve is heard where the track's signal is placed**, so it
+        // is mapped here as well, to the bus the curve writes
         if let Some(curve) = driven.filter(|_| state.output_pan != driven) {
             ops.push(Op::Map {
                 handle: output_handle(id),
@@ -1487,7 +1679,7 @@ impl Instance {
                 h.bus == send.to.bus.0
                     && h.channels == send.to.channels
                     && h.track_channels == channels
-                    && h.slot == send.slot
+                    && h.tap == send.tap
             });
             if same {
                 let held = held.expect("same");
@@ -1506,17 +1698,17 @@ impl Instance {
                     });
                 }
                 let mut all = ports.clone();
+                all.extend(reads(send.tap));
                 for k in 0..send.to.channels {
                     all.insert(format!("out{k}"), bus_port(send.to.bus.0, k));
                 }
-                ops.push(Op::Insert {
+                ops.push(Op::Synth {
                     handle: handle.clone(),
-                    target: track_handle(id),
-                    slot: send.slot.clone(),
                     def: mixer::routing_def(channels, send.to.channels),
+                    target: sum_handle(send.to.bus.0),
                     ports: all,
                 });
-                *self.send_makings.entry(handle.clone()).or_default() += 1;
+                self.made(&handle);
             }
             sends.insert(
                 send.id,
@@ -1524,7 +1716,7 @@ impl Instance {
                     bus: send.to.bus.0,
                     channels: send.to.channels,
                     track_channels: channels,
-                    slot: send.slot.clone(),
+                    tap: send.tap,
                     ports,
                 },
             );
@@ -1547,7 +1739,7 @@ impl Instance {
                 continue;
             };
             let owner = send_handle(id, send);
-            let making = self.send_makings.get(&owner).copied().unwrap_or(0);
+            let making = self.making(&owner);
             self.curves(
                 &owner,
                 false,
@@ -1702,12 +1894,13 @@ impl Instance {
                 );
             }
             ops.push(Op::Insert {
-                handle,
+                handle: handle.clone(),
                 target: holder.to_string(),
                 slot: mixer::FX_SLOT.into(),
                 def: effect.def.clone(),
                 ports,
             });
+            ops.push(named(&handle, &format!("fx:{}", effect.id)));
             now.push((effect.id, state));
         }
         now.reverse();
@@ -1791,7 +1984,6 @@ impl Instance {
             .flat_map(|id| {
                 [
                     track_handle(*id),
-                    return_handle(*id),
                     meter_handle(*id, 0),
                     meter_handle(*id, 1),
                 ]
@@ -1817,7 +2009,8 @@ impl Instance {
             }
             under.extend(route.sends.keys().map(|send| send_handle(id, *send)));
         }
-        self.send_makings.clear();
+        self.node_makings.clear();
+        under.extend(std::mem::take(&mut self.sums).into_iter().map(sum_handle));
         for (id, held) in std::mem::take(&mut self.instruments) {
             under.push(instrument_handle(id));
             if held.strip.is_some() {
@@ -1871,7 +2064,7 @@ impl Instance {
                 handle: meter_bus_handle(id),
             });
             ops.push(Op::FreeBus {
-                handle: way_bus_handle(id),
+                handle: taps_handle(id),
             });
         }
         for id in std::mem::take(&mut self.voices) {
@@ -1883,12 +2076,15 @@ impl Instance {
         self.clips.clear();
         self.makings.clear();
         let voice_group = std::mem::take(&mut self.voice_group);
-        if std::mem::take(&mut self.multitrack) {
+        let master = std::mem::take(&mut self.multitrack);
+        if std::mem::take(&mut self.grouped) {
             // One free: everything the multitrack holds is inside the transport's
-            // group, the multitrack's graph, the tracks' group and the
-            // voices' included.
+            // group, the master's graph, the tracks' group and the voices'
+            // included.
             let mut under = under;
-            under.push(MULTITRACK.into());
+            if master {
+                under.push(MULTITRACK.into());
+            }
             under.push(TRACKS.into());
             if voice_group {
                 under.push(VOICES.into());
@@ -1944,7 +2140,7 @@ impl Instance {
         for track in planned {
             let id = track.track.0;
             seen.insert(id);
-            let mut ports = hand_ports(
+            let ports = hand_ports(
                 &[
                     ("gain", track.gain),
                     ("pan", track.pan),
@@ -1953,64 +2149,37 @@ impl Instance {
                     (mixer::SOLO_MUTE, track.solo_mute),
                     // what its VCAs scale it by, beside its fader
                     (mixer::VCA, track.vca),
-                    // **its way into the master**, shut while its output goes
-                    // to a bus or nowhere
-                    (mixer::SEND_GAIN, if track.to_master { 1.0 } else { 0.0 }),
                 ],
                 &strip_curves(&track.curves),
             );
-            // **its way into the master writes a bus of its own**, which the
-            // master's return sums, so no two tracks write one bus
             let channels = track.channels.max(1);
-            for channel in 0..mixer::way_out_ports(channels, master) {
-                ports.insert(
-                    mixer::way_out_port(channel),
-                    Port::Bus {
-                        bus: way_bus_handle(id),
-                        offset: if channel < master { channel } else { 0 },
-                    },
-                );
-            }
             // **What a `set` cannot express**: a track of another width is
-            // another track graph, in another slot of the tracks' group, so
-            // it is made again -- and its clips with it, which are another
-            // clip def on a track of another width.
-            if self
-                .tracks
-                .get(&id)
-                .is_some_and(|held| held.channels != channels || held.master != master)
-            {
+            // another track graph, so it is made again -- and its clips with
+            // it, which are another clip def on a track of another width.
+            if (self.tracks.get(&id)).is_some_and(|held| held.channels != channels) {
                 self.free_track(id, ops);
             }
+            let handle = track_handle(id);
+            let name = track_label(track);
             match self.tracks.get(&id) {
                 None => {
                     ops.push(Op::AudioBus {
-                        handle: way_bus_handle(id),
-                        channels: master,
+                        handle: taps_handle(id),
+                        channels: mixer::tap_width(channels),
                     });
-                    ops.push(Op::Slot {
-                        handle: track_handle(id),
-                        target: TRACKS.into(),
-                        slot: track.slot.clone(),
-                        ports: ports.clone(),
+                    let mut given = ports.clone();
+                    for tap in mixer::Tap::ALL {
+                        let (bus, offset) = (taps_handle(id), tap.offset(channels));
+                        given.insert(tap.bus().into(), Port::Bus { bus, offset });
+                    }
+                    ops.push(Op::Graph {
+                        handle: handle.clone(),
+                        parent: TRACKS.into(),
+                        graph: track.graph.clone(),
+                        ports: given,
+                        name: Some(name.clone()),
                     });
-                    ops.push(Op::Insert {
-                        handle: return_handle(id),
-                        target: MULTITRACK.into(),
-                        slot: mixer::RETURN_SLOT.into(),
-                        def: mixer::dry_name(master),
-                        ports: (0..master)
-                            .map(|k| {
-                                (
-                                    format!("in{k}"),
-                                    Port::Bus {
-                                        bus: way_bus_handle(id),
-                                        offset: k,
-                                    },
-                                )
-                            })
-                            .collect(),
-                    });
+                    self.made(&handle);
                     ops.push(Op::Bus {
                         handle: meter_bus_handle(id),
                         channels: 2 * channels,
@@ -2020,9 +2189,9 @@ impl Instance {
                         id,
                         TrackState {
                             channels,
-                            master,
                             ports: ports.clone(),
                             meters: track.meters.clone(),
+                            name,
                         },
                     );
                 }
@@ -2030,9 +2199,12 @@ impl Instance {
                     let moved = moved(&ports, &held.ports);
                     if !moved.is_empty() {
                         ops.push(Op::Set {
-                            handle: track_handle(id),
+                            handle: handle.clone(),
                             ports: moved,
                         });
+                    }
+                    if held.name != name {
+                        ops.push(named(&handle, &name));
                     }
                     // **its meters read it elsewhere**: taken out of the
                     // slot they were in and made again in the new one
@@ -2049,9 +2221,9 @@ impl Instance {
                         id,
                         TrackState {
                             channels,
-                            master,
                             ports: ports.clone(),
                             meters: track.meters.clone(),
+                            name,
                         },
                     );
                 }
@@ -2063,9 +2235,10 @@ impl Instance {
                 .filter(|c| c.effect.is_some())
                 .cloned()
                 .collect();
-            self.curves(&track_handle(id), false, id, 0, &strip, ops);
-            self.curves_on(&track_handle(id), false, id, 0, &track.shown, false, ops);
-            self.route(track, &track.curves, ops);
+            let making = self.making(&handle);
+            self.curves(&handle, false, id, making, &strip, ops);
+            self.curves_on(&handle, false, id, making, &track.shown, false, ops);
+            self.route(track, master, &track.curves, ops);
             self.instrument(track, &effects, ops);
             self.clips((id, channels), &track.clips, &clips, ops);
             self.feed_on(
@@ -2377,6 +2550,7 @@ impl Instance {
                         slot: clip.slot.clone(),
                         ports: ports.clone(),
                     });
+                    ops.push(named(&clip_handle(id), &clip_handle(id)));
                     let made = self.makings.entry(id).or_default();
                     *made += 1;
                     *made
@@ -2932,10 +3106,13 @@ impl Instance {
             if route.input.is_some() {
                 forget.push(input_handle(id));
             }
-            if route.output.is_some() {
-                forget.push(output_handle(id));
-            }
-            forget.extend(route.sends.keys().map(|send| send_handle(id, *send)));
+            // what carries it anywhere is not inside it
+            let output = route.output.map(|_| output_handle(id));
+            let sends = route.sends.keys().map(|send| send_handle(id, *send));
+            ops.extend(output.into_iter().chain(sends).map(|handle| Op::Free {
+                handle,
+                forget: Vec::new(),
+            }));
         }
         if let Some(held) = self.instruments.get_mut(&id)
             && held.strip.take().is_some()
@@ -2963,15 +3140,11 @@ impl Instance {
             handle: track_handle(id),
             forget,
         });
-        ops.push(Op::Free {
-            handle: return_handle(id),
-            forget: Vec::new(),
-        });
         ops.push(Op::FreeBus {
             handle: meter_bus_handle(id),
         });
         ops.push(Op::FreeBus {
-            handle: way_bus_handle(id),
+            handle: taps_handle(id),
         });
     }
 }
@@ -3241,11 +3414,11 @@ mod tests {
         let mut instance = Instance::new();
         let ops = instance.reconcile(&planned(&multitrack), 0.5, PLAYS_ON);
 
-        let track = of(&ops, "slot")
+        let track = of(&ops, "graph")
             .into_iter()
-            .find(|op| matches!(op, Op::Slot { handle, .. } if handle == "track:1"))
+            .find(|op| matches!(op, Op::Graph { handle, .. } if handle == "track:1"))
             .expect("the track");
-        let Op::Slot { ports, .. } = track else {
+        let Op::Graph { ports, .. } = track else {
             unreachable!()
         };
         assert!(!ports.contains_key("gain"), "the curve owns it");
@@ -3322,7 +3495,7 @@ mod tests {
     }
 
     /// **A box of notes is a clip over a bus of its own.** The voices' group
-    /// goes before the multitrack, once; the bus is asked for before the slot
+    /// goes before the tracks, once; the bus is asked for before the slot
     /// that names it, a port per channel; and nothing is a reader. A second
     /// reconcile of the same plan does nothing.
     #[test]
@@ -3334,9 +3507,9 @@ mod tests {
         assert!(
             ops.contains(&Op::Group {
                 handle: VOICES.into(),
-                place: Place::Before(MULTITRACK.into()),
+                place: Place::Before(TRACKS.into()),
             }),
-            "the voices' group, before the multitrack: {ops:?}"
+            "the voices' group, before the tracks: {ops:?}"
         );
         let bus = ops
             .iter()
@@ -3733,28 +3906,110 @@ mod tests {
         );
     }
 
-    /// **A track goes in the slot its own width names**, whatever the master's
-    /// is: these are mono tracks in a stereo multitrack.
+    /// **A track is the graph its own width names**, whatever the master's is:
+    /// these are mono tracks in a stereo multitrack. It is made in the tracks'
+    /// group, called by its name there, and given the buses it writes.
     #[test]
-    fn a_track_fills_the_slot_of_its_own_width() {
-        let multitrack = multitrack();
+    fn a_track_is_the_graph_of_its_own_width() {
+        let mut multitrack = multitrack();
+        multitrack.tracks[0].name = Some("lead/one".into());
         assert_eq!(multitrack.channels, 2, "a stereo master");
         let mut instance = Instance::new();
         let ops = instance.reconcile(&planned(&multitrack), 0.5, PLAYS_ON);
-        for track in ["track:1", "track:10"] {
-            assert!(
-                ops.iter()
-                    .any(|op| matches!(op, Op::Slot { handle, target, slot, .. }
-                                  if handle == track && target == TRACKS
-                                  && *slot == mixer::track_slot(1))),
-                "{track} is a mono track"
-            );
+        for (track, called) in [("track:1", "lead-one:1"), ("track:10", "track:10")] {
+            let Some(Op::Graph {
+                parent,
+                graph,
+                ports,
+                name,
+                ..
+            }) = ops
+                .iter()
+                .find(|op| matches!(op, Op::Graph { handle, .. } if handle == track))
+            else {
+                panic!("no {track}")
+            };
+            assert_eq!(parent, TRACKS);
+            assert_eq!(*graph, mixer::track_name(1), "{track} is a mono track");
+            assert_eq!(name.as_deref(), Some(called));
+            for tap in mixer::Tap::ALL {
+                let bus = track.replace("track", "taps");
+                let offset = tap.offset(1);
+                assert_eq!(ports[tap.bus()], Port::Bus { bus, offset });
+            }
         }
+        multitrack.tracks[0].name = Some("lead".into());
+        assert_eq!(
+            instance.reconcile(&planned(&multitrack), 0.5, PLAYS_ON),
+            [named("track:1", "lead:1")],
+            "a name is told alone"
+        );
+    }
+
+    /// **No node of a track writes a bus another track writes**, which is what
+    /// lets them run side by side: what goes into a bus of the session, an
+    /// output or a send, is a node of that bus's own group, and the group goes
+    /// with the last of them.
+    #[test]
+    fn what_goes_into_a_bus_is_in_the_group_of_the_bus() {
+        use clausters_document::multitrack::{Bus, Output, Send};
+        let mut multitrack = multitrack();
+        multitrack.buses = vec![Bus::new(NodeId(50), 2)];
+        multitrack.tracks[0].sends = vec![Send::new(1, NodeId(50))];
+        multitrack.tracks[1].output = Output::Bus(NodeId(50));
+        let mut instance = Instance::new();
+        let ops = instance.reconcile(&planned(&multitrack), 0.5, PLAYS_ON);
+        let sum = sum_handle(50);
+        assert!(ops.contains(&Op::Group {
+            handle: sum.clone(),
+            place: Place::In(TRACKS.into()),
+        }));
+        let shared = Port::Bus {
+            bus: bus_handle(50),
+            offset: 0,
+        };
+        let mut writers = Vec::new();
+        for op in &ops {
+            let (handle, target, ports) = match op {
+                Op::Synth {
+                    handle,
+                    target,
+                    ports,
+                    ..
+                }
+                | Op::Insert {
+                    handle,
+                    target,
+                    ports,
+                    ..
+                }
+                | Op::Slot {
+                    handle,
+                    target,
+                    ports,
+                    ..
+                } => (handle, target, ports),
+                _ => continue,
+            };
+            if ports.get("out0") == Some(&shared) {
+                assert_eq!(*target, sum, "{handle}");
+                writers.push(handle.clone());
+            }
+        }
+        assert_eq!(writers, [send_handle(1, 1), output_handle(10)]);
+        multitrack.tracks[0].sends.clear();
+        multitrack.tracks[1].output = Output::Master;
+        let ops = instance.reconcile(&planned(&multitrack), 0.5, PLAYS_ON);
+        let free = |handle: &str| {
+            ops.iter()
+                .position(|op| matches!(op, Op::Free { handle: freed, .. } if freed == handle))
+        };
+        assert!(free(&writers[0]).is_some() && free(&writers[0]) < free(&sum));
+        assert!(free(&writers[1]).is_some() && free(&writers[1]) < free(&sum));
     }
 
     /// **A track of another width is made again**, with what is on it: it is
-    /// another track graph in another slot, which a `set` cannot express --
-    /// and its clip is another clip def, onto a mix bus of another width.
+    /// another track graph, which a `set` cannot express -- and its clip is another clip def, onto a mix bus of another width.
     #[test]
     fn a_track_of_another_width_is_made_again_with_its_clips() {
         let multitrack = multitrack();
@@ -3772,9 +4027,8 @@ mod tests {
         let made = ops
             .iter()
             .position(|op| {
-                matches!(op, Op::Slot { handle, target, slot, .. }
-                         if handle == "track:1" && target == TRACKS
-                         && *slot == mixer::track_slot(2))
+                matches!(op, Op::Graph { handle, graph, .. }
+                         if handle == "track:1" && *graph == mixer::track_name(2))
             })
             .expect("and it is made again as a stereo track");
         assert!(freed < made, "freed before it is made again");
@@ -3804,35 +4058,57 @@ mod tests {
         );
     }
 
-    /// **A master made wider is the multitrack made again**: everything
-    /// made is freed, in one free of the transport's group, and made again
-    /// over the wider graph, the tracks with it; the same plan again moves
-    /// nothing.
+    /// **A master made wider is the master made again, and no track is**: what
+    /// is freed and made is the master's graph with its meters, and what
+    /// carries each track into it. What drives it is mapped on the new one,
+    /// and the same plan again moves nothing.
     #[test]
-    fn a_master_of_another_width_makes_the_multitrack_again() {
+    fn a_master_of_another_width_touches_no_track() {
         let mut multitrack = multitrack();
+        multitrack.master.automation.push(gain_curve(6, 1.0));
+        multitrack.tracks[0]
+            .automation
+            .push(Automation::new(NodeId(7), Opaque(json!({"port": "pan"}))));
+        multitrack.tracks[0].automation[0].points = gain_curve(7, 1.0).points;
         let mut instance = Instance::new();
         instance.reconcile(&planned(&multitrack), 0.5, PLAYS_ON);
         multitrack.channels = 6;
         let plan = planned(&multitrack);
         let ops = instance.reconcile(&plan, 0.5, PLAYS_ON);
-        let freed = ops
-            .iter()
-            .position(|op| matches!(op, Op::Free { handle, .. } if handle == TRANSPORT))
-            .expect("the old one freed");
-        let made = ops
-            .iter()
-            .position(
-                |op| matches!(op, Op::Graph { graph, .. } if *graph == mixer::multitrack_name(6)),
-            )
-            .expect("the wider one made");
-        assert!(freed < made, "freed first");
-        assert!(
-            ops[made..]
-                .iter()
-                .any(|op| matches!(op, Op::Slot { handle, .. } if handle == "track:1")),
-            "and its tracks made again over it"
-        );
+        let of_a_track = |handle: &str| {
+            let kinds = ["track:", "clip:", "reader:", "curve", "taps:", "feed:"];
+            kinds.iter().any(|kind| handle.starts_with(kind))
+                || [TRACKS, TRANSPORT].contains(&handle)
+        };
+        for op in &ops {
+            let said = serde_json::to_value(op).expect("JSON");
+            if ["map", "def", "barrier"].contains(&said["op"].as_str().unwrap()) {
+                continue;
+            }
+            let handle = said["handle"].as_str().unwrap();
+            assert!(!of_a_track(handle), "{said}");
+        }
+        let at = |found: &dyn Fn(&Op) -> bool| ops.iter().position(found);
+        let freed = at(&|op| matches!(op, Op::Free { handle, .. } if handle == MULTITRACK));
+        let made =
+            at(&|op| matches!(op, Op::Graph { graph, .. } if *graph == mixer::multitrack_name(6)));
+        assert!(freed.is_some() && freed < made, "freed first");
+        for track in [1, 10] {
+            let way = at(&|op| {
+                matches!(op, Op::Insert { handle, target, def, .. }
+                    if *handle == output_handle(track) && target == MULTITRACK
+                    && *def == mixer::way_out(1, 6))
+            });
+            assert!(way > made, "track {track} goes into it");
+        }
+        for (owner, port) in [(MULTITRACK, "gain"), ("out:1", "pan")] {
+            assert!(
+                ops.iter()
+                    .any(|op| matches!(op, Op::Map { handle, port: on, .. }
+                    if handle == owner && on == port)),
+                "{owner}'s {port} is driven again"
+            );
+        }
         assert!(instance.reconcile(&plan, 0.5, PLAYS_ON).is_empty());
     }
 
@@ -4174,12 +4450,12 @@ mod chain_tests {
         plan
     }
 
-    /// The effects inserted, each by its handle and its def; a track's
-    /// return into the master is not one.
+    /// The effects inserted, each by its handle and its def; what carries a
+    /// track into the master is not one.
     fn inserts(ops: &[Op]) -> Vec<(String, String)> {
         ops.iter()
             .filter_map(|op| match op {
-                Op::Insert { handle, def, .. } if !handle.starts_with("return:") => {
+                Op::Insert { handle, def, .. } if !handle.starts_with("out:") => {
                     Some((handle.clone(), def.clone()))
                 }
                 _ => None,

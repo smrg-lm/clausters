@@ -418,6 +418,48 @@ fn a_graph_made_is_given_its_external_bus() {
     }
 }
 
+/// **A slot is sorted once its ports are set**, and not as each is: a copy of
+/// what an effect is given, the effect and what blends the two are a cycle on
+/// one bus, which keeps the order they were declared in, and a sort of them
+/// with the copy's bus not given yet would leave the copy last.
+#[test]
+fn a_slot_is_sorted_with_its_ports_set() {
+    let mut t = CmdTranslator::new(SR);
+    for def in [
+        r#"{"name": "keep",
+            "controls": [{"name": "io", "default": 0.0}, {"name": "dry", "default": 0.0}],
+            "ugens": [{"kind": "In", "inputs": [{"control": 0}]},
+                      {"kind": "Out", "inputs": [{"control": 1}, {"ugen": 0}]}]}"#,
+        r#"{"name": "work", "controls": [{"name": "io", "default": 0.0}],
+            "ugens": [{"kind": "In", "inputs": [{"control": 0}]},
+                      {"kind": "ReplaceOut", "inputs": [{"control": 0}, {"ugen": 0}]}]}"#,
+        r#"{"name": "blend",
+            "controls": [{"name": "io", "default": 0.0}, {"name": "dry", "default": 0.0}],
+            "ugens": [{"kind": "In", "inputs": [{"control": 0}]},
+                      {"kind": "In", "inputs": [{"control": 1}]},
+                      {"kind": "Add", "inputs": [{"ugen": 0}, {"ugen": 1}]},
+                      {"kind": "ReplaceOut", "inputs": [{"control": 0}, {"ugen": 2}]}]}"#,
+    ] {
+        t.define_synth(serde_json::from_str(def).unwrap()).unwrap();
+    }
+    let chain = r#"{"name": "chain", "buses": [{"name": "mix", "rate": "audio"}],
+        "members": [{"def": "keep", "slot": "fx", "controls": {"io": "mix"}},
+                    {"def": "work", "slot": "fx", "controls": {"io": "mix"}},
+                    {"def": "blend", "slot": "fx", "controls": {"io": "mix"}}],
+        "surface": {"fx/dry": [{"member": 0, "control": "dry"},
+                               {"member": 2, "control": "dry"}]}}"#;
+    t.d_graph(&[OscType::String(chain.into())]).unwrap();
+    let mut cmds = Vec::new();
+    t.new_graph("chain", 700, AddAction::Tail, 0, &[], &mut cmds)
+        .unwrap();
+    let ports = [("fx/dry".to_string(), 40.0)];
+    t.add_slot(700, "fx", 701, None, &ports, &mut cmds).unwrap();
+    let order: Vec<_> = (t.mirror.children(701).unwrap().iter())
+        .map(|id| t.mirror.synth_info(*id).unwrap().0.to_string())
+        .collect();
+    assert_eq!(order, ["keep", "work", "blend"]);
+}
+
 #[test]
 fn graph_new_only_instantiates_shared_members() {
     let mut t = CmdTranslator::new(SR);

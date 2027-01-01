@@ -42,6 +42,15 @@ const ADD_BEFORE: i32 = 2;
 const ADD_AFTER: i32 = 3;
 /// The `/group_sortMode` that says a group's order is its signal's.
 const COMPENSATED: i32 = 2;
+/// The mode of a group whose children the server keeps in order.
+const SORTED: i32 = 1;
+
+/// Group `node` made by `action` at `target`, and called `name`.
+fn new_group(node: i32, action: i32, target: i32, name: String) -> Step {
+    let mut args: Vec<OscType> = [node, action, target].map(OscType::Int).into();
+    args.push(OscType::String(name));
+    send("/group_new", args)
+}
 
 /// **One thing an endpoint does to carry out the ops**, in order.
 #[derive(Debug, Clone, PartialEq)]
@@ -319,7 +328,7 @@ pub const WHOLE: (u64, u64) = (0, 1);
 ///
 /// Where the multitrack is made and how the transport is bound used to differ too --
 /// a client bound the multitrack's graph at the root, the GUI host a group of its
-/// own -- and they are the same everywhere now ([`Op::Follow`], [`Op::Govern`]).
+/// own -- and they are the same everywhere now ([`Op::Follow`], [`Op::Governed`]).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Endpoint {
     /// The most samples one `/buffer_setRange` carries -- the endpoint's
@@ -458,6 +467,12 @@ pub struct Handles {
     /// space.
     audio: std::collections::HashSet<Handle>,
     buffers: HashMap<Handle, i32>,
+    /// The groups at the top of the server's tree, where another playback's
+    /// stand beside them.
+    top: std::collections::HashSet<Handle>,
+    /// The nodes that are one synth, whose controls are mapped by the node's
+    /// own command and not as a graph's ports.
+    plain: std::collections::HashSet<Handle>,
 }
 
 impl Handles {
@@ -477,6 +492,8 @@ impl Handles {
     /// what it took.
     pub fn forget_lost(&mut self, alive: impl Fn(i32) -> bool) {
         self.nodes.retain(|_, node| alive(*node));
+        self.top.retain(|handle| self.nodes.contains_key(handle));
+        self.plain.retain(|handle| self.nodes.contains_key(handle));
     }
 
     /// The first bus of the run a handle became, and how long it is.
@@ -504,14 +521,72 @@ impl Handles {
         Ok(node)
     }
 
+    /// **A node of one synth for `handle`**, taken from `ids`.
+    pub fn new_synth(&mut self, handle: Handle, ids: &mut IdSpaces) -> Result<i32, IdError> {
+        self.plain.insert(handle.clone());
+        self.new_node(handle, ids)
+    }
+
+    /// Whether `handle` is one synth, whose controls are its own.
+    #[must_use]
+    pub fn is_synth(&self, handle: &str) -> bool {
+        self.plain.contains(handle)
+    }
+
+    /// **A plain group for `handle`** and what it is called: at `place`, or at
+    /// the top of the server's tree, where one beside a group of the top is
+    /// too.
+    pub fn new_group(
+        &mut self,
+        handle: Handle,
+        place: Option<&Place>,
+        ids: &mut IdSpaces,
+    ) -> Result<(i32, String), IdError> {
+        let top = match place {
+            None => true,
+            Some(Place::Before(beside) | Place::After(beside)) => self.top.contains(beside),
+            Some(Place::In(_)) => false,
+        };
+        let node = self.new_node(handle.clone(), ids)?;
+        if top {
+            self.top.insert(handle.clone());
+        }
+        let name = self.called(&handle, None).unwrap_or_default();
+        Ok((node, name))
+    }
+
+    /// **What the group `handle` became is called** in the server's tree:
+    /// `name`, or what its handle says of it, which is its last part. A group
+    /// at the top has its id in it too, since every playback of a server has
+    /// one of the same name there.
+    #[must_use]
+    pub fn called(&self, handle: &str, name: Option<&str>) -> Option<String> {
+        let node = self.node(handle)?;
+        let last = handle.rsplit('/').next().unwrap_or(handle);
+        // a name of digits alone is a node's id
+        let digits = last.chars().all(|c| c.is_ascii_digit());
+        let of_handle = || match digits {
+            true => handle.replace('/', ":"),
+            false => last.to_string(),
+        };
+        let name = name.map_or_else(of_handle, str::to_string);
+        Some(match self.top.contains(handle) {
+            true => format!("{name}:{node}"),
+            false => name,
+        })
+    }
+
     /// **The node `handle` became, out of the table**, with every node of
     /// `forget` -- what freeing a group frees inside it, which only leaves
     /// the table, since a second free would name a node already gone. Its
     /// id comes back when the node ends (`IdSpaces::node_ended`), not here.
     pub fn free_node(&mut self, handle: &str, forget: &[Handle]) -> Option<i32> {
         let node = self.nodes.remove(handle);
+        self.top.remove(handle);
+        self.plain.remove(handle);
         for handle in forget {
             self.nodes.remove(handle);
+            self.plain.remove(handle);
         }
         node
     }
@@ -654,11 +729,12 @@ impl Applier {
                 parent,
                 graph,
                 ports,
+                name,
             } => {
                 let Some(target) = self.node(&parent) else {
                     return Ok(());
                 };
-                let node = self.handles.new_node(handle, ids)?;
+                let node = self.handles.new_node(handle.clone(), ids)?;
                 let mut args = vec![
                     OscType::String(graph),
                     OscType::Int(node),
@@ -667,19 +743,14 @@ impl Applier {
                 ];
                 args.extend(self.ports(&ports));
                 steps.push(send("/graph_new", args));
+                steps.extend(self.name(&handle, name.as_deref()));
             }
+            Op::Name { handle, name } => steps.extend(self.name(&handle, Some(&name))),
             // A group at the top, following: `Group` and
             // `Server.transport_follow`.
             Op::Follow { handle, transport } => {
-                let node = self.handles.new_node(handle, ids)?;
-                steps.push(send(
-                    "/group_new",
-                    vec![
-                        OscType::Int(node),
-                        OscType::Int(ADD_TAIL),
-                        OscType::Int(ROOT),
-                    ],
-                ));
+                let (node, name) = self.handles.new_group(handle, None, ids)?;
+                steps.push(new_group(node, ADD_TAIL, ROOT, name));
                 steps.push(send(
                     "/transport_follow",
                     vec![OscType::Int(transport), OscType::Int(node)],
@@ -697,15 +768,10 @@ impl Applier {
                 let Some(target) = self.node(&parent) else {
                     return Ok(());
                 };
-                let node = self.handles.new_node(handle, ids)?;
-                steps.push(send(
-                    "/group_new",
-                    vec![
-                        OscType::Int(node),
-                        OscType::Int(ADD_TAIL),
-                        OscType::Int(target),
-                    ],
-                ));
+                let (node, name) = self
+                    .handles
+                    .new_group(handle, Some(&Place::In(parent)), ids)?;
+                steps.push(new_group(node, ADD_TAIL, target, name));
                 steps.push(send(
                     "/transport_group",
                     vec![OscType::Int(transport), OscType::Int(node)],
@@ -723,16 +789,11 @@ impl Applier {
                     ));
                 }
             }
-            Op::Govern { handle, transport } => {
+            Op::Parallel { handle } => {
                 if let Some(node) = self.node(&handle) {
-                    steps.push(send(
-                        "/transport_group",
-                        vec![OscType::Int(transport), OscType::Int(node)],
-                    ));
-                    steps.push(Step::AwaitDone {
-                        command: "/transport_group".into(),
-                        index: None,
-                    });
+                    for (command, mode) in [("/group_sortMode", SORTED), ("/group_parallel", 1)] {
+                        steps.push(send(command, vec![OscType::Int(node), OscType::Int(mode)]));
+                    }
                 }
             }
             Op::AudioBus { handle, channels } => {
@@ -747,22 +808,16 @@ impl Applier {
                 }
             }
             Op::Group { handle, place } => {
-                let (beside, action) = match place {
+                let (at, action) = match &place {
                     Place::Before(node) => (node, ADD_BEFORE),
                     Place::After(node) => (node, ADD_AFTER),
+                    Place::In(group) => (group, ADD_TAIL),
                 };
-                let Some(target) = self.node(&beside) else {
+                let Some(target) = self.node(at) else {
                     return Ok(());
                 };
-                let node = self.handles.new_node(handle, ids)?;
-                steps.push(send(
-                    "/group_new",
-                    vec![
-                        OscType::Int(node),
-                        OscType::Int(action),
-                        OscType::Int(target),
-                    ],
-                ));
+                let (node, name) = self.handles.new_group(handle, Some(&place), ids)?;
+                steps.push(new_group(node, action, target, name));
             }
             Op::Slot {
                 handle,
@@ -811,7 +866,7 @@ impl Applier {
                 let Some(group) = self.node(&target) else {
                     return Ok(());
                 };
-                let node = self.handles.new_node(handle, ids)?;
+                let node = self.handles.new_synth(handle, ids)?;
                 let mut args = vec![
                     OscType::String(def),
                     OscType::Int(node),
@@ -892,7 +947,7 @@ impl Applier {
             Op::Map { handle, port, bus } => {
                 if let (Some(node), Some((index, _))) = (self.node(&handle), self.bus(&bus)) {
                     steps.push(send(
-                        "/graph_map",
+                        self.maps(&handle),
                         vec![
                             OscType::Int(node),
                             OscType::String(port),
@@ -906,7 +961,7 @@ impl Applier {
             Op::Unmap { handle, port } => {
                 if let Some(node) = self.node(&handle) {
                     steps.push(send(
-                        "/graph_map",
+                        self.maps(&handle),
                         vec![OscType::Int(node), OscType::String(port), OscType::Int(-1)],
                     ));
                 }
@@ -1036,6 +1091,22 @@ impl Applier {
             }
         }
         Ok(())
+    }
+
+    /// The command that maps what `handle` became: a graph's port, or the
+    /// control of a node that is one synth.
+    fn maps(&self, handle: &str) -> &'static str {
+        match self.handles.is_synth(handle) {
+            true => "/node_map",
+            false => "/graph_map",
+        }
+    }
+
+    /// The group `handle` became, called `name` or what its handle says.
+    fn name(&self, handle: &str, name: Option<&str>) -> Option<Step> {
+        let name = self.handles.called(handle, name)?;
+        let node = OscType::Int(self.node(handle)?);
+        Some(send("/group_name", vec![node, OscType::String(name)]))
     }
 
     fn sync(&mut self) -> Step {
@@ -1491,6 +1562,7 @@ mod tests {
                         parent: "transport".into(),
                         graph: "mt.multitrack".into(),
                         ports: Ports::new(),
+                        name: None,
                     },
                     Op::Group {
                         handle: "curves".into(),
@@ -1519,10 +1591,20 @@ mod tests {
                 "/transport_follow",
                 "await /transport_follow",
                 "/graph_new",
+                "/group_name",
                 "/group_new",
                 "/graph_addSlot"
             ]
         );
+        // every group is called what its handle says, one at the top with its
+        // id: another playback has one of the same name there
+        let name = |step: &Step| match step {
+            Step::Send(message) => message.args.last().cloned(),
+            _ => None,
+        };
+        let called = [0, 4, 5].map(|n| name(&steps[n]));
+        let said = ["transport:1000", "multitrack", "curves"];
+        assert_eq!(called, said.map(|name| Some(OscType::String(name.into()))));
         let Step::Send(graph) = &steps[3] else {
             unreachable!()
         };
@@ -1531,6 +1613,39 @@ mod tests {
             OscType::Int(1000),
             "the multitrack inside the transport's group"
         );
+    }
+
+    /// **A curve drives a node of one synth by the node's own command**, and a
+    /// graph's port by the graph's: the other is refused.
+    #[test]
+    fn a_map_is_the_command_of_what_it_maps() {
+        let mut applier = Applier::new(Endpoint::default());
+        let mut spaces = IdSpaces::new(ServerShape::DEFAULT, IdShare::WHOLE);
+        let map = |handle: &str| Op::Map {
+            handle: handle.into(),
+            port: "gain".into(),
+            bus: "curve".into(),
+        };
+        let ops = vec![
+            Op::Follow {
+                handle: "top".into(),
+                transport: 1,
+            },
+            Op::Bus {
+                handle: "curve".into(),
+                channels: 1,
+            },
+            Op::Synth {
+                handle: "one".into(),
+                def: "s".into(),
+                target: "top".into(),
+                ports: Ports::new(),
+            },
+            map("one"),
+            map("top"),
+        ];
+        let sent = addrs(&applier.apply(ops, &mut spaces).unwrap());
+        assert_eq!(sent[sent.len() - 2..], ["/node_map", "/graph_map"]);
     }
 
     /// **A move names both nodes from the table**, and a move whose slot or
@@ -1551,6 +1666,7 @@ mod tests {
                         parent: "transport".into(),
                         graph: "mt.multitrack.2".into(),
                         ports: Ports::new(),
+                        name: None,
                     },
                     Op::Slot {
                         handle: "track:1".into(),
@@ -1641,6 +1757,7 @@ mod tests {
                         ]
                         .into_iter()
                         .collect(),
+                        name: None,
                     },
                 ],
                 &mut spaces,
@@ -1696,6 +1813,7 @@ mod tests {
                         parent: "transport".into(),
                         graph: "g".into(),
                         ports: Ports::new(),
+                        name: None,
                     },
                 ],
                 &mut spaces,

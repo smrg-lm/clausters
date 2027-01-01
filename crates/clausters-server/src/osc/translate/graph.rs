@@ -512,11 +512,7 @@ impl CmdTranslator {
         };
         // the instance's own children run side by side, not a slot's
         if def.parallel && slot.is_none() {
-            let _ = self.mirror.set_parallel(group_id, true);
-            cmds.push(Cmd::SetGroupParallel {
-                id: group_id,
-                parallel: true,
-            });
+            let _ = self.parallel_group(group_id, true, cmds);
         }
         let node_of = self.build_members(
             &def,
@@ -669,13 +665,15 @@ impl CmdTranslator {
         }
         let given = self.given_buses(name, ports)?;
         let plan = self.plan_instance(name, id, None, &given, 0)?;
-        let group_id = self.build_plan(plan, target, action, None, cmds);
-        // The def's own defaults were applied as it was built; these are the
-        // caller's overrides on top of them.
-        for (port, value) in ports.iter().filter(|(port, _)| !given.contains_key(port)) {
-            self.apply_surface(group_id, port, *value, cmds);
-        }
-        Ok(group_id)
+        Ok(self.sort_once(cmds, |t, cmds| {
+            let group_id = t.build_plan(plan, target, action, None, cmds);
+            // The def's own defaults were applied as it was built; these are the
+            // caller's overrides on top of them.
+            for (port, value) in ports.iter().filter(|(port, _)| !given.contains_key(port)) {
+                t.apply_surface(group_id, port, *value, cmds);
+            }
+            group_id
+        }))
     }
 
     /// **The buses a caller gives graph `name` among its `ports`**: each one
@@ -790,20 +788,16 @@ impl CmdTranslator {
         // what "wired to the same private buses" means: every one of them is
         // external as far as this sub-graph is concerned.
         let plan = self.plan_spec(def, id, Some(slot), &external, 0)?;
-        let slot_id = self.build_plan(
-            plan,
-            instance,
-            AddAction::Head,
-            Some((instance, slot)),
-            cmds,
-        );
-
-        // The slot's own defaults were applied as it was built; these are the
-        // caller's overrides on top of them.
-        for (port, value) in ports {
-            self.apply_surface(slot_id, port, *value, cmds);
-        }
-        Ok(slot_id)
+        Ok(self.sort_once(cmds, |t, cmds| {
+            let within = Some((instance, slot));
+            let slot_id = t.build_plan(plan, instance, AddAction::Head, within, cmds);
+            // The slot's own defaults were applied as it was built; these are the
+            // caller's overrides on top of them.
+            for (port, value) in ports {
+                t.apply_surface(slot_id, port, *value, cmds);
+            }
+            slot_id
+        }))
     }
 
     /// `/graph_newVoice instanceID id [port value ...]`: the voice slot's own

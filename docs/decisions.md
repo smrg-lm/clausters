@@ -411,6 +411,7 @@ quoted title lands here, on the link to the entry.
 - [The ports are open from the start, and an input is chosen by its name (2026-12-29)](decisions/apps.md#the-ports-are-open-from-the-start-and-an-input-is-chosen-by-its-name-2026-12-29)
 - [A MIDI port is of the program that takes it, and the fixed ones are preferences (2026-12-31)](decisions/apps.md#a-midi-port-is-of-the-program-that-takes-it-and-the-fixed-ones-are-preferences-2026-12-31)
 - [A take's rate and depth are an edit, and a file's are its own (2026-12-31)](decisions/apps.md#a-takes-rate-and-depth-are-an-edit-and-a-files-are-its-own-2026-12-31)
+- [A connection is a node of its destination (2027-01-01)](decisions/apps.md#a-connection-is-a-node-of-its-destination-2027-01-01)
 
 ## [Notation](decisions/notation.md)
 

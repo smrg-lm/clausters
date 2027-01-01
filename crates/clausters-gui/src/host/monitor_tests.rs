@@ -101,7 +101,7 @@ fn one<'a>(sent: &'a [OscMessage], addr: &str) -> &'a OscMessage {
 
 /// What the monitor sends the first time it plays: the editor's
 /// structure, on the monitor's own transport, then the take.
-const BUILT: [&str; 9] = [
+const BUILT: [&str; 11] = [
     "/server_sync",
     "/group_new",
     "/transport_follow",
@@ -110,7 +110,9 @@ const BUILT: [&str; 9] = [
     "/transport_group",
     "/transport_fade",
     "/graph_new",
+    "/group_name",
     "/graph_new",
+    "/group_name",
 ];
 
 /// What a play sends once the take is made: its meter empty, how the pass ends, where it

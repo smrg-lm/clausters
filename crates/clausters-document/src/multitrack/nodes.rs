@@ -186,8 +186,8 @@ pub struct PlannedSend {
     pub id: u64,
     /// The bus it writes.
     pub to: PlannedRoute,
-    /// The slot of its tap (`mixer::send_slot`).
-    pub slot: String,
+    /// Where it reads its track.
+    pub tap: mixer::Tap,
     /// Its level, linear.
     pub gain: f32,
     /// Where it places its signal on a wider bus.
@@ -449,9 +449,12 @@ pub struct PlannedTrack {
     pub track: NodeId,
     /// How wide it is.
     pub channels: usize,
-    /// The slot of the tracks' group it is added to -- its own width picks
-    /// it (`mixer::track_slot`), whatever the master's is.
-    pub slot: String,
+    /// What it is called, for whoever reads the server's tree.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    /// The graph it is -- its own width picks it (`mixer::track_name`),
+    /// whatever the master's is.
+    pub graph: String,
     /// Its fader, linear.
     pub gain: f32,
     /// Its image: [`Track::pan`].
@@ -541,8 +544,8 @@ pub struct Plan {
     /// width: what the caller allocates and hands to both ends.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub buses: Vec<PlannedRoute>,
-    /// **The strips a send or an output plays through**, `(from, to)`
-    /// widths (`mixer::routing_def`), each sent before its slot is filled.
+    /// **The strips a send or an instrument plays through**, `(from, to)`
+    /// widths (`mixer::routing_def`), each sent before one is made.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub strips: Vec<(usize, usize)>,
     /// **The master's** fader, balance and curves.
@@ -1299,7 +1302,7 @@ fn planned_track(
             Some(PlannedSend {
                 id: send.id,
                 to: route(send.to)?,
-                slot: mixer::send_slot(send.tap.mixer()),
+                tap: send.tap.mixer(),
                 gain: send.level as f32,
                 pan: send.pan as f32,
                 mute: if send.muted { 1.0 } else { 0.0 },
@@ -1310,7 +1313,8 @@ fn planned_track(
     PlannedTrack {
         track: track.id,
         channels,
-        slot: mixer::track_slot(channels),
+        name: track.name.clone().unwrap_or_default(),
+        graph: mixer::track_name(channels),
         gain: track_gain(track),
         pan: track.pan as f32,
         width: track.width as f32,
@@ -1426,8 +1430,8 @@ fn routed(multitrack: &Multitrack, plan: &mut Plan, sample_rate: f64, tables: &m
                 buses.push(*route);
             }
         }
-        for to in track.output.iter().chain(track.sends.iter().map(|s| &s.to)) {
-            let pair = (track.channels, to.channels);
+        for send in &track.sends {
+            let pair = (track.channels, send.to.channels);
             if !strips.contains(&pair) {
                 strips.push(pair);
             }
@@ -1871,7 +1875,7 @@ pub fn plan_fed(
         feed.buffers.truncate(mixer::MAX_TRACK_CHANNELS);
         if !feed.buffers.is_empty() {
             track.channels = feed.buffers.len();
-            track.slot = mixer::track_slot(track.channels);
+            track.graph = mixer::track_name(track.channels);
         }
         track.feed = Some(feed);
     }
@@ -2140,13 +2144,13 @@ mod tests {
         let plan = plan(&multitrack, 48_000.0, &sources());
         assert_eq!(plan.channels, 2);
         assert_eq!(plan.tracks[0].channels, 1);
-        assert_eq!(plan.tracks[0].slot, mixer::track_slot(1));
+        assert_eq!(plan.tracks[0].graph, mixer::track_name(1));
         // And the sources on it are clips of a mono track.
         assert_eq!(plan.widths, vec![(1, 1), (2, 1)]);
 
         multitrack.tracks[0].channels = 2;
         let plan = super::plan(&multitrack, 48_000.0, &sources());
-        assert_eq!(plan.tracks[0].slot, mixer::track_slot(2));
+        assert_eq!(plan.tracks[0].graph, mixer::track_name(2));
     }
 
     /// **A source nobody can find is not planned**, rather than planned as

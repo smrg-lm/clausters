@@ -1782,6 +1782,23 @@ impl EngineMedium {
         self.handles.node(handle)
     }
 
+    /// Port `port` of what `handle` became, `node`, driven from control bus
+    /// `bus`, or given back with a negative one: a graph's port, or the control
+    /// of a node that is one synth.
+    fn map(
+        &self,
+        t: &mut CmdTranslator,
+        (handle, node): (&str, i32),
+        port: &str,
+        bus: i32,
+        cmds: &mut Vec<Cmd>,
+    ) -> Result<(), String> {
+        if self.handles.is_synth(handle) {
+            return t.map_node(node, &[(Control::Name(port), bus)], false, cmds);
+        }
+        t.map_port(node, port, bus, false, cmds)
+    }
+
     /// The ports as the controls a typed door writes ([`Handles::controls`]).
     fn ports(&self, ports: &Ports) -> Vec<(String, f32)> {
         self.handles.controls(ports)
@@ -1824,18 +1841,27 @@ impl EngineMedium {
                 parent,
                 graph,
                 ports,
+                name,
             } => match self.node(&parent) {
                 None => Ok(()),
                 Some(target) => {
-                    let node = self.handles.new_node(handle, ids)?;
+                    let node = self.handles.new_node(handle.clone(), ids)?;
                     let ports = self.ports(&ports);
+                    let called = self.handles.called(&handle, name.as_deref());
                     t.new_graph(&graph, node, AddAction::Tail, target, &ports, cmds)
-                        .map(|_| ())
+                        .and_then(|node| t.mirror.set_name(node, &called.unwrap_or_default()))
                 }
             },
+            Op::Name { handle, name } => match self.node(&handle) {
+                Some(node) => {
+                    let called = self.handles.called(&handle, Some(&name));
+                    t.mirror.set_name(node, &called.unwrap_or_default())
+                }
+                None => Ok(()),
+            },
             Op::Follow { handle, transport } => {
-                let node = self.handles.new_node(handle, ids)?;
-                t.add_group(node, AddAction::Tail, ROOT_NODE_ID, None, cmds)
+                let (node, name) = self.handles.new_group(handle, None, ids)?;
+                t.add_group(node, AddAction::Tail, ROOT_NODE_ID, Some(&name), cmds)
                     .map(|()| {
                         cmds.push(Cmd::TransportFollow {
                             transport: transport as usize,
@@ -1850,8 +1876,9 @@ impl EngineMedium {
             } => match self.node(&parent) {
                 None => Ok(()),
                 Some(target) => {
-                    let node = self.handles.new_node(handle, ids)?;
-                    t.add_group(node, AddAction::Tail, target, None, cmds)
+                    let place = Place::In(parent);
+                    let (node, name) = self.handles.new_group(handle, Some(&place), ids)?;
+                    t.add_group(node, AddAction::Tail, target, Some(&name), cmds)
                         .map(|()| {
                             cmds.push(Cmd::TransportGroup {
                                 transport: transport as usize,
@@ -1864,15 +1891,12 @@ impl EngineMedium {
                 Some(node) => t.order_group(node, GroupOrder::Compensated, cmds),
                 None => Ok(()),
             },
-            Op::Govern { handle, transport } => {
-                if let Some(node) = self.node(&handle) {
-                    cmds.push(Cmd::TransportGroup {
-                        transport: transport as usize,
-                        id: node,
-                    });
-                }
-                Ok(())
-            }
+            Op::Parallel { handle } => match self.node(&handle) {
+                Some(node) => t
+                    .order_group(node, GroupOrder::Sorted, cmds)
+                    .and_then(|()| t.parallel_group(node, true, cmds)),
+                None => Ok(()),
+            },
             Op::AudioBus { handle, channels } => {
                 self.handles.new_bus(handle, channels, true, ids)?;
                 Ok(())
@@ -1886,15 +1910,16 @@ impl EngineMedium {
                 None => Ok(()),
             },
             Op::Group { handle, place } => {
-                let (beside, action) = match place {
+                let (at, action) = match &place {
                     Place::Before(node) => (node, AddAction::Before),
                     Place::After(node) => (node, AddAction::After),
+                    Place::In(group) => (group, AddAction::Tail),
                 };
-                match self.node(&beside) {
+                match self.node(at) {
                     None => Ok(()),
                     Some(target) => {
-                        let node = self.handles.new_node(handle, ids)?;
-                        t.add_group(node, action, target, None, cmds)
+                        let (node, name) = self.handles.new_group(handle, Some(&place), ids)?;
+                        t.add_group(node, action, target, Some(&name), cmds)
                     }
                 }
             }
@@ -1951,7 +1976,7 @@ impl EngineMedium {
             } => match self.node(&target) {
                 None => Ok(()),
                 Some(group) => {
-                    let node = self.handles.new_node(handle, ids)?;
+                    let node = self.handles.new_synth(handle, ids)?;
                     let ports = self.ports(&ports);
                     let controls: Vec<(Control, f32)> = ports
                         .iter()
@@ -2004,11 +2029,11 @@ impl EngineMedium {
                 }
             },
             Op::Map { handle, port, bus } => match (self.node(&handle), self.handles.bus(&bus)) {
-                (Some(node), Some((index, _))) => t.map_port(node, &port, index, false, cmds),
+                (Some(node), Some((index, _))) => self.map(t, (&handle, node), &port, index, cmds),
                 _ => Ok(()),
             },
             Op::Unmap { handle, port } => match self.node(&handle) {
-                Some(node) => t.map_port(node, &port, -1, false, cmds),
+                Some(node) => self.map(t, (&handle, node), &port, -1, cmds),
                 None => Ok(()),
             },
             Op::Free { handle, forget } => {

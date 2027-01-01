@@ -129,6 +129,19 @@ impl CmdTranslator {
         Ok(())
     }
 
+    /// **Runs group `id`'s children side by side**, in stages, or in their
+    /// order: `/group_parallel`, typed.
+    pub fn parallel_group(
+        &mut self,
+        id: i32,
+        parallel: bool,
+        cmds: &mut Vec<Cmd>,
+    ) -> Result<(), String> {
+        self.mirror.set_parallel(id, parallel)?;
+        cmds.push(Cmd::SetGroupParallel { id, parallel });
+        Ok(())
+    }
+
     /// **Frees node `id`**, and what was under it: `/node_free`, typed.
     pub fn free_node(&mut self, id: i32, cmds: &mut Vec<Cmd>) {
         cmds.push(Cmd::FreeNode { id });
@@ -167,17 +180,40 @@ impl CmdTranslator {
         // the private member nodes); a plain group propagates to its
         // subtree; a synth sets itself.
         if self.is_graph(id) {
-            for (control, value) in controls {
-                if let Control::Name(port) = control {
-                    self.apply_surface(id, port, *value, cmds);
+            self.sort_once(cmds, |t, cmds| {
+                for (control, value) in controls {
+                    if let Control::Name(port) = control {
+                        t.apply_surface(id, port, *value, cmds);
+                    }
                 }
-            }
+            });
             return Ok(());
         }
         self.for_each_target(id, cmds, |of, writes| {
             for (control, value) in controls {
                 if let Some(index) = control.index(of.def) {
                     writes.push(ControlWrite::Set(index, *value));
+                }
+            }
+            Ok(())
+        })
+    }
+
+    /// **Drives controls of node `id` from buses**, audio ones when `audio`, or
+    /// gives one back with a negative bus: `/node_map` and `/node_mapAudio`,
+    /// typed. A graph's ports are [`CmdTranslator::map_port`]'s.
+    pub fn map_node(
+        &mut self,
+        id: i32,
+        controls: &[(Control, i32)],
+        audio: bool,
+        cmds: &mut Vec<Cmd>,
+    ) -> Result<(), String> {
+        self.for_each_target(id, cmds, |of, writes| {
+            for (control, bus) in controls {
+                if let Some(index) = control.index(of.def) {
+                    let bus = *bus;
+                    writes.push(ControlWrite::Map { index, bus, audio });
                 }
             }
             Ok(())

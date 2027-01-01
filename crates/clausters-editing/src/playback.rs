@@ -164,7 +164,7 @@ pub struct MultitrackPlayback<M: Medium = Applier> {
     fade_sent: Option<i64>,
     /// **The event lane the boxes over sequences play from**, once made: its
     /// id, which is the tracks' group's, and the group its notes are made in
-    /// -- the voices' group before the multitrack, which follows the
+    /// -- the voices' group before the tracks', which follows the
     /// transport and which a stop does not freeze.
     lane: Option<(i32, i32)>,
     /// What that lane was given last.
@@ -320,7 +320,7 @@ impl<M: Medium> MultitrackPlayback<M> {
     /// after it, as after a take. A def with no `out` control sounds where it
     /// was written to, outside the track.
     ///
-    /// The voices are made in a group before the multitrack
+    /// The voices are made in a group before the tracks
     /// (`crate::instance::VOICES`), so a voice writes its bus in the block
     /// the clip reads it; and **the curves are heard through graphs**
     /// (`crate::note_curves`) made in the same group, allocating from `ids`.
@@ -1059,8 +1059,8 @@ impl<M: Medium> MultitrackPlayback<M> {
     }
 
     /// **The transport's group**, once the multitrack has made it: the group
-    /// that follows the transport, holding the multitrack's graph, whose
-    /// tracks' group is the one the transport governs.
+    /// that follows the transport, holding the tracks' group, which is the one
+    /// the transport governs, and the master's graph.
     pub fn group(&self) -> Option<i32> {
         self.applier.node(crate::instance::TRANSPORT)
     }
@@ -1706,7 +1706,7 @@ mod tests {
 
     /// **A box of notes sounds into its track.** The notes say which box they
     /// are of; the box becomes a clip of its track over a bus of its own, the
-    /// lane's notes are made in the voices' group before the multitrack, and
+    /// lane's notes are made in the voices' group before the tracks', and
     /// each note's `out` is its box's bus -- whatever its own keys said. A
     /// note of no box is left as it was.
     #[test]
@@ -1773,7 +1773,7 @@ mod tests {
         assert_eq!(
             made[2],
             OscType::Int(voices),
-            "its notes are made before the multitrack"
+            "its notes are made before the tracks"
         );
         let data: Value = steps
             .iter()

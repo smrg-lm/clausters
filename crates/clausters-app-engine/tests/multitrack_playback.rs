@@ -1266,6 +1266,53 @@ fn a_pan_curve_is_heard_through_a_group() {
     assert!(left(drawn), "drawn over the group: {drawn:?}");
 }
 
+/// **A stereo track's balance is heard once**, through a bus as straight to
+/// the master: its strip is where it is, and what carries it anywhere adds no
+/// other.
+#[test]
+fn a_stereo_track_s_balance_is_heard_once_through_a_group() {
+    use clausters_document::multitrack::{Bus, Feed, Output};
+
+    let (mut s, long) = routed_session(2, 2, 0.5);
+    let sources = HashMap::from([(
+        SourceId(1),
+        SourceInfo {
+            buffer: TAKE,
+            channels: 2,
+            duration: Some(long),
+        },
+    )]);
+    let mut group = Track::new(NodeId(60), NodeId(61));
+    group.feed = Feed::Bus(NodeId(50));
+    let mut multitrack = Multitrack {
+        channels: 2,
+        buses: vec![Bus::new(NodeId(50), 2)],
+        tracks: vec![source_track(10, 2, long), group],
+        ..Multitrack::default()
+    };
+    multitrack.tracks[0].pan = 0.5;
+    let mut ids = IdSpaces::new(ServerShape::DEFAULT, IdShare::WHOLE);
+    let mut playback = MultitrackPlayback::new(Endpoint::default());
+    let [straight, through] =
+        [(Output::Master, true), (Output::Bus(NodeId(50)), false)].map(|(output, starts)| {
+            multitrack.tracks[0].output = output;
+            let steps = playback.sync(&multitrack, SR, &sources, 1.0, &mut ids);
+            run(&mut s, steps.unwrap());
+            if starts {
+                run(&mut s, playback.play(false, View::default()));
+            }
+            let out = s.run_to_vec((48 * BLOCK) as u64).expect("the render ran");
+            *out.as_chunks::<2>().0.last().expect("a frame")
+        });
+    assert!(straight[0] < 0.9 * straight[1], "to one side: {straight:?}");
+    for (straight, through) in straight.iter().zip(through) {
+        assert!(
+            (straight - through).abs() < 1e-3,
+            "{straight} and {through}"
+        );
+    }
+}
+
 /// **A loop of buses is heard around it**, a block late a turn, and once it is
 /// broken what is left is what the same routing made anew sounds.
 #[test]

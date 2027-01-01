@@ -1028,6 +1028,7 @@ impl<M: Medium> AudioEditorPlayback<M> {
                 parent: EDITOR.into(),
                 graph: ae::output_name(width),
                 ports: output,
+                name: None,
             },
         ];
         for (&file, f) in &self.files {
@@ -1049,6 +1050,7 @@ impl<M: Medium> AudioEditorPlayback<M> {
             parent: GOVERNED.into(),
             graph: ae::play_name(f.channels),
             ports: f.out_ports(),
+            name: None,
         }];
         let span = self.frames_to_samples(f, f.frames) as f64;
         for channel in 0..f.channels {
@@ -1222,7 +1224,9 @@ mod tests {
                 "/transport_group",
                 "/transport_fade",
                 "/graph_new",
+                "/group_name",
                 "/graph_new",
+                "/group_name",
                 "/graph_addSlot",
                 "/graph_addSlot",
             ]

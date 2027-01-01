@@ -6,8 +6,8 @@
 //! makes the sound the multitrack describes. So these render it offline and measure
 //! what came out.
 //!
-//! What they check, in order: that a whole multitrack is one `/graph_new` and
-//! everything after it is a slot added to what is already sounding; that a box
+//! What they check, in order: that a master, its tracks beside it and what is
+//! on them sound together; that a box
 //! is heard where the transport says it is and nowhere else; that a port
 //! written at any level reaches the control it names; and that a mono take on a
 //! stereo track is *panned* rather than copied, which is the mixer bug worth a
@@ -22,9 +22,86 @@ use clausters_core::graphs::mixer;
 const SR: f64 = 48_000.0;
 const BLOCK: usize = 64;
 
-/// The tracks' group [`one_box`] makes: the slot of the multitrack the tracks
-/// are added to.
+/// The master [`master`] makes, and the tracks' group before it.
+const MASTER: i32 = 900;
 const TRACKS: i32 = 905;
+
+/// The first bus of the run track `track` is given, each a run of its own past
+/// the ones a test names.
+fn taps(track: i32) -> i32 {
+    200 + 24 * (track - 910)
+}
+
+/// What carries `track` into the master.
+fn way(track: i32) -> i32 {
+    track + 1000
+}
+
+/// **The master of `channels` and the tracks' group before it**, which is what
+/// the transport governs: the readers' `TransportPos` is then the multitrack's
+/// own position, and play, stop and locate are the engine's. The master is
+/// beside it and not governed.
+fn master(s: &mut NrtSession, channels: usize) {
+    send(
+        s,
+        "/graph_new",
+        vec![
+            OscType::String(mixer::multitrack_name(channels)),
+            OscType::Int(MASTER),
+            OscType::Int(0),
+            OscType::Int(0),
+        ],
+    );
+    send(
+        s,
+        "/group_new",
+        vec![OscType::Int(TRACKS), OscType::Int(2), OscType::Int(MASTER)],
+    );
+    for (addr, mode) in [("/group_sortMode", 1), ("/group_parallel", 1)] {
+        send(s, addr, vec![OscType::Int(TRACKS), OscType::Int(mode)]);
+    }
+    send(
+        s,
+        "/transport_group",
+        vec![OscType::Int(0), OscType::Int(TRACKS)],
+    );
+}
+
+/// **Track `id`, `channels` wide**, with `ports` set, given the buses it
+/// writes and carried into the master of `into` channels.
+fn track(s: &mut NrtSession, id: i32, channels: usize, into: usize, ports: &[(&str, f32)]) {
+    let mut args = vec![
+        OscType::String(mixer::track_name(channels)),
+        OscType::Int(id),
+        OscType::Int(1),
+        OscType::Int(TRACKS),
+    ];
+    for tap in mixer::Tap::ALL {
+        let bus = taps(id) + tap.offset(channels) as i32;
+        args.extend([
+            OscType::String(tap.bus().into()),
+            OscType::Float(bus as f32),
+        ]);
+    }
+    for (port, value) in ports {
+        args.extend([OscType::String((*port).into()), OscType::Float(*value)]);
+    }
+    send(s, "/graph_new", args);
+    let mut args = vec![
+        OscType::Int(MASTER),
+        OscType::String(mixer::RETURN_SLOT.into()),
+        OscType::Int(way(id)),
+        OscType::String(mixer::way_out(channels, into)),
+    ];
+    for channel in 0..channels {
+        let bus = taps(id) as usize + mixer::Tap::PostFader.offset(channels) + channel;
+        args.extend([
+            OscType::String(format!("in{channel}")),
+            OscType::Float(bus as f32),
+        ]);
+    }
+    send(s, "/graph_addSlot", args);
+}
 
 fn session() -> NrtSession {
     NrtSession::open(&SessionConfig {
@@ -131,7 +208,7 @@ fn one_box(s: &mut NrtSession, span_frames: f32, at_frames: f32) -> (i32, i32, i
 }
 
 /// [`one_box`] with the widths said: a master of `master` channels and one
-/// track of `track`, which goes in the slot its own width names.
+/// track of `track`.
 fn one_box_on(
     s: &mut NrtSession,
     master: usize,
@@ -139,36 +216,8 @@ fn one_box_on(
     span_frames: f32,
     at_frames: f32,
 ) -> (i32, i32, i32, i32) {
-    send(
-        s,
-        "/graph_new",
-        vec![
-            OscType::String(mixer::multitrack_name(master)),
-            OscType::Int(900),
-            OscType::Int(0),
-            OscType::Int(0),
-        ],
-    );
-    // **The tracks' group**: the slot of the multitrack the tracks go in, and
-    // the one the transport governs.
-    send(
-        s,
-        "/graph_addSlot",
-        vec![
-            OscType::Int(900),
-            OscType::String(mixer::TRANSPORT_SLOT.into()),
-            OscType::Int(TRACKS),
-        ],
-    );
-    send(
-        s,
-        "/graph_addSlot",
-        vec![
-            OscType::Int(TRACKS),
-            OscType::String(mixer::track_slot(track)),
-            OscType::Int(910),
-        ],
-    );
+    self::master(s, master);
+    self::track(s, 910, track, master, &[]);
     send(
         s,
         "/graph_addSlot",
@@ -192,15 +241,6 @@ fn one_box_on(
             OscType::String(mixer::SPAN.into()),
             OscType::Float(span_frames),
         ],
-    );
-    // **The tracks' group is the transport's**, which is what makes the
-    // readers' `TransportPos` the multitrack's own position rather than a number
-    // that never moves -- and what makes play, stop and locate the engine's
-    // rather than a client's arithmetic. The master around it is not governed.
-    send(
-        s,
-        "/transport_group",
-        vec![OscType::Int(0), OscType::Int(TRACKS)],
     );
     s.settle_for(8);
     (900, 910, 920, 930)
@@ -281,7 +321,7 @@ fn a_meter_before_the_fader_reads_past_it() {
 /// already sounding.** Four levels of nesting -- multitrack, track, clip, reader --
 /// and the sound comes out of the hardware bus at the end of them.
 #[test]
-fn a_whole_multitrack_is_one_graph_and_it_sounds() {
+fn a_multitrack_sounds() {
     let mut s = session();
     send_defs(&mut s, &[(1, 2)], 2);
     dc(&mut s, 0, 4800, 0.5);
@@ -369,7 +409,7 @@ fn a_mono_track_is_one_channel_until_it_meets_the_master() {
         &mut s,
         "/node_set",
         vec![
-            OscType::Int(track),
+            OscType::Int(way(track)),
             OscType::String(mixer::PAN.into()),
             OscType::Float(-1.0),
         ],
@@ -431,7 +471,7 @@ fn a_mono_track_is_panned_over_the_front_pair_of_a_surround_master() {
         send(
             &mut s,
             "/node_set",
-            vec![OscType::Int(track), port, OscType::Float(pan)],
+            vec![OscType::Int(way(track)), port, OscType::Float(pan)],
         );
         s.settle_for(2);
         let out = s.run_to_vec(4_096).expect("the render ran");
@@ -575,17 +615,7 @@ fn a_moved_box_sounds_through_its_new_track_and_keeps_its_map() {
     dc(&mut s, 0, 48_000, 1.0);
     let (_multitrack, track, clip, _reader) = one_box(&mut s, 48_000.0, 0.0);
     let other = 911;
-    send(
-        &mut s,
-        "/graph_addSlot",
-        vec![
-            OscType::Int(TRACKS),
-            OscType::String(mixer::track_slot(2)),
-            OscType::Int(other),
-            OscType::String(mixer::MUTE.into()),
-            OscType::Float(1.0),
-        ],
-    );
+    self::track(&mut s, other, 2, 2, &[(mixer::MUTE, 1.0)]);
     // The clip's gain from a control bus, the way a curve drives it.
     let bus = 40;
     send(
@@ -878,15 +908,7 @@ fn a_track_is_metered_on_its_own_output() {
 
     // A second track with nothing on it, beside the one that sounds.
     let quiet_track = 911;
-    send(
-        &mut s,
-        "/graph_addSlot",
-        vec![
-            OscType::Int(TRACKS),
-            OscType::String(mixer::track_slot(2)),
-            OscType::Int(quiet_track),
-        ],
-    );
+    track(&mut s, quiet_track, 2, 2, &[]);
     meter(&mut s, loud_track, 970, 120, 0.0);
     meter(&mut s, quiet_track, 971, 122, 0.0);
     meter(&mut s, multitrack, 972, 124, 0.0);
@@ -928,8 +950,8 @@ fn a_strips_output_is_a_send_with_a_gain() {
         &mut s,
         "/node_set",
         vec![
-            OscType::Int(track),
-            OscType::String(mixer::SEND_GAIN.into()),
+            OscType::Int(way(track)),
+            OscType::String(mixer::GAIN.into()),
             OscType::Float(0.0),
         ],
     );
@@ -1437,34 +1459,8 @@ fn a_stereo_take_keeps_its_two_sides() {
         );
         s.settle_for(1);
     }
-    send(
-        &mut s,
-        "/graph_new",
-        vec![
-            OscType::String(mixer::multitrack_name(2)),
-            OscType::Int(900),
-            OscType::Int(0),
-            OscType::Int(0),
-        ],
-    );
-    send(
-        &mut s,
-        "/graph_addSlot",
-        vec![
-            OscType::Int(900),
-            OscType::String(mixer::TRANSPORT_SLOT.into()),
-            OscType::Int(TRACKS),
-        ],
-    );
-    send(
-        &mut s,
-        "/graph_addSlot",
-        vec![
-            OscType::Int(TRACKS),
-            OscType::String(mixer::track_slot(2)),
-            OscType::Int(910),
-        ],
-    );
+    master(&mut s, 2);
+    track(&mut s, 910, 2, 2, &[]);
     send(
         &mut s,
         "/graph_addSlot",
@@ -1497,11 +1493,6 @@ fn a_stereo_take_keeps_its_two_sides() {
             ],
         );
     }
-    send(
-        &mut s,
-        "/transport_group",
-        vec![OscType::Int(0), OscType::Int(TRACKS)],
-    );
     s.settle_for(8);
     let refused = fails(&mut s);
     assert!(refused.is_empty(), "nothing was refused: {refused:?}");
@@ -1542,34 +1533,8 @@ fn voice_def(s: &mut NrtSession) {
 /// buses `bus` and `bus + 1`, and a group before the multitrack for its
 /// voices. Answers the ids `(multitrack, track, box, voices' group)`.
 fn one_box_of_notes(s: &mut NrtSession, bus: i32) -> (i32, i32, i32, i32) {
-    send(
-        s,
-        "/graph_new",
-        vec![
-            OscType::String(mixer::multitrack_name(2)),
-            OscType::Int(900),
-            OscType::Int(0),
-            OscType::Int(0),
-        ],
-    );
-    send(
-        s,
-        "/graph_addSlot",
-        vec![
-            OscType::Int(900),
-            OscType::String(mixer::TRANSPORT_SLOT.into()),
-            OscType::Int(TRACKS),
-        ],
-    );
-    send(
-        s,
-        "/graph_addSlot",
-        vec![
-            OscType::Int(TRACKS),
-            OscType::String(mixer::track_slot(2)),
-            OscType::Int(910),
-        ],
-    );
+    master(s, 2);
+    track(s, 910, 2, 2, &[]);
     send(
         s,
         "/graph_addSlot",
@@ -1587,17 +1552,12 @@ fn one_box_of_notes(s: &mut NrtSession, bus: i32) -> (i32, i32, i32, i32) {
             OscType::Float(1.0e9),
         ],
     );
-    // **The voices' group goes before the multitrack**, so a voice writes its
-    // bus in the block the box reads it.
+    // **The voices' group goes before the tracks**, so a voice writes its bus
+    // in the block the box reads it.
     send(
         s,
         "/group_new",
-        vec![OscType::Int(800), OscType::Int(2), OscType::Int(900)],
-    );
-    send(
-        s,
-        "/transport_group",
-        vec![OscType::Int(0), OscType::Int(TRACKS)],
+        vec![OscType::Int(800), OscType::Int(2), OscType::Int(TRACKS)],
     );
     s.settle_for(8);
     (900, 910, 940, 800)

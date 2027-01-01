@@ -53,14 +53,22 @@
 //! # A track has its own width
 //!
 //! A track is as wide as the document says it is, whatever the master's
-//! width: its mix bus, its fader and its meter are that wide, and the change
-//! of width is the last thing it does, on its way into the master
-//! ([`track_graph`]). Past two channels a strip has no image -- a pan and a
-//! balance are laws over one and two -- and its channels reach the master
-//! through a fixed matrix ([`route_def`]). So the tracks' group declares **a slot per width**
-//! ([`track_slot`]), as a track declares a clip slot per source width, and
-//! which one a track fills is the one fact about it that decides the wiring.
+//! width: its mix bus, its fader and its meter are that wide
+//! ([`track_graph`]), and a track's graph says nothing of where it goes.
+//!
+//! # A connection belongs to what it goes into
+//!
+//! What carries a track into the master, or into a bus of the session, is a
+//! node **where the sum is**: the master's ([`RETURN_SLOT`]), or the bus's
+//! own group. It reads one of the track's three buses ([`Tap`]), which whoever
+//! makes the track allocates and gives it, and changes its width on the way
+//! ([`way_out`]). So a track writes no bus anything else writes, every track
+//! can run beside every other whatever they share downstream, and another
+//! width of the master, or another destination, touches no track. Past two
+//! channels a strip has no image -- a pan and a balance are laws over one and
+//! two -- and its channels go through a fixed matrix ([`route_def`]).
 
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::math::envshape;
@@ -211,17 +219,6 @@ pub const VOICE_CHANNELS: usize = MAX_CHANNELS;
 pub fn voice_port(channel: usize) -> String {
     format!("in{channel}")
 }
-/// The slot a multitrack's tracks of `channels` fill -- a slot of the tracks'
-/// group ([`tracks_graph`]), not of the multitrack itself. One per track
-/// width, for the reason there is a clip slot per source width: a slot names
-/// one def, and a mono track and a stereo one are not the same wiring.
-pub fn track_slot(channels: usize) -> String {
-    format!("tracks.{channels}")
-}
-/// **The slot the tracks' group fills**, once per multitrack: the subtree the
-/// transport governs. The master around it is not, so it goes on running
-/// while the transport is stopped.
-pub const TRANSPORT_SLOT: &str = "transport";
 /// **The slot an effect of a chain fills**: an open slot (its def named
 /// when it is added) on the bus the strip reads, its effect reading and
 /// replacing that bus ([`fx_members`]). One effect is one of these; the chain
@@ -249,40 +246,15 @@ pub const SRC_BUS: &str = "src";
 /// **The slot a track fed by a bus reads it through**: open, filled with a
 /// copy ([`dry_def`]) from the session's bus onto [`SRC_BUS`].
 pub const INPUT_SLOT: &str = "input";
-/// **The slot a track's output to a bus goes through**: open, filled with a
-/// strip ([`strip_def`]) from its post-fader bus onto the bus, at the
-/// destination's width. A track with nothing here goes to the master.
-pub const OUTPUT_SLOT: &str = "output";
-
-/// **The port that names where channel `channel` of a track's way into
-/// the master is written**: a bus of the track's own, which the master sums
-/// in a return of its own ([`RETURN_SLOT`]). A track writes no bus another
-/// track writes, so the tracks' group runs them side by side
-/// ([`tracks_graph`]).
-pub fn way_out_port(channel: usize) -> String {
-    format!("way/out{channel}")
-}
-
-/// **How many [`way_out_port`]s a track `channels` wide has** into a master
-/// `master` wide: one for each `out` control of its way out.
-pub fn way_out_ports(channels: usize, master: usize) -> usize {
-    if way_out(channels, master) == route_name(channels, master) {
-        master
-    } else {
-        master.max(MAX_CHANNELS)
-    }
-}
-
-/// **The slot of the master a track's own bus is summed into its mix
-/// through**: open, filled with a copy ([`dry_def`]) at the master's width
-/// from the bus the track's [`way_out_port`]s name. The returns are the
-/// master's, outside the tracks' group, so the sum into one bus is made in
-/// one order however the tracks ran.
+/// **The slot of the master a track's output is summed into its mix
+/// through**: open, filled with the track's way out at the master's width
+/// ([`way_out`]), which reads the track's bus after its fader.
 pub const RETURN_SLOT: &str = "returns";
 
 /// **Where a send reads its track**: before its effects, before its fader,
 /// after it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum Tap {
     PreEffects,
     PreFader,
@@ -301,13 +273,23 @@ impl Tap {
             Tap::PostFader => POST_BUS,
         }
     }
+
+    /// Where its bus begins in the run a track `channels` wide is given
+    /// ([`tap_width`]).
+    pub fn offset(self, channels: usize) -> usize {
+        let taps = Tap::ALL.iter().take_while(|tap| **tap != self);
+        taps.count() * channels
+    }
 }
 
-/// **The slot a send at `tap` goes in**: open, filled with a strip from the
-/// tap's bus onto the bus it writes, at its width.
-pub fn send_slot(tap: Tap) -> String {
-    format!("send.{}", tap.bus())
+/// **How many buses a track `channels` wide is given**: its taps, one after
+/// another in the order of [`Tap::ALL`], each told to its graph by the name
+/// of its bus. They are the caller's, so what reads the track from outside it
+/// has them to read.
+pub fn tap_width(channels: usize) -> usize {
+    Tap::ALL.len() * channels
 }
+
 /// The bus a strip mixes its sources on, private to each instance.
 pub const MIX_BUS: &str = "mix";
 /// The bus a strip **writes**, private to each instance: what this strip alone
@@ -316,9 +298,8 @@ pub const MIX_BUS: &str = "mix";
 /// A strip could write straight into whatever it feeds, and until something
 /// wanted to *listen to one strip* that was enough. A meter is that something:
 /// every track writes into the master's mix bus, so a meter there would read
-/// the whole multitrack and call it the track. So the output has a place of its own
-/// and what leaves it is a [`send_def`] -- one node per strip, which is also
-/// exactly the shape an extra send wants.
+/// the whole multitrack and call it the track. So the output has a place of its own,
+/// and whatever it goes into reads it there.
 pub const POST_BUS: &str = "post";
 /// The port a meter's first channel is told to write to. A port and not a
 /// private bus: a host reads the level, so the host says where it lands.
@@ -474,15 +455,9 @@ pub fn voices_name(outputs: usize) -> String {
     format!("{PREFIX}.voices.{outputs}")
 }
 
-/// The name of the track graph for a track of `channels` in a multitrack whose
-/// master is `master` wide.
-pub fn track_name(channels: usize, master: usize) -> String {
-    format!("{PREFIX}.track.{channels}x{master}")
-}
-
-/// The name of the tracks' group for a multitrack of `channels`.
-pub fn tracks_name(channels: usize) -> String {
-    format!("{PREFIX}.tracks.{channels}")
+/// The name of the track graph for a track of `channels`.
+pub fn track_name(channels: usize) -> String {
+    format!("{PREFIX}.track.{channels}")
 }
 
 /// The name of the master's way out for `channels`: a send with the
@@ -974,9 +949,7 @@ pub fn loudness_def(channels: usize) -> Result<Value, String> {
 /// The wire from a track to the master is one of these at unity, and that is
 /// not a detour: a strip writes to its own [`POST_BUS`] so that a meter has
 /// something to read that is *this strip* (see there), and something has to
-/// carry it the rest of the way. Having a gain on it means an extra send --
-/// post-fader, since `post` is after the fader -- is another instance of this
-/// def pointed at another bus, and needs no new mechanism when sends are taken.
+/// carry it the rest of the way.
 pub fn send_def(channels: usize) -> Result<Value, String> {
     check(channels, "send")?;
     let controls = vec![
@@ -1619,8 +1592,8 @@ pub fn meter_out_port(channel: usize) -> String {
     meter_port(METER_SLOT, &format!("out{channel}"))
 }
 
-/// The surface a track and the master share: the four controls of their own
-/// strip, the send's gain, and the meter slot's, one `meter/out` per channel
+/// The surface a track and the master share: the controls of their own strip,
+/// and the meter slot's, one `meter/out` per channel
 /// of a strip `channels` wide -- which is what lets a host say **where** it
 /// wants the level written without learning a private bus.
 fn surface_of(meter: usize, channels: usize) -> Value {
@@ -1631,7 +1604,6 @@ fn surface_of(meter: usize, channels: usize) -> Value {
         MUTE:  [{"member": 0, "control": MUTE}],
         SOLO_MUTE: [{"member": 0, "control": SOLO_MUTE}],
         VCA: [{"member": 0, "control": VCA}],
-        SEND_GAIN: [{"member": 1, "control": GAIN}],
     });
     meter_surface(&mut surface, meter, METER_SLOT, channels);
     surface
@@ -1894,41 +1866,33 @@ pub fn voices_graph(outputs: usize) -> Result<Value, String> {
     Ok(voices)
 }
 
-/// **A track**: clips onto a private mix bus, then a strip onto the track's own
-/// output bus, and from there onto the bus the master hands it.
+/// **A track**: what it is given onto its first bus, its effects on a copy of
+/// it, and a strip onto its last. It writes those three ([`Tap`]) and nothing
+/// else.
 ///
 /// The clips are a slot of **nested graphs**, which is what a clip being a
 /// thing with its own gain, its own image and its own chain amounts to; the
-/// track's own effects are the same slot shape and are empty today. A box of
-/// notes is one more of them ([`VOICE_SLOT`]), onto the same mix bus.
+/// track's own effects are the same slot shape. A box of notes is one more of
+/// them ([`VOICE_SLOT`]), onto the same bus.
 ///
-/// The strip does not write into the master directly, and the node in between
-/// is what makes a meter mean anything -- see [`POST_BUS`] and [`send_def`].
+/// # `channels` wide, and nothing here says what it goes into
 ///
-/// # `channels` wide all the way to its meter, `master` wide on its way out
+/// Its buses, its strip and its meter are the **track's** width, so a mono
+/// track is one channel through its fader and one channel in its meter, which
+/// is what a hand reads on a mono strip. The three buses are external: whoever
+/// makes the track gives it a run of [`tap_width`] buses, each tap by its name,
+/// and what carries the track anywhere reads them from where it goes
+/// ([`way_out`]).
 ///
-/// The mix bus, the strip and the output bus are the **track's** width, so a
-/// mono track is one channel through its fader and one channel in its meter,
-/// which is what a hand reads on a mono strip. What leaves it has to be as
-/// wide as the master, and that is the node in between:
-///
-/// - **the same width**: the send, a wire with a gain;
-/// - **mono into stereo or wider**: a pan, with the law, on the front pair
-///   -- the strip written for one channel in. The track's `pan` drives *this* one, because one
-///   channel has no image to balance before it;
-/// - **stereo into mono**: the sum, after the track's own balance and width.
-///
-/// So `pan` is one port on every track and it lands on whichever stage has an
-/// image to move, which is the rule [`PAN`] already states for a strip.
-pub fn track_graph(channels: usize, master: usize) -> Result<Value, String> {
+/// `pan` is a port on every track and lands on whichever stage has an image to
+/// move, which is the rule [`PAN`] already states for a strip: on a track of
+/// two channels this strip's balance, and on a mono one the pan of its way
+/// out, since one channel has no image before it.
+pub fn track_graph(channels: usize) -> Result<Value, String> {
     check_track(channels, "track")?;
-    check_track(master, "multitrack")?;
-    let way_out = way_out(channels, master);
     let mut members = vec![
         json!({"def": strip_name(channels, channels),
                "controls": strip_wiring(MIX_BUS, channels, POST_BUS, channels)}),
-        json!({"def": way_out,
-               "controls": strip_wiring(POST_BUS, channels, OUT_BUS, master)}),
         // what it is given, before its effects, onto the bus they process
         json!({"def": dry_name(channels), "controls": copy_wiring(SRC_BUS, MIX_BUS, channels)}),
     ];
@@ -1970,45 +1934,23 @@ pub fn track_graph(channels: usize, master: usize) -> Result<Value, String> {
     let feed = members.len();
     members.push(json!({"def": feed_name(), "slot": FEED_SLOT,
                         "controls": {OUT_BUS: format!("{SRC_BUS}:0")}}));
-    // **Its routing**: a bus it is fed by, its output to a bus, and a send
-    // at each tap, each an open slot whose def says the width at the other
-    // end (`routing_def`)
-    let mut into = serde_json::Map::new();
-    for channel in 0..channels {
-        into.insert(
-            format!("out{channel}"),
-            json!(format!("{SRC_BUS}:{channel}")),
-        );
-    }
-    members.push(json!({"def": "", "open": true, "slot": INPUT_SLOT, "controls": into}));
-    members.push(json!({"def": "", "open": true, "slot": OUTPUT_SLOT,
-                        "controls": in_wiring(POST_BUS, channels)}));
-    for tap in Tap::ALL {
-        members.push(json!({"def": "", "open": true, "slot": send_slot(tap),
-                            "controls": in_wiring(tap.bus(), channels)}));
-    }
+    // **a bus it is fed by**, an open slot whose def says how it is read
+    members.push(json!({"def": "", "open": true, "slot": INPUT_SLOT,
+                        "controls": out_wiring(SRC_BUS, channels)}));
     let mut surface = surface_of(meter, channels);
     for (member, slot) in &before {
         meter_surface(&mut surface, *member, slot, channels);
-    }
-    if channels == 1 && master > 1 {
-        surface[PAN] = json!([{"member": 1, "control": PAN}]);
-    }
-    for channel in 0..way_out_ports(channels, master) {
-        surface[way_out_port(channel)] = json!([{"member": 1, "control": format!("out{channel}")}]);
     }
     // the feed slot's own controls, which each of its readers answers
     for control in [BUF, CHAN, SPAN] {
         surface[control] = json!([{"member": feed, "control": control}]);
     }
+    let buses: Vec<Value> = (Tap::ALL.iter())
+        .map(|tap| json!({"name": tap.bus(), "rate": "audio", "channels": channels, "external": true}))
+        .collect();
     let mut track = json!({
-        "name": track_name(channels, master),
-        "buses": [
-            {"name": SRC_BUS, "rate": "audio", "channels": channels},
-            {"name": MIX_BUS, "rate": "audio", "channels": channels},
-            {"name": POST_BUS, "rate": "audio", "channels": channels},
-            {"name": OUT_BUS, "rate": "audio", "channels": master, "external": true},
-        ],
+        "name": track_name(channels),
+        "buses": buses,
         "members": members,
         "surface": surface,
         "defaults": { GAIN: 1.0, WIDTH: 1.0 }
@@ -2017,10 +1959,16 @@ pub fn track_graph(channels: usize, master: usize) -> Result<Value, String> {
     Ok(track)
 }
 
-/// **The def a track `channels` wide leaves by into a destination
-/// `outputs` wide**: a send at one width, a strip (a pan, a balance, the
-/// stereo sum) from one or into one channel, and the routing matrix past
-/// them, which downmixes by the standard table ([`route_def`]).
+/// **The def a track `channels` wide leaves by into a destination `outputs`
+/// wide**, the master or a bus of the session:
+///
+/// - **the same width**: a send, a wire with a gain;
+/// - **mono into stereo or wider**: a pan, with the law, on the front pair --
+///   the strip written for one channel in. The track's `pan` drives *this* one,
+///   because one channel has no image to balance before it;
+/// - **stereo into mono**: the sum, after the track's own balance and width;
+/// - **past stereo on either side**: the routing matrix, which downmixes by the
+///   standard table ([`route_def`]).
 pub fn way_out(channels: usize, outputs: usize) -> String {
     if channels == outputs && outputs <= MAX_CHANNELS {
         send_name(channels)
@@ -2031,9 +1979,27 @@ pub fn way_out(channels: usize, outputs: usize) -> String {
     }
 }
 
-/// **The def a track `channels` wide sends or routes through into a bus
-/// `outputs` wide**, in an open slot: a strip, which has the level, the
-/// pan, the mute and the solo's mute a send and an output answer to.
+/// **Whether a track `channels` wide is panned on its way** into a
+/// destination `outputs` wide, which is where its `pan` is then heard.
+pub fn way_out_pans(channels: usize, outputs: usize) -> bool {
+    channels == 1 && outputs > 1
+}
+
+/// [`way_out`]'s def.
+pub fn way_out_def(channels: usize, outputs: usize) -> Result<Value, String> {
+    let name = way_out(channels, outputs);
+    if name == send_name(channels) {
+        send_def(channels)
+    } else if name == strip_name(channels, outputs) {
+        strip_def(channels, outputs)
+    } else {
+        route_def(channels, outputs)
+    }
+}
+
+/// **The def a track `channels` wide sends through into a bus `outputs`
+/// wide**, and a track's instrument enters it by: a strip, which has the
+/// level, the pan, the mute and the solo's mute a send answers to.
 pub fn routing_def(channels: usize, outputs: usize) -> String {
     strip_name(channels, outputs)
 }
@@ -2052,12 +2018,13 @@ pub fn bus_input_def(channels: usize) -> Result<Value, String> {
     copy_def(channels, input_def_name(channels), "InFeedback")
 }
 
-/// The `out` half of a copy's wiring onto `to`, `channels` wide: what a
-/// copy whose `in` its slot is given writes.
-fn copy_out_wiring(to: &str, channels: usize) -> Value {
+/// The `out` controls of a node that writes `bus`, `channels` wide: at least
+/// two, a channel the bus does not have left on its first.
+fn out_wiring(bus: &str, channels: usize) -> Value {
     let mut wiring = serde_json::Map::new();
-    for channel in 0..channels {
-        wiring.insert(format!("out{channel}"), json!(format!("{to}:{channel}")));
+    for channel in 0..channels.max(MAX_CHANNELS) {
+        let on = if channel < channels { channel } else { 0 };
+        wiring.insert(format!("out{channel}"), json!(format!("{bus}:{on}")));
     }
     Value::Object(wiring)
 }
@@ -2072,67 +2039,19 @@ fn copy_wiring(from: &str, to: &str, channels: usize) -> Value {
     Value::Object(wiring)
 }
 
-/// The `in` controls of a strip that reads `bus`, `channels` wide: at least
-/// two, a channel the bus does not have left on its first.
-fn in_wiring(bus: &str, channels: usize) -> Value {
-    let mut wiring = serde_json::Map::new();
-    for channel in 0..channels.max(MAX_CHANNELS) {
-        let on = if channel < channels { channel } else { 0 };
-        wiring.insert(format!("in{channel}"), json!(format!("{bus}:{on}")));
-    }
-    Value::Object(wiring)
-}
-
-/// **The tracks' group**: every track onto the bus it is handed (`out`, the
-/// master's mix bus), and nothing else.
-///
-/// It exists for the transport. A multitrack's tracks follow it and its master
-/// does not -- the master's meter must fall on a pause and its declick must run
-/// across a stop -- so the tracks are one subtree the transport governs, and
-/// the master is around it. A slot and not a member, because the transport is
-/// bound by node id and a slot's id is the caller's; one per multitrack.
-///
-/// **A slot per track width** ([`track_slot`]), each naming the track graph of
-/// that width into this master's: a track is added to the one its own width
-/// names, whatever the others are.
-pub fn tracks_graph(channels: usize) -> Result<Value, String> {
-    check_track(channels, "tracks")?;
-    let members: Vec<Value> = (1..=MAX_TRACK_CHANNELS)
-        .map(|track| {
-            json!({"def": track_name(track, channels), "kind": "graph",
-                   "slot": track_slot(track), "controls": {OUT_BUS: OUT_BUS}})
-        })
-        .collect();
-    Ok(json!({
-        "name": tracks_name(channels),
-        "buses": [
-            {"name": OUT_BUS, "rate": "audio", "channels": channels, "external": true},
-        ],
-        "members": members,
-        // each track writes buses of its own and the master sums them
-        // (`RETURN_SLOT`), so the tracks run side by side
-        "parallel": true,
-    }))
-}
-
-/// **The multitrack**: tracks onto the master bus, then the master strip onto its
-/// own output, and a send from there onto the hardware.
+/// **The master of a multitrack**: what comes into it onto its mix bus, the
+/// master strip onto its own output, and a send from there onto the hardware.
 ///
 /// The master is the same strip as everything else, which is the point -- the
 /// last fader in the chain is not a different kind of thing, and it is metered
 /// by the same slot for the same reason.
 ///
-/// **The tracks are inside a slot of this** rather than instances beside it,
-/// and that is not a nicety: a track's output is a bus, the master's mix bus is
-/// private to the master's instance, and a graph instantiated on its own could
-/// never name it. Containment is what lets the master hand each track the bus
-/// it writes to -- so a whole multitrack is *one* `/graph_new`, and every track,
-/// clip and reader after it is a slot added to what is already sounding.
-///
-/// **The slot is the tracks' group** ([`tracks_graph`], [`TRANSPORT_SLOT`]),
-/// which is what the transport governs: a stop freezes the tracks and leaves
-/// the master strip, its meter and its way out ([`out_def`]) running, so the
-/// meter falls and the declick is heard across the stop.
+/// **The tracks are beside it and not in it**: each is a graph of its own in a
+/// group the transport governs, and what joins them to the master is a node of
+/// the master's per track ([`RETURN_SLOT`]). So a stop freezes the tracks and
+/// leaves the master strip, its meter and its way out ([`out_def`]) running,
+/// the meter falls and the declick is heard across the stop; and a master of
+/// another width is this graph made again, with no track touched.
 pub fn multitrack_graph(channels: usize) -> Result<Value, String> {
     check_track(channels, "multitrack")?;
     let mut multitrack = json!({
@@ -2146,18 +2065,21 @@ pub fn multitrack_graph(channels: usize) -> Result<Value, String> {
              "controls": strip_wiring(MIX_BUS, channels, POST_BUS, channels)},
             {"def": out_name(channels),
              "controls": strip_wiring(POST_BUS, channels, "OUT", channels)},
-            {"def": tracks_name(channels), "kind": "graph", "slot": TRANSPORT_SLOT,
-             "controls": {OUT_BUS: MIX_BUS}},
             {"def": master_meter_name(channels), "slot": METER_SLOT,
              "controls": meter_wiring(POST_BUS, channels)},
             {"def": "", "open": true, "slot": RETURN_SLOT,
-             "controls": copy_out_wiring(MIX_BUS, channels)},
+             "controls": out_wiring(MIX_BUS, channels)},
         ],
-        "surface": surface_of(3, channels),
+        "surface": surface_of(2, channels),
         "defaults": { GAIN: 1.0, WIDTH: 1.0 }
     });
-    // **where each channel of the master goes**: its way out's buses
+    // **where each channel of the master goes**: its way out's buses, and how
+    // much of it does
     let surface = multitrack["surface"].as_object_mut().expect("a surface");
+    surface.insert(
+        SEND_GAIN.to_string(),
+        json!([{"member": 1, "control": GAIN}]),
+    );
     for channel in 0..channels {
         surface.insert(
             dest_port(channel),
@@ -2196,9 +2118,9 @@ pub fn multitrack_graph(channels: usize) -> Result<Value, String> {
 ///
 /// `widths` is every `(source width, track width)` pair in use and `master`
 /// the master's width. **Every width a strip is written for is sent, in use or
-/// not**: the tracks' group declares a slot per track width and a track a clip
-/// slot per source width, so each of those graphs has to exist before the one
-/// that names it -- and a take or a track of the other width is one edit away.
+/// not**: a track declares a clip slot per source width, so each of those
+/// graphs has to exist before the one that names it -- and a take or a track of
+/// the other width is one edit away.
 /// What `widths` adds is the refusal: a pair nothing here is written for fails
 /// the whole call, which is how a multitrack with a track too wide says so.
 pub fn defs_for(widths: &[(usize, usize)], master: usize) -> Result<Defs, String> {
@@ -2262,9 +2184,8 @@ pub fn defs_for(widths: &[(usize, usize)], master: usize) -> Result<Defs, String
         for inputs in fed_widths(channels) {
             graph.push(fed_clip_graph(inputs, channels)?);
         }
-        graph.push(track_graph(channels, master)?);
+        graph.push(track_graph(channels)?);
     }
-    graph.push(tracks_graph(master)?);
     graph.push(multitrack_graph(master)?);
     Ok(Defs { synth, graph })
 }
@@ -2291,7 +2212,7 @@ mod tests {
         assert_eq!(meter_port(METER_SLOT, "out1"), METER_OUT1);
         assert_eq!(meter_port(METER_SLOT, "hold"), METER_HOLD_PORT);
         assert_eq!(meter_port("meters.mix", "out0"), "meter.mix/out0");
-        let graph = track_graph(2, 2).unwrap();
+        let graph = track_graph(2).unwrap();
         let members = graph["members"].as_array().expect("members");
         let surface = graph["surface"].as_object().expect("a surface");
         for tap in Tap::ALL {
@@ -2321,9 +2242,8 @@ mod tests {
     fn every_strip_answers_the_same_four_ports() {
         for graph in [
             clip_graph(1, 2).unwrap(),
-            track_graph(2, 2).unwrap(),
-            track_graph(1, 2).unwrap(),
-            track_graph(2, 1).unwrap(),
+            track_graph(2).unwrap(),
+            track_graph(1).unwrap(),
             multitrack_graph(2).unwrap(),
         ] {
             let surface = graph["surface"].as_object().expect("a surface");
@@ -2340,7 +2260,7 @@ mod tests {
     #[test]
     fn a_track_and_a_master_past_stereo_play() {
         assert!(strip_def(6, 6).is_ok());
-        assert!(track_graph(6, 2).is_ok());
+        assert!(track_graph(6).is_ok());
         let err = strip_def(MAX_TRACK_CHANNELS + 1, 2).unwrap_err();
         assert!(err.contains("1 to 8"), "it says the limit: {err}");
         assert!(
@@ -2350,11 +2270,11 @@ mod tests {
         assert!(multitrack_graph(6).is_ok());
         assert_eq!(way_out(2, 6), route_name(2, 6));
         assert_eq!(way_out(1, 6), strip_name(1, 6), "a pan");
-        let track = track_graph(1, 6).unwrap();
-        assert_eq!(
-            track["surface"][PAN],
-            json!([{"member": 1, "control": PAN}])
-        );
+        assert!(way_out_pans(1, 6) && !way_out_pans(1, 1) && !way_out_pans(2, 6));
+        for (from, to) in [(1, 1), (1, 6), (2, 1), (2, 2), (2, 6), (6, 2), (6, 6)] {
+            let def = way_out_def(from, to).unwrap();
+            assert_eq!(def["name"], json!(way_out(from, to)));
+        }
         assert!(defs_for(&[(2, 2)], 4).is_ok(), "a quad master");
         // **where each of the master's channels goes is a port of its graph**
         let graph = multitrack_graph(6).unwrap();
@@ -2406,7 +2326,7 @@ mod tests {
             4,
             "three channels summed on each side"
         );
-        let track = track_graph(6, 2).unwrap();
+        let track = track_graph(6).unwrap();
         let surface = track["surface"].as_object().unwrap();
         for channel in 0..6 {
             assert!(
@@ -2414,8 +2334,7 @@ mod tests {
                 "meter/out{channel}"
             );
         }
-        let way_out = &track["members"][1]["def"];
-        assert_eq!(way_out, &json!(route_name(6, 2)));
+        assert_eq!(way_out(6, 2), route_name(6, 2));
     }
 
     /// **A mono source on a stereo strip is panned, not copied.** The same

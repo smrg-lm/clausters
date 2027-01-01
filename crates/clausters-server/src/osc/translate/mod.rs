@@ -320,6 +320,9 @@ pub struct CmdTranslator {
     pub(crate) control_buses: Option<crate::dsp::ControlBuses>,
     compensation_report: crate::dsp::compensation::Report,
     compensation_dirty: bool,
+    /// The groups a sort was asked of while [`CmdTranslator::sort_once`] holds
+    /// them, in the order they were; `None` where a sort is done as asked.
+    unsorted: Option<Vec<i32>>,
     /// The mirror's revision the current plan was built from; `None` before
     /// the first.
     compensation_revision: Option<u64>,
@@ -568,6 +571,7 @@ impl CmdTranslator {
             control_buses: None,
             compensation_report: Default::default(),
             compensation_dirty: false,
+            unsorted: None,
             compensation_revision: None,
             sample_rate,
             generators: crate::dsp::rand::Generators::seeded(
@@ -1148,6 +1152,12 @@ impl CmdTranslator {
     /// node freed may have been on a cycle.
     fn resort_from(&mut self, group: Option<i32>, cmds: &mut Vec<Cmd>) {
         let Some(mut group) = group else { return };
+        if let Some(unsorted) = &mut self.unsorted {
+            if !unsorted.contains(&group) {
+                unsorted.push(group);
+            }
+            return;
+        }
         loop {
             if self.mirror.is_auto_group(group)
                 && let Some(order) = self.mirror.sorted_children(group)
@@ -1159,6 +1169,23 @@ impl CmdTranslator {
                 None => break,
             }
         }
+    }
+
+    /// **Does `change` and sorts after it**, what it touched and no more than
+    /// once each: a sort in between would be one of nodes half connected, and
+    /// the units of a cycle keep the order the last sort left them in.
+    fn sort_once<T>(
+        &mut self,
+        cmds: &mut Vec<Cmd>,
+        change: impl FnOnce(&mut Self, &mut Vec<Cmd>) -> T,
+    ) -> T {
+        let outer = self.unsorted.replace(Vec::new());
+        let done = change(self, cmds);
+        let held = std::mem::replace(&mut self.unsorted, outer);
+        for group in held.unwrap_or_default() {
+            self.resort_from(Some(group), cmds);
+        }
+        done
     }
 
     /// Puts the children of `group` in `order`, in the engine and in the mirror.
@@ -1367,18 +1394,10 @@ impl CmdTranslator {
         let Some(OscType::Int(id)) = msg.args.first() else {
             return Err("expected: id, then control/bus pairs".into());
         };
-        let pairs = &msg.args[1..];
-        self.for_each_target(*id, cmds, |of, writes| {
-            for pair in pairs.chunks(2) {
-                if let (Some(index), Some(bus)) = (
-                    control_key(&pair[0], of.def),
-                    pair.get(1).and_then(int_value),
-                ) {
-                    writes.push(ControlWrite::Map { index, bus, audio });
-                }
-            }
-            Ok(())
-        })
+        let pairs: Vec<(Control, i32)> = (msg.args[1..].as_chunks::<2>().0.iter())
+            .filter_map(|[control, bus]| Some((Control::of(control)?, int_value(bus)?)))
+            .collect();
+        self.map_node(*id, &pairs, audio, cmds)
     }
 
     /// `/node_setRange nodeID [ctrl numControls val...]...`: like `/node_set`, but each
@@ -2265,9 +2284,7 @@ impl CmdTranslator {
                 let pairs = int_rows(&msg.args, "expected int (groupID, mode) pairs")?;
                 self.all_or_none(pairs.len(), |t| {
                     for [id, mode] in pairs {
-                        let parallel = mode != 0;
-                        t.mirror.set_parallel(id, parallel)?;
-                        cmds.push(Cmd::SetGroupParallel { id, parallel });
+                        t.parallel_group(id, mode != 0, cmds)?;
                     }
                     Ok(())
                 })

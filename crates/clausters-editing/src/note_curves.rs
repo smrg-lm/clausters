@@ -512,6 +512,7 @@ impl NoteCurves {
                 parent: parent.to_string(),
                 graph: name.to_string(),
                 ports: Ports::new(),
+                name: None,
             });
             self.channels
                 .insert(channel.key.clone(), (name.to_string(), generation));

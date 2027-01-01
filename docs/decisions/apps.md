@@ -3622,3 +3622,35 @@ of the files a take reads, and a render writes one in any of them.
   multitrack stays in 32-bit float at the rate it plays at.
 - **24 bits and more take no dither**, since a step of theirs is under the noise
   of any converter.
+
+## A connection is a node of its destination (2027-01-01)
+
+A track's output and its sends were nodes of the track: its graph ended in a
+node as wide as the master, and each send was a slot of it that wrote the bus of
+the session it went to. It is where a mixer's drawing puts them, and it cost
+twice.
+
+- **Tracks that shared a destination could not run side by side.** The engine
+  runs two children of a parallel group at once only where neither writes a bus
+  the other touches, and two tracks sending to one reverb both wrote its bus.
+  One shared reverb, or one group, put every track in series: with twelve heavy
+  tracks the audio thread went from 35 % of its period to 65 % with every worker
+  idle. With the sends in a group of the bus they go into it is 34 %.
+- **Another width of the master was another graph for every track**, so changing
+  it made the whole multitrack again, its clips and readers included.
+
+Weighed against it: summing in the engine (each unit onto a bus of its own,
+added after the stage), which hides the cost of a bus per writer and would
+apply to every graph of every program for the sake of one; and a private bus a
+send, summed by its destination, which adds a bus and a node a send and gives
+nothing the destination's own group does not.
+
+- **The order is the server's**, by the buses each child of the tracks' group
+  touches: a track, then the group of the bus it feeds, then the track that
+  reads it. A loop opens at the read that hears the last block, which every
+  track fed by a bus has.
+- **The master stays outside that group**, since a stop freezes the group and
+  the master has to go on running for its meter to fall.
+- **The pan of a mono track is its connection's**, where there is a second
+  channel to pan over. A stereo track's balance is its strip's alone; its output
+  to a bus applied it again, which was a programming error and went with this.
