@@ -112,7 +112,7 @@ With each client's clock also made on the master's sample clock, the shared bar 
 
 ### Trying it
 
-The {{alt `transport/sync.py` || `transport/sync.html`}} example (see [Examples](examples.md)) sets a transport, has two independent clients join it on the sample clock, and shows them landing on the same bar. The check it makes, the same next-bar sample computed by both from public state alone, is the worked example of [Transport](transport.md#a-worked-example-two-clients-one-bar).
+The {{alt `transport/shared.py` || `transport/shared.html`}} example (see [Examples](examples.md)) sets a transport, has two independent clients join it on the sample clock, and shows them landing on the same bar. The check it makes, the same next-bar sample computed by both from public state alone, is the worked example of [Transport](transport.md#a-worked-example-two-clients-one-bar).
 
 ## Reference is independent of destination
 
@@ -145,7 +145,7 @@ MIDI output never uses the sample clock. A `MidiServer` writing a score keeps it
 
 ### An MPE zone as the destination
 
-{{alt `MidiServer(zone=15)` || `new MidiServer({ zone: 15 })`}} makes the destination an **MPE zone** — the lower one, master channel 0, unless `upper`. The RPN that declares it goes out first, and each note goes on a member channel of its own, preceded by its expression: the event's `bend` in semitones (through `{{api bend_range}}`, 48 by default), its `press` (the pressure) and its `slide` (the timbre), 0..1 — the controls a server's zone names, so one pattern plays either end. So three notes of one chord can be bent, pressed and coloured apart, which one channel cannot say. The channel is chosen by the shared crate's assigner (a free member first, else the one held longest), the same rule on every end. A server plays a zone the same way when one is bound with `{{api Server.midi_bind_zone}}`; `crates/clausters-server/examples/midi_mpe.py` does both.
+{{alt `MidiServer(zone=15)` || `new MidiServer({ zone: 15 })`}} makes the destination an **MPE zone** — the lower one, master channel 0, unless `upper`. The RPN that declares it goes out first, and each note goes on a member channel of its own, preceded by its expression: the event's `bend` in semitones (through `{{api bend_range}}`, 48 by default), its `press` (the pressure) and its `slide` (the timbre), 0..1 — the controls a server's zone names, so one pattern plays either end. So three notes of one chord can be bent, pressed and coloured apart, which one channel cannot say. The channel is chosen by the shared crate's assigner (a free member first, else the one held longest), the same rule on every end. A server plays a zone the same way when one is bound with `{{api Server.midi_bind_zone}}`; {{alt `io/midi.py` || `io/midi.html`}} does both.
 
 ## The API, at a glance
 

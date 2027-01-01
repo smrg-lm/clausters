@@ -139,7 +139,7 @@ Cargo feature: every build has both clocks and both queues.
 
   **What it does not take, named so it is not read as included.** A locate does **not** re-arm the transport scheduling queue: jumping backwards over `/sched_atTransport` entries does not make them fall due again, and jumping forwards does not skip them, because that queue is on the elapsed axis by the decision above. Re-arming a queue on a jumping axis is genuine DAW behaviour and a milestone of its own. **T2 is likely dragged in**: a position in samples crosses exactly the beats↔samples conversion whose origin T2 says is still read on the device axis, so where those two meet is settled here or T2 is closed first — decided when this is started, not now.
 
-  **What shipped** *(2026-08-16)*. `PiecePosition` and `PositionAnchor` in `server::clock_axis`, beside the two clocks and typed for the same reason; `Cmd::TransportLocate` and `Cmd::TransportLoop` reaching the audio thread, the first applied at the sample it lands on (the engine grew a `cursor` for that, the precision `frozen_total` already had); the block cut at a loop's wrap, with a wrap on the boundary belonging to *that* block because the position published at a block's end is what the next block's first sample plays; `TransportCtx` on `ProcessCtx`; the `TransportPos` UGen with its `offset`; `/transport_locateSample` and `/transport_loop` on the wire with three appended reply fields; ABI 7 → 8 with the position in the last of the reserved header space and both out-of-process readers following; the builders in Python and TypeScript, and `transport_pos` in the Python UGen vocabulary. The rationale is in `docs/decisions.md`, and `crates/clausters-server/examples/transport_seek.py` is the manual test — four one-second tones, so a seek, a pause and a loop are each audible the moment they happen.
+  **What shipped** *(2026-08-16)*. `PiecePosition` and `PositionAnchor` in `server::clock_axis`, beside the two clocks and typed for the same reason; `Cmd::TransportLocate` and `Cmd::TransportLoop` reaching the audio thread, the first applied at the sample it lands on (the engine grew a `cursor` for that, the precision `frozen_total` already had); the block cut at a loop's wrap, with a wrap on the boundary belonging to *that* block because the position published at a block's end is what the next block's first sample plays; `TransportCtx` on `ProcessCtx`; the `TransportPos` UGen with its `offset`; `/transport_locateSample` and `/transport_loop` on the wire with three appended reply fields; ABI 7 → 8 with the position in the last of the reserved header space and both out-of-process readers following; the builders in Python and TypeScript, and `transport_pos` in the Python UGen vocabulary. The rationale is in `docs/decisions.md`, and `clients/python/examples/transport/transport.py` is the manual test — four one-second tones, so a seek, a pause and a loop are each audible the moment they happen.
 
   **What it did not need, which is the finding.** T2 was named as likely dragged in and was not: the beats→samples conversion deliberately ignores `originSample`, because that origin anchors the beat grid on the *device* axis for phase-aligning clients while the **piece's own axis starts at its own 0**. Saying that out loud settled the conversion without touching the grid, so T2 stays exactly as open as it was and about exactly what it was about.
 
@@ -247,7 +247,7 @@ Cargo feature: every build has both clocks and both queues.
   `/gui_headClock "transport"` takes an optional id after the word, which
   parses because the word comes first. The multitrack and the host's monitor
   stay on transport 0. `docs/decisions.md` has the reasoning;
-  `crates/clausters-server/examples/transports.py` is the manual test, two takes one per side, each on
+  `clients/python/examples/transport/transport.py` is the manual test, two takes one per side, each on
   its own transport.
 
   **What it left open, closed the same day.** The head clock was one per host
@@ -355,7 +355,7 @@ Cargo feature: every build has both clocks and both queues.
   `replan`, and no client asks for a clock), the multitrack's notes regions
   are one lane in its tracks' group (`MultitrackPlayback::notes`, the editor's
   `notes` verb), core ABI 76. `docs/decisions.md` has the reasoning and
-  `crates/clausters-server/examples/event_lane.py` is the manual test.
+  `clients/python/examples/transport/transport.py` is the manual test.
 
 - ✅ **T9 — A lane plays MIDI** *(done 2026-09-29; opened 2026-09-29 by the user, out of
   `crates/clausters-apps/PLAN.md` `X3.10`: the server's lanes should carry
@@ -409,7 +409,7 @@ Cargo feature: every build has both clocks and both queues.
   `midi_expression`), so a lane's voice is the same command a live note-on
   makes. The lane's data is one type, `clausters_core::lane::LaneData`, which
   the crate writes and the server reads. `crates/clausters-server/tests/lanes.rs` has the MIDI cases
-  and `crates/clausters-server/examples/event_lane.py` plays the figure as MIDI too.
+  and `clients/python/examples/transport/transport.py` plays the figure as MIDI too.
 
 - ✅ **T10 — The server records MIDI** *(done 2026-12-24; opened 2026-09-29 by
   the user, moved out of `crates/clausters-apps/PLAN.md` `X3.10`: recording is
@@ -441,7 +441,7 @@ Open, not blocking:
   clock, and the premise was wrong.** Re-deriving it showed that a grid held
   through a governed pause cannot be the grid this command was made for.
   `/transport_set` leaves the transport stopped at 0, and clients phase-align
-  on the grid before anyone plays: `clients/python/examples/transport/sync.py` defines it,
+  on the grid before anyone plays: `clients/python/examples/transport/shared.py` defines it,
   binds a group and has two clients quantize onto it while the transport is
   stopped, and only then plays. A grid that held with the transport would hold
   those notes forever. So the grid is a **metronome**, and the "slide" this

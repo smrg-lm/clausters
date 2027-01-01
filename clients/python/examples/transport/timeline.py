@@ -1,92 +1,93 @@
 #!/usr/bin/env python3
-"""DAW-style transport over a timeline: play, locate, loop, pause, position.
+"""A timeline: items at their beats, played from anywhere.
 
-A `pbind` is a forward-only generator -- you cannot seek it. A `Timeline` is the
-opposite: an editable plan of timed items with random access by beat, and it
-plays itself -- `play(at=...)`, `locate(beat)`, `loop(start, end)`, `pause()`,
-`stop()` -- reporting a song `position`. No clock and no playhead are handled:
-the timeline plays on a clock of its own, with its own tempo map.
+A pattern goes forward and nowhere else: it is an algorithm, and its second note
+exists once the first one has. A `Timeline` is a **list** of items at beats, so
+it has what a tape has: a position, which can be moved, looped and held.
 
-This example writes a phrase into a timeline, edits it programmatically, then
-drives it live. Random access happens at the boundaries (play/locate/loop);
-between them the timeline just goes forward.
+- items added by hand, and a pattern put at a beat;
+- play, locate, loop, pause and stop;
+- an item changed while it plays;
+- the same timeline rendered to a file.
 
-`Session.live` boots an audio server if none is up, so this runs on its own:
+It boots its own server and needs an audio device. Run it cell by cell
+(``# %%``) or whole::
 
     python clients/python/examples/transport/timeline.py
-
-This file is organized as ``# %%`` cells (the VS Code / Jupyter convention).
-Stepping through it is how the transport controls are meant to be met: run a
-cell, hear where the timeline went.
 """
 
 # %%
+import pathlib
 import sys
 import time
 
-from clausters import Session
-from clausters.seq import Event, Timeline
+from clausters import Session, render
+from clausters.seq import Event, Timeline, pbind, pseq
+
+#: Where a run leaves its files: ``examples/out/``, which git ignores.
+OUT = pathlib.Path(__file__).resolve().parents[1] / "out"
+OUT.mkdir(exist_ok=True)
+
+session = Session.live().activate()
 
 # %% [markdown]
-# ## A phrase in a timeline, then edit it
-# Four notes half a beat apart, each at its beat: a static list of timed items,
-# so it can be edited by hand. Its ``tempo`` is the timeline's own: two beats a
-# second.
+# ## Items at beats
+# Four notes, half a beat apart, and an accent over the first. A pattern is an
+# item like any other: it starts at its beat and plays its events from there. The
+# tempo is the timeline's own, two beats a second here, and its length is the beat
+# of its last item.
 
 # %%
 timeline = Timeline(
-    [(0.5 * i, Event(instrument="default", degree=degree, dur=0.5, amp=0.2))
-     for i, degree in enumerate([0, 2, 4, 7])],
+    [(0.5 * i, Event(degree=degree, dur=0.5, amp=0.15)) for i, degree in enumerate([0, 2, 4, 7])],
     tempo=2.0,
 )
-timeline.add(0.0, Event(instrument="default", degree=7, dur=0.5, amp=0.3))  # an accent
-print(f"timeline: {len(timeline)} items over {timeline.duration()} beats")
+timeline.add(0.0, Event(degree=7, octave=6, dur=0.5, amp=0.15))
+timeline.add(2.0, pbind(degree=pseq([9, 7, 4, 2]), dur=0.5, amp=0.15))
+timeline.add(4.0, Event(degree=0, dur=1.0, amp=0.15))
+print(f"{len(timeline)} items, {timeline.duration():.0f} beats")
 
 # %% [markdown]
-# ## A session to play on
-
-# %%
-session = Session.live(latency=0.1).activate()
-
-# %% [markdown]
-# ## Play from the top
+# ## Play, and locate
+# `locate` while it plays goes on from the new beat.
 
 # %%
 timeline.play(at=0.0)
 time.sleep(1.2)
-print(f"position after ~1.2 s: beat {timeline.position():.2f}")
-
-# %% [markdown]
-# ## Locate
-# Seek to beat 1.0 and keep playing from there -- the random access a generator
-# could never do.
-
-# %%
+print(f"after 1.2 s, beat {timeline.position():.2f}")
 timeline.locate(1.0)
-print("located to beat 1.0")
 time.sleep(1.0)
+print(f"a second after locating to beat 1, beat {timeline.position():.2f}")
 
 # %% [markdown]
-# ## Loop the first two beats
+# ## Loop, pause, stop
+# The loop is a span of beats. `pause` holds the position where it is; `stop`
+# goes back to where the last `play` started. What is added while it plays is
+# heard the next time its beat comes.
 
 # %%
 timeline.loop(0.0, 2.0).play(at=0.0)
-print("looping [0, 2)")
-time.sleep(3.0)
-
-# %% [markdown]
-# ## Pause, then stop
-# `pause` holds the position; `stop` goes back to where the last `play` started.
-
-# %%
+time.sleep(2.0)
+timeline.add(1.75, Event(degree=11, dur=0.25, amp=0.15))
+print("looping two beats, with one note more from the third pass on")
+time.sleep(1.7)
 timeline.pause()
 print(f"paused at beat {timeline.position():.2f}")
 timeline.stop()
-print(f"stopped, back at beat {timeline.position():.2f}")
+print(f"stopped, at beat {timeline.position():.2f}")
+timeline.unloop()
+
+# %% [markdown]
+# ## Rendered
+# A list of items that plays is also one that renders, offline, whatever is
+# playing here.
+
+# %%
+stats = render(timeline, tail=0.5, path=OUT / "timeline.wav")
+print(f"timeline.wav: {stats.duration:.2f} s, peak {max(stats.peak):.3f}")
 
 # %%
 if __name__ == "__main__" and not hasattr(sys, "ps1"):
     session.close()
-    print("done")
 else:
-    print("up - timeline.play(at=0), timeline.locate(b), session.close() to end")
+    print("up - timeline.play(at=0.0), timeline.locate(1.0), session.close() to end")

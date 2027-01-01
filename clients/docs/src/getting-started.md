@@ -296,11 +296,11 @@ The same page drives a native server through the other factory, `(await Session.
 
 ## Play a sound
 
-The examples are the same ideas as {{alt *scripts*, so they can run unattended: they wrap the code in functions and drive the clock for a fixed time || *pages*, each with the controls to drive it}}. Three paths, the same code shape — they differ only in the session factory. **Embedded** runs the whole server inside the {{alt Python process (the bundled library) || tab}}; nothing to start:
+The examples are the same ideas, each {{alt a file of `# %%` cells: an editor runs them one at a time, and `python` runs them all || a page of cells, each with the button that runs it}}. Three paths, the same code shape — they differ only in the session factory. **Embedded** runs the whole server inside the {{alt Python process (the bundled library) || tab}}; nothing to start:
 
 <!-- python -->
 ```sh
-python clients/python/examples/io/embedded.py
+python clients/python/examples/io/servers.py
 ```
 <!-- /python -->
 
@@ -329,7 +329,7 @@ http://localhost:8000/examples/buffers/render.html
 <!-- python -->
 ```sh
 clausters                                    # start the standalone server (its own process)
-python clients/python/examples/io/live_udp.py   # in another shell
+python clients/python/examples/basics/hello_note.py   # in another shell
 ```
 <!-- /python -->
 

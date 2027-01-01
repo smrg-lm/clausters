@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>clausters: MIDI</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <!--
+      The web twin of clients/python/examples/io/midi.py, call for call. A browser
+      gives a page the ports there are and lets it make none, so the last cell asks
+      for one where the script opens its own.
+
+      Build the package (./build.sh), serve clients/web and open
+      /examples/io/midi.html.
+    -->
+    <script type="module">
+      import {
+        Group, MidiFunc, Session, Synth, seq,
+      } from "../../dist/index.js";
+      import { MidiReceiver, MidiServer } from "../../dist/base/index.js";
+      import { opfs, requestMidiPorts } from "../../dist/page.js";
+      import { cell, log, page, wait } from "../cells.js";
+
+      page("MIDI: a pattern to a file, a file to a sound, a keyboard to the server", `
+      <p>A pattern does not know what plays it. Against a server its events are synths; against
+      a <code>MidiServer</code> they are the notes of a file or of a port. In the other
+      direction, the server takes MIDI itself: a channel <b>bound</b> to a def plays it,
+      polyphonic, without a message through here.</p>
+      <p>With no keyboard at hand, the third part sends the server what one would.</p>`);
+
+      let session = null;
+      let server = null;
+      let midi = null;
+
+      cell("A session", "", async () => {
+        session = (await Session.embed()).activate();
+        session.clock.setTempo(2.0);
+        session.start();
+        server = session.server;
+      });
+
+      const phrase = seq.pbind({
+        degree: seq.pseq([0, 2, 4, 7, 9, 7, 4, 2]),
+        dur: seq.pseq([0.5, 0.25, 0.25], 3),
+        amp: seq.pwhite(0.15, 0.3),
+        legato: 0.9,
+      });
+
+      // Every pattern played into one MIDI score.
+      async function asMidi(patterns, options = {}) {
+        const into = new MidiServer(options);
+        const clock = (await Session.nrt()).clock;
+        clock.setTempo(2.0);
+        for (const pattern of patterns) pattern.play(clock, into);
+        clock.render();
+        return into;
+      }
+
+      cell("A pattern as a file", `
+      <p>The pattern is the one that would play live. A <code>MidiServer</code> of its own keeps
+      what it is given as a score, and the clock of an offline session goes through the pattern
+      without waiting. The name of the instrument says nothing to MIDI; its notes, their lengths
+      and their velocities are what is written.</p>`,
+      async () => {
+        midi = await asMidi([phrase]);
+        await opfs.makeDirectory("out");
+        await midi.write("out/phrase.mid");
+        await midi.write("out/phrase.midiclip", { fmt: "clip" });
+        log(`phrase.mid and phrase.midiclip: ${midi.score.events.length} messages`);
+      });
+
+      cell("A file as events", `
+      <p>A MIDI file is read as a sequence of events, which plays like any other: here with the
+      default instrument, and up a fifth.</p>`,
+      async () => {
+        const take = seq.EventSequence.fromSmf(await opfs.readFile("out/phrase.mid"));
+        for (const event of take.events) event.set("midinote", Number(event.get("midinote")) + 7);
+        log(`${take.events.length} notes read`);
+        session.play(take);
+        await wait(2.0);
+      });
+
+      // The messages of a score, each at its beat, sent as a keyboard sends them.
+      function* fingers(from) {
+        let beat = 0.0;
+        for (const [at, [status, key, value]] of from.score.sorted()) {
+          if (at > beat) {
+            yield at - beat;
+            beat = at;
+          }
+          server.midiUmp(0x2000_0000 | status << 16 | key << 8 | value);
+        }
+      }
+
+      cell("A channel bound to an instrument", `
+      <p>From here on, notes on channel 0 play <code>default</code>, a voice each. With a
+      keyboard on a port of a native server this is all there is to do. The messages sent here
+      with <code>midiUmp</code>, a word of 32 bits for each, are what it would send.</p>
+      <p>The server can record what comes in while its transport plays, and writes the file
+      itself.</p>`,
+      async () => {
+        server.midiBind(0, "default");
+        const rolling = new Group();
+        await server.transportGroup(rolling);
+        await server.midiRecord(1);
+        await server.transportPlay();
+        session.play(fingers(midi));
+        await wait(2.0);
+        await server.midiRecordStop(1, "out/played.mid", { tempo: 2.0 });
+        await server.transportStop();
+        server.midiUnbind(0);
+        const played = seq.EventSequence.fromSmf(await opfs.readFile("out/played.mid"));
+        log(`played.mid: ${played.events.length} notes recorded`);
+      });
+
+      cell("Each note on its own: MPE", `
+      <p>A bend moves a whole channel, and so a whole keyboard. In an <b>MPE zone</b> each note
+      has a channel to itself, and with it its bend, its pressure and its slide.
+      <code>new MidiServer({ zone: 15 })</code> writes one, from the keys <code>bend</code> (in
+      semitones), <code>press</code> and <code>slide</code> of each event;
+      <code>midiBindZone</code> is the server's end.</p>
+      <p>The chord is heard twice: with the outer notes a quarter tone apart, and in
+      tune.</p>`,
+      async () => {
+        server.midiBindZone(0, 15, "default");
+        const chord = await asMidi([[64, 0.5], [67, -0.5], [71, 0.0]].map(([note, bend]) =>
+          seq.pbind({
+            midinote: seq.pseq([note, note]), dur: 2.0, legato: 0.9, amp: 0.15,
+            bend: seq.pseq([bend, 0.0]),
+          })), { zone: 15 });
+        session.play(fingers(chord));
+        await wait(2.5);
+        server.midiUnbind(0);
+      });
+
+      let keyboard = null;
+
+      cell("The ports of this machine", `
+      <p><code>MidiReceiver</code> listens to one of the ports the browser gives the page, and a
+      <code>MidiFunc</code> is called for each message of a kind. This is the way for what the
+      server cannot decide by itself: here, each note plays a fifth. Run the cell again after
+      plugging a keyboard in.</p>`,
+      async () => {
+        const voices = new Map();
+
+        function noteOn(message) {
+          const freq = 440.0 * 2.0 ** ((message.note - 69) / 12.0);
+          const amp = message.velocity / 127.0 * 0.2;
+          voices.set(message.note, [1.0, 1.5].map((ratio) =>
+            new Synth("default", { freq: freq * ratio, amp }, { server })));
+        }
+
+        function noteOff(message) {
+          for (const voice of voices.get(message.note) ?? []) voice.set({ gate: 0.0 });
+          voices.delete(message.note);
+        }
+
+        try {
+          keyboard = new MidiReceiver({ access: await requestMidiPorts() });
+          await keyboard.start();
+        } catch (e) {
+          log(`no MIDI port for this page: ${e.message}`);
+          return;
+        }
+        new MidiFunc(noteOn, "note_on", { recv: keyboard });
+        new MidiFunc(noteOff, "note_off", { recv: keyboard });
+        log(`listening on the port "${keyboard.port}"`);
+      });
+    </script>
+  </body>
+</html>

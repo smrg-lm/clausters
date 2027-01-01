@@ -266,12 +266,12 @@ new OscFunc(onTransport, "/transport_query.reply", { recv: server.receiver });
 ## Examples
 
 <!-- python -->
-- **`osc_responder.py`** — the client as an OSC hub: relay incoming `/note` to the server, and re-align on a `/transport_query.reply` push. Runs against a live server, self-feeding a few messages to demonstrate.
-- **`midi_responder.py`** — a `MidiFunc` turning a MIDI keyboard into synths on the server.
+- **`io/osc.py`** — a def that reports its onsets, what the server tells of its nodes and its transport, notes another program asks for, and cues sent to it.
+- **`io/midi.py`** — a pattern as a MIDI file and back, a channel bound to an instrument, an MPE zone, and a `MidiFunc` on a port of its own.
 <!-- /python -->
 <!-- web -->
-- **`io/responders.html`** — a def reports its own onsets with `SendReply`, a responder answers each one with a synth, two more keep the count of what is alive, and one re-aligns on a `/transport_query.reply` push.
-- **`io/midi-responder.html`** — a `MidiFunc` turning a MIDI keyboard into synths on the in-page engine.
+- **`io/osc.html`** — a def that reports its onsets, each answered with a note, and what the server tells of its nodes and its transport.
+- **`io/midi.html`** — a pattern as a MIDI file and back, a channel bound to an instrument, an MPE zone, and a `MidiFunc` on a port the browser gives.
 <!-- /web -->
 
 See [Examples](examples.md).

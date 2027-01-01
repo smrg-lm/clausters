@@ -39,8 +39,10 @@ EXAMPLES = ROOT / "clients" / "python" / "examples"
 WORK = ROOT / "target" / "examples"
 CARD = ROOT / ".agents" / "skills" / "app-exploration"
 #: An error a thread of the example, the host or the server printed and
-#: nothing raised in the script's own.
-FAULT = re.compile(r"^(Traceback \(most recent|Exception in thread|thread '.*' panicked)", re.M)
+#: nothing raised in the script's own, and the client's word at the end that
+#: routines were left on a clock nobody started: what they play was not heard.
+FAULT = re.compile(r"^(Traceback \(most recent|Exception in thread|thread '.*' panicked"
+                   r"|clausters: this program ends with routines queued)", re.M)
 
 
 def ports(count: int) -> "list[int]":

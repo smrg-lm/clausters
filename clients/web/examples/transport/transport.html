@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>clausters: transport</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <!--
+      The web twin of clients/python/examples/transport/transport.py, call for call.
+
+      Build the package (./build.sh), serve clients/web and open
+      /examples/transport/transport.html.
+    -->
+    <script type="module">
+      import { Buffer, Event, Group, Routine, Session, Synth, SynthDef } from "../../dist/index.js";
+      import { DoneAction, Env, control, envGen, out } from "../../dist/defs/index.js";
+      import { pan2, rlpf, transportBufRd, whiteNoise } from "../../dist/defs/ugens/index.js";
+      import { cell, log, page, wait } from "../cells.js";
+
+      page("The server's transport: one position that takes, notes and sounds obey", `
+      <p>A player of a buffer carries its own position, so moving it means starting it again. A
+      <b>transport</b> keeps the position in the engine, and what is made to follow it is where
+      the transport is: a take read by <code>transportBufRd</code>, the notes of an event lane,
+      or a whole group, which stops with it.</p>`);
+
+      const TONES = [440.0, 554.37, 659.26, 880.0];
+      let session = null;
+      let server = null;
+      let SR = 48000;
+      let take = null;
+      let transport = null;
+      let governed = null;
+
+      // A second of each tone, faded at its ends: a join with a step would click.
+      function tones(ratio) {
+        const fade = Math.trunc(0.01 * SR);
+        return TONES.flatMap((freq) => Array.from({ length: SR }, (_, i) =>
+          0.2 * Math.min(1.0, i / fade, (SR - i) / fade)
+            * Math.sin(2.0 * Math.PI * freq * ratio * i / SR)));
+      }
+
+      // The position the engine has reached, in seconds.
+      async function where(what, of = transport) {
+        const at = (await of.state()).positionSample / SR;
+        log(`${at.toFixed(2)} s  ${what}`);
+      }
+
+      cell("A take that follows", `
+      <p>Four tones of a second each, so a move is heard as another tone. The reader has no
+      position and no loop of its own: both are the transport's.</p>
+      <p>A transport <b>governs</b> a group, and what it stops is what is in it. Governing the
+      root would stop everything the server plays.</p>`,
+      async () => {
+        session = (await Session.embed({ latency: 0.1 })).activate();
+        server = session.server;
+        SR = (await server.queryInfo()).nominalSampleRate;
+
+        await new SynthDef("follower", out(control("out", 0.0),
+          transportBufRd(control("bufnum", 0.0), 0.0))).send();
+        take = await Buffer.alloc(TONES.length * SR, 1);
+        await take.setSamples(tones(1.0));
+
+        transport = server.transportAt(0);
+        governed = new Group();
+        new Synth("follower", { bufnum: take.bufnum }, { target: governed });
+        await transport.group(governed);
+
+        await transport.locate(0.0);
+        await transport.play();
+        await wait(1.2);
+        await where("played from the start");
+        await transport.locate(2.5);
+        await wait(0.4);
+        await where("moved into the third tone");
+        await transport.pause();
+        await wait(0.5);
+        await where("held, in silence");
+        await transport.play();
+        await wait(0.5);
+        await where("went on from there");
+      });
+
+      cell("Its loop", `
+      <p>A loop is a span of the position. Its end is not played, so the second tone joins its
+      own start with no frame twice.</p>`,
+      async () => {
+        await transport.loop(1.0, 2.0);
+        await transport.locate(1.0);
+        await wait(2.5);
+        await where("looping the second tone");
+        await transport.unloop();
+        await wait(0.8);
+        await where("the loop off: past its end");
+        await transport.pause();
+        governed.free();
+      });
+
+      cell("An event lane", `
+      <p>A lane is a list of notes at samples of the position. The engine plays them, so a
+      locate or a loop plays them again with nothing sent from here.</p>
+      <p>Its notes are made in a group the transport does <b>not</b> govern: a stop releases
+      them, and the releases are heard.</p>`,
+      async () => {
+        const LANE = 7;
+        const BEAT = SR / 2;
+
+        // One note a beat: start, end, def, controls, and how it ends.
+        const figure = (ratio) => ({
+          notes: TONES.map((freq, i) => [i * BEAT, Math.trunc((i + 0.8) * BEAT), "default",
+            { freq: freq * ratio, amp: 0.15 }, "gate"]),
+        });
+
+        governed = new Group();
+        const voices = new Group();
+        await transport.group(governed);
+        await transport.laneNew(LANE, voices);
+        await server.laneSet(LANE, figure(1.0));
+        await transport.locate(0.0);
+        await transport.play();
+        await wait(2.0);
+        log("the figure, once; now its first half, looped");
+        await transport.loop(0.0, 1.0);
+        await transport.locate(0.0);
+        await wait(2.0);
+        log("new notes in the middle of the loop: a fifth up from the next one on");
+        await server.laneSet(LANE, figure(1.5));
+        await wait(2.0);
+        await transport.unloop();
+        await transport.pause();
+        await wait(0.4);
+        await server.laneFree(LANE);
+        voices.free();
+        governed.free();
+      });
+
+      cell("Two transports", `
+      <p>A server has several, each with its group, its position and its loop. The take is on
+      the left, and another one, a fifth up, on the right.</p>`,
+      async () => {
+        const other = server.transportNew();
+        const upper = await Buffer.alloc(TONES.length * SR, 1);
+        await upper.setSamples(tones(1.5));
+
+        const stages = [];
+        for (const [each, buffer, side] of [[transport, take, 0.0], [other, upper, 1.0]]) {
+          const stage = new Group();
+          new Synth("follower", { bufnum: buffer.bufnum, out: side }, { target: stage });
+          await each.group(stage);
+          await each.locate(0.0);
+          await each.play();
+          stages.push(stage);
+        }
+        await wait(1.2);
+        await other.pause();
+        await wait(0.6);
+        await where("the left went on");
+        await where("the right was held", other);
+        await other.play(3.0);
+        await wait(0.6);
+        await where("the right, from its fourth tone", other);
+        await transport.pause();
+        await other.pause();
+        for (const stage of stages) stage.free();
+        await other.free();
+      });
+
+      cell("Freeze", `
+      <p>A cloud of grains drawn as it goes has no beat to come back to: started again it would
+      be another one. Stopping the transport that governs it <b>freezes</b> every grain in the
+      middle of its envelope, and playing goes on from that sample. The clock of the routine
+      that makes the grains is frozen with it.</p>
+      <p>A transport with no group governs nothing, and lets go of what it had.</p>`,
+      async () => {
+        const freq = control("freq", 800.0);
+        const grain = rlpf(whiteNoise(), freq, { rq: 0.1 }).mul(envGen(Env.perc(0.01, 1.0),
+          { timeScale: control("dur", 0.4), doneAction: DoneAction.FREE_SELF }));
+        await new SynthDef("grain",
+          out(0.0, pan2(grain.mul(control("amp", 0.3)), control("pan", 0.0)))).send();
+        await server.sync();
+
+        const cloud = new Group();
+        await transport.group(cloud);
+
+        function* texture() {
+          for (let i = 0; ; i++) {
+            new Event({
+              instrument: "grain", target: cloud.id, freq: 500.0 + 110.0 * (i % 7),
+              pan: 0.25 * (i % 7) - 0.75, dur: 0.6,
+            }).play();
+            yield 0.2;
+          }
+        }
+
+        session.start();
+        await transport.play();
+        const grains = new Routine(texture).play();
+        await wait(2.0);
+        session.clock.freeze();
+        await transport.pause();
+        const held = (await server.transportState()).transportSample;
+        await wait(1.0);
+        const still = (await server.transportState()).transportSample;
+        log(`frozen at sample ${held}; a second later, ${still}`);
+        await transport.play();
+        session.clock.thaw();
+        await wait(2.0);
+        grains.stop();
+        await wait(0.6);
+        await transport.group(null);
+        cloud.free();
+        session.close();
+      });
+    </script>
+  </body>
+</html>

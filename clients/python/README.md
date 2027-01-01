@@ -305,7 +305,7 @@ else needed in the venv.)
 pytest -q clients/python                             # a) the client suite
 clausters --help | head -1                           # b) server binary on PATH
 clausters-gui --help | head -1                       #    visual server on PATH
-python clients/python/examples/io/embedded.py        # c) sound with nothing to start
+python clients/python/examples/io/servers.py        # c) sound with nothing to start
 python clients/python/examples/views/editor.py       # d) client launches server + GUI
 clausters-editor                                     # e) the editor, on this venv
 ```

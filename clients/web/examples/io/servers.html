@@ -3,142 +3,79 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>clausters: two servers, and the verbs that reach one</title>
+    <title>clausters: servers</title>
     <link rel="icon" href="data:," />
-    <style>
-      html, body { margin: 0; min-height: 100%; background: #0d0d12;
-                   color: #dddddd; font-family: system-ui, sans-serif; }
-      main { padding: 16px; display: flex; flex-direction: column; gap: 12px;
-             align-items: flex-start; max-width: 46rem; }
-      #note { font-size: 13px; line-height: 1.5; }
-      button { font: inherit; padding: 4px 10px; }
-      pre { background: #1a1a22; padding: 8px 12px; font-size: 12px;
-            white-space: pre-wrap; align-self: stretch; max-height: 16rem;
-            overflow-y: auto; }
-      .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-    </style>
   </head>
   <body>
-    <main>
-      <div id="note">Two servers side by side, and the pair of verbs that reach
-one.
-
-A <code>Server</code> is a handle over a carrier, and the carrier says what
-bringing it up means. <b><code>boot</code></b> is for a server that is
-<b>not there yet</b>: it starts what the carrier points at and owns it, so
-<code>quit</code> stops it. <b><code>attach</code></b> is for one
-<b>already running</b> -- it verifies that someone answers, reconciles this
-handle's allocators with the real server's capacities, and takes no ownership:
-<code>close</code> lets go and leaves it standing.
-
-Two engines run here, each its own <code>AudioContext</code> and its own node,
-bus and buffer space, and you will <b>hear</b> both -- a fifth, one note from
-each.</div>
-
-      <div class="row">
-        <button id="run">boot both</button>
-        <button id="attach" disabled>attach a second handle to b</button>
-        <button id="freeall" disabled>b: free every node</button>
-        <button id="stopboth" disabled>stop both</button>
-      </div>
-      <pre id="log"></pre>
-    </main>
-
     <!--
-      The web sibling of clients/python/examples/io/servers.py, call for call:
-      two servers, a note on each, a second handle attached to the second one,
-      the reconciled allocators, `freeAll` heard as the fifth dropping to a
-      single note, and the attached handle closing without taking the server
-      with it.
+      The web twin of clients/python/examples/io/servers.py, call for call. A tab has
+      no processes and no ports: each server it boots is an engine of its own, and
+      attaching is naming that engine.
 
-      The platform's difference is what "a second server" *is*. The script gives
-      each handle an address and boots a process there, and a second boot on a
-      busy port is refused; a tab has no ports and no processes, so a second
-      server is a second **engine**, which `boot` brings up on its own --
-      each its own AudioContext and its own id space. The refusal that follows
-      from an address is therefore not shown, and the two that are -- attach
-      verifying, and close leaving the server standing -- are.
-
-      Serve clients/web (the package root) and open /examples/io/servers.html.
-      Build it first: ./build.sh
+      Build the package (./build.sh), serve clients/web and open
+      /examples/io/servers.html.
     -->
     <script type="module">
-      import {
-        Server, play,
-      } from "../../dist/index.js";
+      import { Server, Session, play, seq } from "../../dist/index.js";
       import { sine } from "../../dist/defs/index.js";
+      import { cell, log, page, wait } from "../cells.js";
 
-      const $ = (id) => document.getElementById(id);
-      const log = (line) => {
-        $("log").textContent += line + "\n";
-        $("log").scrollTop = $("log").scrollHeight;
-      };
+      page("Where the server is: in this page, and one that is running already", `
+      <p>What plays is the same wherever the engine is; what changes is who starts it and who
+      stops it.</p>
+      <ul>
+      <li><b>embedded</b>: the page's engine, which ends with the session that started it;</li>
+      <li><b>booted</b>: one more engine, which this page starts and stops;</li>
+      <li><b>attached</b>: one that is running already, which the handle leaves running.</li>
+      </ul>
+      <p>A <code>Session</code> is a server with a clock, and <code>Session.embed</code> is the
+      first. The second half does it with <code>Server</code> alone, and has two of them at
+      once. A server in a process of its own is reached over a WebSocket, with
+      <code>new Server({ transport: "ws", url })</code>.</p>`);
 
-      const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+      const phrase = seq.pbind({ degree: seq.pseq([0, 2, 4, 7]), dur: 0.25, amp: 0.15 });
 
-      //: Long enough to hear each state before the next call changes it.
-      const PAUSE = 2000;
+      cell("In this page", `
+      <p>Nothing to start and no port. It ends with the session.</p>`,
+      async () => {
+        const session = await Session.embed();
+        session.play(phrase);
+        session.start();
+        await wait(1.3);
+        session.close();
+        log("played by an engine in this page");
+      });
 
-      let a = null, b = null, other = null, low = null;
+      let one = null;
+      let two = null;
 
-      async function run() {
-        $("run").disabled = true;
+      cell("Two at once", `
+      <p><code>boot</code> starts a server. Here are two, a fifth between them, each with an
+      engine of its own.</p>`,
+      async () => {
+        one = await new Server().boot();
+        two = await new Server().boot();
+        await play(sine(440.0).mul(0.1), { server: one });
+        await play(sine(660.0).mul(0.1), { server: two });
+        log("two servers, an engine each");
+        await wait(1.0);
+      });
 
-        // Two servers, side by side. Each `boot` brings up one this handle
-        // owns -- its own engine, its own node, bus and buffer space -- so the
-        // two share nothing and need no id share between them. The script's
-        // twin says the same thing with a port: `Server().boot()` and
-        // `Server(port=57130).boot()`.
-        a = await new Server().boot();
-        b = await new Server().boot();
-        log("a and b -> two servers, each with an engine of its own");
-
-        low = await play(sine(220.0).mul(0.12), { server: a });
-        await play(sine(330.0).mul(0.12), { server: b });
-        log("both servers sounding -- a fifth, one note from each");
-        for (const id of ["attach", "freeall", "stopboth"]) $(id).disabled = false;
-      }
-
-      $("run").onclick = () => run().catch((e) => log(`error: ${e}`));
-
-      $("attach").onclick = async () => {
-        // A second handle on b's carrier: it verifies, reconciles, and owns
-        // nothing.
-        // `b.engine` is b's address in this page, the way 57130 is in the
-        // script: a second handle pointed at it reaches the same server.
-        other = await new Server({ engine: b.engine })
-          .attach({ adoptDefault: false });
+      cell("Somebody else's", `
+      <p><code>attach</code> takes the one that is running and asks it what it has: its rate,
+      its channels, the nodes it can hold. Closing this handle leaves the server playing.</p>`,
+      async () => {
+        const other = await new Server({ engine: two.engine }).attach();
         const info = await other.queryInfo();
-        log(`attached to b: ${info.nominalSampleRate.toFixed(0)} Hz, `
-          + `${info.channels} ch, ${info.audioBuses} audio buses`);
-        log(`allocators reconciled to the real server: maxNodes=${other.sizing.maxNodes}`);
-        $("attach").disabled = true;
-      };
-
-      $("freeall").onclick = async () => {
-        (other ?? b).freeAll();
-        log("b freed every node: the fifth drops to a single note");
-        // Long enough to hear it, as the script waits before it closes.
-        await sleep(PAUSE);
-        if (other) {
-          other.close();
-          log("the attached handle closed, and b is still up: "
-            + `${(await b.queryInfo()) !== null}`);
-        }
-        $("freeall").disabled = true;
-      };
-
-      $("stopboth").onclick = async () => {
-        low.free();
-        await sleep(500);
-        // Each handle booted its engine, so closing it stops that engine --
-        // ownership, the same rule the script's `close` follows for the
-        // process it started.
-        a.close();
-        b.close();
-        log("both servers stopped");
-        $("stopboth").disabled = true;
-      };
+        log(`attached: ${info.nominalSampleRate.toFixed(0)} Hz, ${info.channels} channels, `
+          + `${info.maxNodes} nodes`);
+        other.freeAll();
+        await wait(1.0);
+        other.close();
+        log(`closed, and it is still there: ${(await two.status()).synths} synths`);
+        one.close();
+        two.close();
+      });
     </script>
   </body>
 </html>

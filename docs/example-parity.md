@@ -43,7 +43,6 @@ A pair is found by its path: `views/rulers.py` is `views/rulers.html`, with
 | `panels/standalone` | `panels/standalone.mjs` | the page beside it is not this example's other half: `standalone.html` is the counterpart of *running* `clausters-gui --standalone`, in a tab. Authoring a bundle is a node script's job, because a page never writes one |
 | `views/recording_mapped` | `views/recording.html` | the same three pictures, by the two data paths: the script's host **maps** the engine's memory and reads everything locally; the page's is sent the overview instead. That difference is the whole of both files, so they are one example |
 | `panels/applications` | `panels/applications.js` | both are evaluated a cell at a time in an editor, the script in the native editor and its twin in the editor's page, so the twin is a file of the page's session rather than a page of its own |
-| `io/osc_responder` | `io/responders.html` | the page is named for what it holds, since the other responder example a page can run (`io/midi-responder.html`) sits beside it |
 
 ## Examples with no twin
 
@@ -54,13 +53,10 @@ one. Each row says which.
 |---|---|
 | `basics/server_info` | half of it reads `/server_load` and `/server_profile`, whose whole content is time the server measured on itself, and an engine in a page cannot: it runs in an AudioWorklet, whose scope has no clock fine enough to time a block, so every `busy` is `null` there |
 | `editors/multitrack_file` | drives the GUI host as a **separate process** over the session's transport, which is what a page has instead of, not as well as: its host is a canvas in the same page |
-| `io/embedded` | the in-process embedded server through the bundled native library — the page's engine is that same server compiled to wasm, so every page is this example |
-| `io/live_udp` | a UDP socket to a server process; a tab has no UDP, and `io/servers.html` shows the same two-server split over its own carriers |
-| `io/osc_destination` | sends OSC to a **foreign** application over UDP; same reason |
 | `panels/files` | a delete that goes to the desktop's trash, which a page's storage does not have; the same element over that storage is the **OPFS** entry of every application's File menu |
 | `views/recording` | the stress-test form of the first of `views/recording.html`'s three pictures: a take count and a follow-block off the command line, so the same file is a demonstration and a load test. The picture itself is in the pair above |
 | `views/bulk` | maps a multi-gigabyte take through the bulk cache with an mmap; a page fetches ranges instead |
-| `basics/engine.html` | booting the wasm engine in an AudioWorklet — the page's half of `io/embedded.py`, with no script counterpart for the same reason |
+| `basics/engine.html` | booting the wasm engine in an AudioWorklet — the page's half of what `Session.embed` does for a script, with no script counterpart |
 | `basics/worker.html` | a session in a Worker on the page's engine, and ending one that hangs. A script is a process of its own already: the same separation is any script attached with `Session.live` to a server something else booted |
 | `basics/synth.html` | the smallest page there is: one def, one node, one slider. It is the web book's opening example and has no script twin by design |
 | `components/authored.html` | the `<clausters-bundle>` custom element over an authored bundle — a browser element, so there is nothing to port |
@@ -73,7 +69,6 @@ one. Each row says which.
 | `panels/host.html` | the GUI host on a canvas in this page — what `editors/multitrack_file.py` is on the other side |
 | `panels/standalone.html` | a standalone bundle booted with no server; `panels/standalone.py` authors one, and the two are a pair the audit reads through `panels/standalone.mjs` |
 | `panels/two-hosts.html` | two hosts in one page, which is a page's shape of the two-window example |
-| `transport/sequencing.html` | the sequencing overview page of the web book; the script side is spread over `transport/timeline.py` and `basics/tempo.py` |
 | `views/window.html` | opening a host window from a page, the page's half of `panels/shell.py` |
 
 ## The idiom table
@@ -159,18 +154,6 @@ in the middle of an example.
 |---|---|---|
 | web | `file` ×5 | the file in focus, read of the application the GUI host holds: the script reads the property (`editor.file`), which asks the application and blocks for the answer; a page awaits it, so the same read is a method. Declared per pair rather than in the idiom table because `Source.file` shares the name |
 
-### `transport/conductor`
-
-| Only in | Call | Why |
-|---|---|---|
-| web | `refresh` (first) | a follower's timeline put on the transport: the script's `timeline.transport = server` reads the transport's state before it returns, and a setter in TypeScript cannot await, so the page awaits the same read |
-
-### `transport/sync`
-
-| Only in | Call | Why |
-|---|---|---|
-| web | `refresh` | the timeline put on the transport, as in `transport/conductor` |
-
 ### `panels/oscsend`
 
 | Only in | Call | Why |
@@ -251,13 +234,31 @@ in the middle of an example.
 |---|---|---|
 | python | `stop` | the script's ending, as in `panels/skeleton` |
 
-### `io/midi_responder`
+### `io/midi`
 
 | Only in | Call | Why |
 |---|---|---|
-| web | `requestMidiPorts` | a browser has no **virtual** port to create: the script opens one named `clausters-in` and asks the user to route into it, where a page must ask the browser for access and pick from the ports that already exist |
-| web | `stop` (first) | the port picker above re-listens, which stops the receiver it had. Only a page has that picker |
-| web | `free` | the page's stop button frees the responders it registered; the script's process exit does that for it |
+| web | `set` (first) | a key of an event, which Python writes by subscript |
+| web | `requestMidiPorts` | a browser lets a page make no port: the script opens one named `clausters-in`, and the page asks for the ports there are |
+| python | `stop` | the script closes the port it opened; a page's goes with the page |
+
+### `io/osc`
+
+| Only in | Call | Why |
+|---|---|---|
+| python | `OscReceiver` ×2 | sockets of the script's own, on ports any program can send to. A page opens no port: it hears its server on the connection it has, `server.receiver` |
+| python | `start` ×2 | the other half of the row above |
+| python | `stop` ×2 | the same two sockets, closed |
+| python | `send` (first) | `/server_notify` sent from that socket, so that the server's news go there |
+| web | `notify` | the same, for the page's own connection |
+| python | `send` | the half of the script about other programs, which a page with no UDP can neither hear nor send to. The page leaves it out and says so |
+| python | `destination` | the same half |
+| python | `OscFunc` | the same half |
+| python | `Event` ×2 | the same half |
+| python | `play` ×3 | the same half |
+| python | `sendMsg` | the same half |
+| python | `Routine` | the same half |
+| python | `sendBundle` ×2 | the same half |
 
 ### `editors/patch2`
 
@@ -302,12 +303,6 @@ in the middle of an example.
 |---|---|---|
 | python | `set` | the script's ending: it closes the gate on whatever voice is still sounding before the session goes. Closing the tab takes the engine with it |
 
-### `transport/freeze`
-
-| Only in | Call | Why |
-|---|---|---|
-| web | `stop` (first) | the page's stop button ends the routine that drives the sound; the script's process exit ends it |
-
 ### `panels/attach`
 
 | Only in | Call | Why |
@@ -339,23 +334,6 @@ in the middle of an example.
 | Only in | Call | Why |
 |---|---|---|
 | web | `onClosed` | the script's ramp loop asks `win.closed` on every turn, which is a property and no call at all; a page's interval has to be told when to stop |
-
-### `io/osc_responder`
-
-| Only in | Call | Why |
-|---|---|---|
-| python | `send` ×2 | a receiver with a socket of its own sends from it: once to register `/server_notify`, once as the second socket standing in for an outside application. A page's receiver is the one connection it already has |
-| web | `notify` | the first half of the row above: registering for the server's notifications is the server's own verb here, since there is no second socket to register from |
-| python | `OscReceiver` | the feeder: a second socket the self-demo sends `/note` from. A tab has none |
-| python | `start` | the other half of the row above |
-| python | `stop` (first) | the feeder socket, stopped |
-| web | `SynthDef` | nothing outside a page can send into it, so the sender is the engine: a def whose only job is to report its own onsets |
-| web | `sendReply` | the other half of the row above |
-| web | `dust` | the other half of the row above |
-| web | `control` ×2 | the other half of the row above |
-| web | `send` | the reporter def, sent |
-| web | `Synth` | the reporter, instanced -- the script's `feeder.send("/note", ...)` loop |
-| web | `free` | the reporter, freed where the script stops its feeder socket |
 
 ### `views/editor`
 
@@ -409,3 +387,9 @@ in the middle of an example.
 | Only in | Call | Why |
 |---|---|---|
 | web | `set` | an event is a dict in Python, so a key of it is written by subscript, and a `Map` in TypeScript, which writes one with `set` |
+
+### `transport/shared`
+
+| Only in | Call | Why |
+|---|---|---|
+| web | `refresh` (first) | a follower's timeline put on the transport: the script's `timeline.transport = server` reads the transport's state before it returns, and a setter in TypeScript cannot await, so the page awaits the same read |

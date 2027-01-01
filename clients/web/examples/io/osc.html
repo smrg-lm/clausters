@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>clausters: OSC</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <!--
+      The web twin of clients/python/examples/io/osc.py, call for call, for the half
+      of it a page can do: it opens no port, so no other program sends to it or is
+      sent to, and what it hears comes on the connection to its own server.
+
+      Build the package (./build.sh), serve clients/web and open
+      /examples/io/osc.html.
+    -->
+    <script type="module">
+      import { Event, OscFunc, Session, Synth, SynthDef } from "../../dist/index.js";
+      import { control } from "../../dist/defs/index.js";
+      import { dust, sendReply, whiteNoise } from "../../dist/defs/ugens/index.js";
+      import { cell, log, page, wait } from "../cells.js";
+
+      page("OSC in: what the server says", `
+      <p>An <code>OscFunc</code> is a function called for each OSC message that matches it. What
+      the server reports arrives like that. In a page it arrives on the connection to the
+      server, since a page opens no port; a script's twin of this page also hears other programs
+      and sends to them.</p>`);
+
+      let session = null;
+      let server = null;
+
+      cell("A def that reports", `
+      <p><code>sendReply</code> sends a message each time its trigger fires: the instant is the
+      audio thread's and the values are signals. Here a random trigger reports a random weight,
+      and the function plays it as a pitch.</p>
+      <p><code>notify</code> asks the server to send its news here, and
+      <code>server.receiver</code> is where they arrive. A responder is called in no session, so
+      it says the server it plays on.</p>`,
+      async () => {
+        session = (await Session.embed({ latency: 0.1 })).activate();
+        session.clock.setTempo(2.0);
+        session.start();
+        server = session.server;
+
+        await server.notify(true);
+        await new SynthDef("reporter", sendReply(dust(control("density", 4.0)), [whiteNoise()],
+          { cmd: "/onset", replyId: 1 })).send();
+
+        function answer(message) {
+          const weight = message[3];
+          new Event({ freq: 660.0 * 2.0 ** (Math.round(weight * 12.0) / 12.0), dur: 0.3, amp: 0.12 })
+            .play(server);
+          log(`/onset ${weight.toFixed(2)}`);
+        }
+
+        const onsets = new OscFunc(answer, "/onset", { recv: server.receiver });
+        const reporter = new Synth("reporter");
+        await wait(2.0);
+        reporter.free();
+        onsets.free();
+      });
+
+      cell("What the server tells", `
+      <p>Once asked, the server tells of every node that starts or ends, and of every change of
+      its transport. A client that follows a grid someone else sets has only this to go
+      by.</p>`,
+      async () => {
+        const ended = new OscFunc((message) => log(`node ${message[1]} ended`),
+          "/node_end", { recv: server.receiver });
+
+        function regrid(message) {
+          const [, origin, tempo, defined] = message;
+          if (defined) log(`the grid: ${tempo} beats a second from sample ${origin}`);
+        }
+
+        const grid = new OscFunc(regrid, "/transport_query.reply", { recv: server.receiver });
+        new Event({ degree: 4, dur: 0.5, amp: 0.12 }).play();
+        await server.setTransport(0, 2.0);
+        await wait(1.0);
+        ended.free();
+        grid.free();
+        session.close();
+      });
+    </script>
+  </body>
+</html>

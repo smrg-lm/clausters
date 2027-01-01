@@ -46,7 +46,7 @@ With a `Session`, both sides are one call — {{alt `session.server.set_transpor
 
 Joining reads the grid once and keeps it — a tempo, an origin and which axis that origin lives on; afterwards the clock does not talk to the server, and nothing about a joined clock waits on one. From then on `{{api clock.grid_beat}}()` is where the shared grid is now — the clock's own `beats()` when it has not joined one. That is the number `quant` snaps against, and the one to read when computing where a bar falls. A server with no grid defined leaves the clock exactly as it was.
 
-**The grid does not stop with the transport.** It is a metronome on the server's device clock, which never stops, and it is what independent clients phase-align on — including before anyone has pressed play, which is how `/transport_set` leaves it (stopped at position 0) and how {{alt `examples/transport/sync.py` || `examples/transport/sync.html`}} uses it. So a pause of a governed transport does not hold the grid: the music stops and the grid runs on, and after a three-second pause the music is three seconds behind the bar lines the grid draws. Where the music *is* is the transport's **position** ({{alt `transport_state()["position"]` || `(await server.transportState()).position`}}, in beats, or `{{api position_sample}}`), which holds through a pause and jumps with a locate; a client that wants the music's next bar reads that.
+**The grid does not stop with the transport.** It is a metronome on the server's device clock, which never stops, and it is what independent clients phase-align on — including before anyone has pressed play, which is how `/transport_set` leaves it (stopped at position 0) and how {{alt `examples/transport/shared.py` || `examples/transport/shared.html`}} uses it. So a pause of a governed transport does not hold the grid: the music stops and the grid runs on, and after a three-second pause the music is three seconds behind the bar lines the grid draws. Where the music *is* is the transport's **position** ({{alt `transport_state()["position"]` || `(await server.transportState()).position`}}, in beats, or `{{api position_sample}}`), which holds through a pause and jumps with a locate; a client that wants the music's next bar reads that.
 
 ## Starting together on a bar
 
@@ -122,7 +122,7 @@ function followTransport(msg: unknown[], time: number | null, src: string) {
 new OscFunc(followTransport, "/transport_query.reply", { recv: server.receiver });
 ```
 
-Now the conductor doing {{alt `server.set_transport(0, 3.0)` || `server.setTransport(0, 3.0)`}} later in the session re-tempos every follower at once — the bar grid they quantize against moves together.<!-- python --> (Register `/server_notify` from the *receiver's* socket, as above, so the push lands where the responder is listening.)<!-- /python --> The shipped {{alt `osc_responder.py` || `io/responders.html`}} example wires exactly this reaction; see [Examples](examples.md).
+Now the conductor doing {{alt `server.set_transport(0, 3.0)` || `server.setTransport(0, 3.0)`}} later in the session re-tempos every follower at once — the bar grid they quantize against moves together.<!-- python --> (Register `/server_notify` from the *receiver's* socket, as above, so the push lands where the responder is listening.)<!-- /python --> The shipped {{alt `io/osc.py` || `io/osc.html`}} example hears this push; see [Examples](examples.md).
 
 ## Rolling the transport: a conductor with play / stop / locate
 
@@ -168,7 +168,7 @@ timeline.transport = server     # needs a governed group bound
 timeline.transport = server;    // needs a governed group bound
 ```
 
-From then on `timeline.play`, `pause`, `stop` and `locate` are the transport's own commands, and the timeline **plans** its items onto the transport's clock (`/sched_atTransport`) from the position it is at — so a freeze holds them with the governed and a locate clears the transport queue ({{alt `server.sched_clear("transport")` || `server.schedClear("transport")`}}) and re-cues from the new position, `latency` ahead. A locate or a play somebody *else* sent arrives as a broadcast (`/transport_query.reply`, the [responder layer](responders.md)), and the plan is written again from where it says. Every follower reads the **one** position the engine holds, so they are in lockstep by construction rather than by each computing its own. {{alt `conductor.py` || `transport/conductor.html`}} ([Examples](examples.md)) shows two followers on one transport; {{alt `timeline.transport = None` || `timeline.transport = null`}} gives it back its own clock.
+From then on `timeline.play`, `pause`, `stop` and `locate` are the transport's own commands, and the timeline **plans** its items onto the transport's clock (`/sched_atTransport`) from the position it is at — so a freeze holds them with the governed and a locate clears the transport queue ({{alt `server.sched_clear("transport")` || `server.schedClear("transport")`}}) and re-cues from the new position, `latency` ahead. A locate or a play somebody *else* sent arrives as a broadcast (`/transport_query.reply`, the [responder layer](responders.md)), and the plan is written again from where it says. Every follower reads the **one** position the engine holds, so they are in lockstep by construction rather than by each computing its own. {{alt `transport/shared.py` || `transport/shared.html`}} ([Examples](examples.md)) shows two followers on one transport; {{alt `timeline.transport = None` || `timeline.transport = null`}} gives it back its own clock.
 
 **What is sounding keeps its release** through any re-cue — a locate, a conductor's locate — since the timeline keeps what it queued and sends back the releases of the notes already started, on their own samples. An edit to the timeline is heard from the next play or locate.<!-- web -->
 
@@ -178,7 +178,7 @@ What the mode refuses, and why: a `quant` (the start is the transport's), a `loo
 
 ## A worked example: two clients, one bar
 
-{{alt `sync.py` || `sync.html`}} runs two completely independent client pairs — each its own `Server` and `TempoClock`, the state two separate programs would hold — and lands a note from each on the same bar. The check uses public state only, so any client on the same transport computes the same number:
+{{alt `transport/shared.py` || `transport/shared.html`}} also runs two completely independent client pairs — each its own `Server` and `TempoClock`, the state two separate programs would hold — and lands a note from each on the same bar. The check uses public state only, so any client on the same transport computes the same number:
 
 ```python
 import math
@@ -324,7 +324,7 @@ continues the frozen sound.
 | Continue rather than restart, client-side | `await transport.resume()` (not `play()`) |
 <!-- /web -->
 
-{{alt `freeze.py` || `freeze.html`}} in the examples freezes a generative texture and resumes
+{{alt `transport/transport.py` || `transport/transport.html`}} in the examples freezes a generative texture and resumes
 it, which is the way to hear the difference between continuing and restarting.
 
 ## Scheduling on the transport axis
@@ -484,5 +484,5 @@ the server with more ({{alt `ServerOptions(transports=32)` || `{ sizing: { trans
 - [Routines and clocks](routines-and-clocks.md) — the playhead (`TempoClock`) and the routines you start on the bar.
 - [Receiving OSC and MIDI](responders.md) — the responder layer the live-change reaction uses.
 - [Sessions](sessions.md) — the handle that bundles a clock and a server, with `{{api join_transport}}`.
-- [Examples](examples.md) — {{alt `sync.py` (two clients on one bar) and `osc_responder.py` (the live transport reaction) || `transport/sync.html` (two clients on one bar) and `io/responders.html` (the live transport reaction)}}.
+- [Examples](examples.md) — {{alt `transport/shared.py` || `transport/shared.html`}} (two clients on one bar, and a conductor), {{alt `transport/transport.py` || `transport/transport.html`}} (takes, notes and sounds on one position) and {{alt `io/osc.py` || `io/osc.html`}} (hearing the transport's news).
 - The **[Clausters server book](https://clausters.readthedocs.io/)** — `/transport_set`, `/transport_group`, `/sched_atTransport` and `/clock_query` on the wire.

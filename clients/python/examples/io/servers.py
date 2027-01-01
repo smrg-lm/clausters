@@ -1,116 +1,88 @@
-"""Several servers on one machine, and the two ways to get a handle on one.
+#!/usr/bin/env python3
+"""Where the server is: in this process, in one of its own, or somebody else's.
 
-A `Server` is a handle that keeps the address it was built with, and booting
-tells the process to bind exactly that address -- so a machine runs as many
-servers as you give ports. This steps through the pair of verbs that reach one:
+What plays is the same in the three; what changes is who starts the engine and
+who stops it.
 
-- `boot`, for a server that is **not there yet**. It starts the process, owns
-  it, and `close` stops it. Booting where something already answers raises
-  rather than adopting it.
-- `attach`, for a server **already running** -- started from a terminal, owned
-  by another process, or left behind by a client that crashed while it was
-  sounding. It verifies that someone is there, re-reads the server's real
-  capacities into this handle's allocators, and does *not* take ownership:
-  `close` lets go and leaves the server standing, `quit` is what stops it, and
-  `free_all` cuts the sound while keeping the server (defs, buffers, bindings).
+- **embedded**: the engine is a library in this process, and ends with it;
+- **booted**: a process of its own, which this program starts and stops;
+- **attached**: one that is running already, which this program leaves running.
 
-The same three verbs are on the console script, which is what you want when the
-client is gone and the only alternative is `kill`:
+A `Session` is a server with a clock, and `Session.embed` and `Session.live` are
+the first two. The second half does it with `Server` alone, and has two of them
+at once.
 
-    clausters status --port 57130
-    clausters panic  --port 57130
-    clausters stop   --port 57130
+It boots its own servers and needs an audio device. Run it cell by cell
+(``# %%``) or whole::
 
-Needs an audio backend that mixes several streams (PipeWire and CoreAudio do; an
-exclusive ALSA device does not, and the second boot then fails saying so). You
-will **hear** two independent servers, one per ear's worth of pitch.
-
-Run it cell by cell (Shift+Enter), or as a plain script --
-``python clients/python/examples/io/servers.py``.
+    python clients/python/examples/io/servers.py
 """
 
 # %%
 import sys
 import time
 
-from clausters import Server, play
+from clausters import Server, Session, play
 from clausters.defs import sine
+from clausters.seq import pbind, pseq
 
-PAUSE = 2.0
+phrase = pbind(degree=pseq([0, 2, 4, 7]), dur=0.25, amp=0.15)
 
 # %% [markdown]
-# ## Two servers, side by side
-# Each handle is built at its own port and boots a process there. The segments
-# are picked apart automatically, so the two never share shared memory; the def
-# store *is* shared, on purpose -- a def sent to one is on disk for the other.
+# ## In this process
+# Nothing to start and no port: this is what a program that only wants sound
+# uses. It ends with the program.
 
 # %%
-a = Server().boot()                    # 57110, the default
-b = Server(port=57130).boot()          # a second, beside it
-print(f"a -> {a.target.host}:{a.target.port}, segment {a.shm}")
-print(f"b -> {b.target.host}:{b.target.port}, segment {b.shm}")
+session = Session.embed()
+session.play(phrase)
+session.start()
+time.sleep(1.3)
+session.close()
+print("played by an engine in this process")
 
 # %% [markdown]
-# ## Both sounding at once
-# Every verb takes the server it acts on, so the two are told apart by handle,
-# not by any ambient state. Two pitches, two processes, one audio device.
+# ## In its own
+# `boot` starts a server as a process. It outlives an error here, other programs
+# can play on it, and `clausters status` reads it from a terminal. Here are two,
+# a fifth between them, with a port each.
 
 # %%
-low = play(sine(220.0) * 0.12, server=a)
-high = play(sine(330.0) * 0.12, server=b)
-print("both servers sounding -- a fifth, one note from each")
-time.sleep(PAUSE)
+one = Server().boot()
+two = Server(port=57130).boot()
+low = play(sine(440.0) * 0.1, server=one)
+high = play(sine(660.0) * 0.1, server=two)
+print(f"two servers, on ports {one.target.port} and {two.target.port}")
+time.sleep(1.0)
 
 # %% [markdown]
-# ## Booting where one already runs
-# `boot` starts a process, so it refuses to adopt one it did not start: a handle
-# that never launched anything must not end up owning it.
+# A port has one server. `boot` refuses one that is taken, since what answers
+# there is not what it was asked to start.
 
 # %%
 try:
     Server(port=57130).boot()
 except Exception as e:
-    print(f"boot on a busy port -> {type(e).__name__}: {e}")
+    print(f"refused: {e}")
 
 # %% [markdown]
-# ## Attaching to the one already running
-# This is the handle a *second* script would build -- or the one you open after
-# the first client crashed and left its server playing. `attach` raises if
-# nobody answers, so a wrong address is an error here rather than silence later.
+# ## Somebody else's
+# `attach` takes the one that is running and asks it what it has: its rate, its
+# channels, the nodes it can hold. Closing this handle leaves the server playing.
 
 # %%
 other = Server(port=57130).attach()
 info = other.query_info()
-print(f"attached to b: {info.nominal_sample_rate:.0f} Hz, {info.channels} ch, "
-      f"{info.audio_buses} audio buses")
-print(f"allocators reconciled to the real server: max_nodes={other.options.max_nodes}")
-
-# %% [markdown]
-# ## What each verb ends
-# `free_all` cuts the sound and keeps the server. `close` lets go of an attached
-# server without stopping it -- ownership is what separates the two handles.
-
-# %%
+print(f"attached: {info.nominal_sample_rate:.0f} Hz, {info.channels} channels, "
+      f"{info.max_nodes} nodes")
 other.free_all()
-print("b freed every node: the fifth drops to a single note")
-time.sleep(PAUSE)
-
+time.sleep(1.0)
 other.close()
-print(f"the attached handle closed, and b is still up: {b.query_info() is not None}")
-
+print(f"closed, and it is still there: {two.status().synths} synths")
 
 # %%
-def run():
-    """Tear the two servers down: the low note first, then both processes."""
-    low.free()
-    time.sleep(0.5)
-    a.close()          # this handle booted it, so closing stops the process
-    b.close()
-    print("both servers stopped")
-
-
 if __name__ == "__main__" and not hasattr(sys, "ps1"):
-    run()
+    one.close()
+    two.close()
 else:
-    print("up - run() to stop both, or try `clausters status --port 57130` "
-          "from a terminal first")
+    print("up - `clausters status --port 57130` in a terminal; one.close(), two.close() to end")

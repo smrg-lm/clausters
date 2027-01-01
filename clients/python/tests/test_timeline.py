@@ -4,7 +4,7 @@ Pure unit tests over the plan itself. What **playing** one does -- its verbs,
 its children, its units -- is `test_timeline_play.py`, and what a timeline on a
 server transport does is `test_timeline_transport.py`; the full multi-client
 lockstep is the manual E2E in
-`clients/python/examples/transport/conductor.py`.
+`clients/python/examples/transport/shared.py`.
 """
 
 from clausters.seq import (

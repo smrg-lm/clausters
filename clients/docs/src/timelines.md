@@ -308,7 +308,7 @@ The verbs do not change: `play`, `pause`, `stop` and `locate` are the transport'
 | `position()` / `playing` | What this client last heard — a verb it sent, a broadcast, a `refresh()`. Asking is a round trip and reading a position is not. |
 | `refresh()` | Ask the server where the transport is, and keep it. |
 
-**A conductor drives every follower**, and the mode is the whole of the following: a play, a stop or a locate somebody else sent arrives as a `/transport_query.reply` broadcast, and the plan is written again from where it says. Every follower reads the **one** position the engine holds, so they are in lockstep by construction rather than by each estimating its own. {{alt `conductor.py` || `transport/conductor.html`}} ([Examples](examples.md)) puts two followers on one transport.
+**A conductor drives every follower**, and the mode is the whole of the following: a play, a stop or a locate somebody else sent arrives as a `/transport_query.reply` broadcast, and the plan is written again from where it says. Every follower reads the **one** position the engine holds, so they are in lockstep by construction rather than by each estimating its own. {{alt `transport/shared.py` || `transport/shared.html`}} ([Examples](examples.md)) puts two followers on one transport.
 
 **What is sounding keeps its release** through any re-cue — a locate, a conductor's locate: the timeline keeps what it queued, and sends back the releases of the notes already started, on their own samples.
 
@@ -799,5 +799,5 @@ the order they come in.
 - [Routines and clocks](routines-and-clocks.md) — the generative counterpart: routines and patterns, the open-ended side.
 - [A DAW-style transport](transport.md) — the shared beat grid clients phase-align on.
 - [Timing models](timing-models.md) — the timing references a timeline's clock is made on, and `quant`.
-- [Examples](examples.md) — {{alt `timeline.py` || `transport/timeline.html`}}, a timeline's transport live.
+- [Examples](examples.md) — {{alt `transport/timeline.py` || `transport/timeline.html`}}, a timeline's transport live.
 - {{alt [API reference](api/clausters.seq.timeline.md) || [API reference](api/Namespace.seq.md)}} — `Timeline`, `OscItem`, `MidiItem`.

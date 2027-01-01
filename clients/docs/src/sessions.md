@@ -342,7 +342,7 @@ await live.run(3.5);
 live.close();
 ```
 
-<!-- python -->This is exactly what the two shipped examples do — `offline_render.py` and `live_udp.py` share their pattern and differ only in the session factory. See [Examples](examples.md).<!-- /python -->
+<!-- python -->The shipped `buffers/render.py` and `io/servers.py` are that: patterns on sessions that differ in the factory. See [Examples](examples.md).<!-- /python -->
 
 ## Several sessions at once
 

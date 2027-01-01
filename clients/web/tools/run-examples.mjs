@@ -60,7 +60,12 @@ const files = spawn("python3", [join(root, "tools/serve.py"), String(port), "127
     { stdio: "ignore" });
 const browser = spawn(process.env.CHROME ?? "google-chrome", [
     "--headless=new", "--no-sandbox", "--disable-gpu", "--enable-unsafe-swiftshader",
-    "--mute-audio", "--password-store=basic", "--autoplay-policy=no-user-gesture-required",
+    "--mute-audio",
+    // Several pages at once: the ones behind keep their timers.
+    "--disable-background-timer-throttling",
+    "--disable-renderer-backgrounding",
+    "--disable-backgrounding-occluded-windows",
+    "--password-store=basic", "--autoplay-policy=no-user-gesture-required",
     "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream",
     "--disable-dev-shm-usage", "--disable-background-networking", "--disable-breakpad",
     "--no-first-run", `--window-size=${values.size.replace("x", ",")}`,

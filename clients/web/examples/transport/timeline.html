@@ -3,115 +3,83 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>clausters: transport over a static timeline</title>
+    <title>clausters: timeline</title>
     <link rel="icon" href="data:," />
-    <style>
-      html, body { margin: 0; min-height: 100%; background: #0d0d12;
-                   color: #dddddd; font-family: system-ui, sans-serif; }
-      main { padding: 16px; display: flex; flex-direction: column; gap: 12px;
-             align-items: flex-start; max-width: 46rem; }
-      #note { font-size: 13px; line-height: 1.5; }
-      button { font: inherit; padding: 4px 10px; }
-      pre { background: #1a1a22; padding: 8px 12px; font-size: 12px;
-            white-space: pre-wrap; align-self: stretch; }
-      .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-    </style>
   </head>
   <body>
-    <main>
-      <div id="note">DAW-style transport over a timeline: play, locate, loop,
-pause, position.
-
-A <code>pbind</code> is a forward-only generator -- you cannot seek it. A
-<code>Timeline</code> is the opposite: an editable plan of timed items with
-random access by beat, and it plays itself -- <code>play({ at })</code>,
-<code>locate(beat)</code>, <code>loop(start, end)</code>,
-<code>pause()</code>, <code>stop()</code> -- reporting a song
-<code>position()</code>. No clock and no playhead are handled: the timeline
-plays on a clock of its own, with its own tempo map.
-
-This writes a phrase into a timeline, edits it, then drives it live. Random
-access happens at the boundaries; between them the timeline just goes
-forward.</div>
-
-      <div class="row">
-        <button id="run">capture and play</button>
-        <button id="locate" disabled>locate to beat 1</button>
-        <button id="loop" disabled>loop [0, 2)</button>
-        <button id="stop" disabled>pause, then stop</button>
-      </div>
-      <pre id="log"></pre>
-    </main>
-
     <!--
-      The web sibling of clients/python/examples/transport/timeline.py, call for
-      call: the captured timeline at its own tempo, the added accent, the
-      session it plays on, and the transport verbs.
+      The web twin of clients/python/examples/transport/timeline.py, call for call.
 
-      Where the script is run cell by cell, each cell here is a button: play,
-      locate, loop, pause and stop. What a cell does on its own clock it does
-      here too -- the position is read 1.2 s after the play, as the script
-      reads it -- because a page awaits where the script sleeps. The verbs,
-      their arguments and their order are the script's.
-
-      Serve clients/web (the package root) and open
-      /examples/transport/timeline.html. Build it first: ./build.sh
+      Build the package (./build.sh), serve clients/web and open
+      /examples/transport/timeline.html.
     -->
     <script type="module">
-      import { Event, Session, seq } from "../../dist/index.js";
-      import { loadCore } from "../../dist/page.js";
+      import { Event, Session, Timeline, render, seq } from "../../dist/index.js";
+      import { opfs } from "../../dist/page.js";
+      import { cell, log, page, wait } from "../cells.js";
 
-      // The one line the script has no counterpart for: a timeline is built
-      // on the core's scheduler, and here the core is wasm fetched on demand
-      // -- so it comes before the first call into it, and this program builds
-      // its timeline before it opens a session.
-      await loadCore();
+      page("A timeline: items at their beats, played from anywhere", `
+      <p>A pattern goes forward and nowhere else: it is an algorithm, and its second note
+      exists once the first one has. A <code>Timeline</code> is a <b>list</b> of items at
+      beats, so it has what a tape has: a position, which can be moved, looped and held.</p>`);
 
-      const $ = (id) => document.getElementById(id);
-      const log = (line) => { $("log").textContent += line + "\n"; };
-      const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+      let session = null;
+      let timeline = null;
 
-      let session = null, timeline = null;
-
-      async function run() {
-        $("run").disabled = true;
-        // Four notes half a beat apart, each at its beat: a static list of
-        // timed items, so it can be edited by hand. Its tempo is the
-        // timeline's own: two beats a second.
-        timeline = new seq.Timeline(
-          [0, 2, 4, 7].map((degree, i) => [
-            0.5 * i,
-            new Event({ instrument: "default", degree, dur: 0.5, amp: 0.2 }),
-          ]),
+      cell("Items at beats", `
+      <p>Four notes, half a beat apart, and an accent over the first. A pattern is an item like
+      any other: it starts at its beat and plays its events from there. The tempo is the
+      timeline's own, two beats a second here, and its length is the beat of its last
+      item.</p>`,
+      async () => {
+        session = (await Session.embed()).activate();
+        timeline = new Timeline(
+          [0, 2, 4, 7].map((degree, i) => [0.5 * i, new Event({ degree, dur: 0.5, amp: 0.15 })]),
           { tempo: 2.0 },
         );
-        // An accent, added by hand: a timeline is editable, which is the half
-        // a generator does not have.
-        timeline.add(0.0, new Event({ instrument: "default", degree: 7, dur: 0.5, amp: 0.3 }));
-        log(`timeline: ${timeline.length} items over ${timeline.duration()} beats`);
+        timeline.add(0.0, new Event({ degree: 7, octave: 6, dur: 0.5, amp: 0.15 }));
+        timeline.add(2.0, seq.pbind({ degree: seq.pseq([9, 7, 4, 2]), dur: 0.5, amp: 0.15 }));
+        timeline.add(4.0, new Event({ degree: 0, dur: 1.0, amp: 0.15 }));
+        log(`${timeline.length} items, ${timeline.duration().toFixed(0)} beats`);
+      });
 
-        session = (await Session.embed({ latency: 0.1 })).activate();
+      cell("Play, and locate", `
+      <p><code>locate</code> while it plays goes on from the new beat.</p>`,
+      async () => {
         timeline.play({ at: 0.0 });
-        await sleep(1200);
-        log(`position after ~1.2 s: beat ${timeline.position().toFixed(2)}`);
-        for (const id of ["locate", "loop", "stop"]) $(id).disabled = false;
-      }
-
-      $("run").onclick = () => run().catch((e) => log(`error: ${e}`));
-      $("locate").onclick = () => {
+        await wait(1.2);
+        log(`after 1.2 s, beat ${timeline.position().toFixed(2)}`);
         timeline.locate(1.0);
-        log("located to beat 1.0");
-      };
-      $("loop").onclick = () => {
+        await wait(1.0);
+        log(`a second after locating to beat 1, beat ${timeline.position().toFixed(2)}`);
+      });
+
+      cell("Loop, pause, stop", `
+      <p>The loop is a span of beats. <code>pause</code> holds the position where it is;
+      <code>stop</code> goes back to where the last <code>play</code> started. What is added
+      while it plays is heard the next time its beat comes.</p>`,
+      async () => {
         timeline.loop(0.0, 2.0).play({ at: 0.0 });
-        log("looping [0, 2)");
-      };
-      $("stop").onclick = () => {
+        await wait(2.0);
+        timeline.add(1.75, new Event({ degree: 11, dur: 0.25, amp: 0.15 }));
+        log("looping two beats, with one note more from the third pass on");
+        await wait(1.7);
         timeline.pause();
         log(`paused at beat ${timeline.position().toFixed(2)}`);
         timeline.stop();
-        log(`stopped, back at beat ${timeline.position().toFixed(2)}`);
-      };
+        log(`stopped, at beat ${timeline.position().toFixed(2)}`);
+        timeline.unloop();
+      });
+
+      cell("Rendered", `
+      <p>A list of items that plays is also one that renders, offline, whatever is playing
+      here.</p>`,
+      async () => {
+        await opfs.makeDirectory("out");
+        const stats = await render(timeline, { tail: 0.5, path: "out/timeline.wav" });
+        log(`timeline.wav: ${stats.duration.toFixed(2)} s, peak ${Math.max(...stats.peak).toFixed(3)}`);
+        session.close();
+      });
     </script>
   </body>
 </html>

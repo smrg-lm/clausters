@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>clausters: shared transport</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <!--
+      The web twin of clients/python/examples/transport/shared.py, call for call. Two
+      programs on one server are, in a page, two clients on the engine the page boots.
+
+      Build the package (./build.sh), serve clients/web and open
+      /examples/transport/shared.html.
+    -->
+    <script type="module">
+      import {
+        Event, Group, Routine, Server, TempoClock, Timeline,
+      } from "../../dist/index.js";
+      import { cell, log, page, wait } from "../cells.js";
+
+      page("Several programs in time with each other, by one server's transport", `
+      <p>Two programs that play on the same server have a clock each, and two clocks started by
+      hand are never together. What they share is on the server: a <b>beat grid</b> on its
+      sample clock, and the position of its transport. Neither needs the programs to know of
+      each other.</p>
+      <p>The clients here are two connections of one page, which is what two programs would be
+      to the server.</p>`);
+
+      let conductor = null;
+      let SR = 48000;
+      let one = null;
+      let two = null;
+      let oneClock = null;
+      let twoClock = null;
+
+      cell("A conductor and two clients", `
+      <p>The conductor boots the server; the others <code>attach</code> to it, which fails
+      where nothing answers. Each takes a <b>share</b> of the ids, so no two of them ever name
+      a node alike.</p>
+      <p>The conductor sets the grid: beat 0 at sample 0, two beats a second. A client makes
+      its clock on the server's sample clock and joins the grid, which gives it the tempo
+      too.</p>`,
+      async () => {
+        conductor = await new Server({ share: { index: 0, of: 3 } }).boot();
+        await conductor.setTransport(0, 2.0);
+        SR = (await conductor.queryInfo()).nominalSampleRate;
+
+        async function client(share) {
+          const server = await new Server({ engine: conductor.engine, share })
+            .attach({ adoptDefault: false });
+          const clock = new TempoClock(1.0, { timebase: await server.sampleTimebase() });
+          await clock.joinTransport(server);
+          return { server, clock };
+        }
+
+        ({ server: one, clock: oneClock } = await client({ index: 1, of: 3 }));
+        ({ server: two, clock: twoClock } = await client({ index: 2, of: 3 }));
+        log(`the clocks run at ${oneClock.tempo} and ${twoClock.tempo} beats a second`);
+      });
+
+      cell("The same bar", `
+      <p>The sample of the next bar is worked out from what both can read, so both get the same
+      number. A <code>quant</code> of 4 is that, done by the clock: each client plays one note
+      on the next bar, and the two are one chord.</p>`,
+      async () => {
+        async function nextBar(clock) {
+          const { originSample, tempo } = await conductor.transport();
+          const beat = Math.ceil(clock.gridBeat() / 4) * 4;
+          return Math.round(originSample + beat * SR / tempo);
+        }
+
+        const bars = [await nextBar(oneClock), await nextBar(twoClock)];
+        log(`the next bar: sample ${bars[0]} and sample ${bars[1]}`);
+
+        function note(server, freq) {
+          return new Routine(function* () {
+            new Event({ freq, dur: 1.0, amp: 0.15 }).play(server);
+            yield 1.0;
+          });
+        }
+
+        for (const [server, clock, freq] of [[one, oneClock, 440.0], [two, twoClock, 659.26]]) {
+          clock.start();
+          clock.play(note(server, freq), 4);
+        }
+        await wait(3.0);
+        oneClock.stop();
+        twoClock.stop();
+      });
+
+      cell("One position", `
+      <p>A timeline put <b>on</b> a transport has no buttons of its own: it is where the
+      transport is, and writes its items ahead on the transport's clock. The conductor plays,
+      and both are playing; it locates, and both are there; it stops, and the group that holds
+      their notes is frozen.</p>`,
+      async () => {
+        const governed = new Group({ server: conductor });
+        await conductor.transportGroup(governed.id);
+
+        async function follower(server, freq) {
+          const timeline = new Timeline([], { tempo: 2.0 });
+          for (let beat = 0; beat < 8; beat++) {
+            timeline.add(beat, new Event({
+              freq: freq * (1.0 + 0.25 * (beat % 4)), dur: 0.5, amp: 0.12, target: governed.id,
+            }));
+          }
+          timeline.transport = server;
+          await timeline.refresh();                  // a setter cannot wait for the server's answer
+          return timeline;
+        }
+
+        const low = await follower(one, 440.0);
+        const high = await follower(two, 660.0);
+
+        async function places(what) {
+          const beats = [];
+          for (const each of [low, high]) {
+            await each.refresh();
+            beats.push(each.position().toFixed(2));
+          }
+          log(`${what}: beats ${beats[0]} and ${beats[1]}`);
+        }
+
+        await conductor.transportPlay();
+        await wait(1.5);
+        await places("playing");
+        await conductor.transportLocateSample(0);
+        await wait(1.0);
+        await places("located to the top, a second later");
+        await conductor.transportStop();
+        await wait(0.5);
+        await places("stopped, half a second later");
+
+        // the clients leave before the server they are on does
+        for (const [timeline, server] of [[low, one], [high, two]]) {
+          timeline.transport = null;
+          server.close();
+        }
+        governed.free();
+        conductor.close();
+      });
+    </script>
+  </body>
+</html>
