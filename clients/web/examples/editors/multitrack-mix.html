@@ -98,8 +98,9 @@
 
       cell("A chain, its presets and its sidechain", `
       <p>A track, a box and the master have a chain each. An effect is set by the name of its
-      control, and a set of values kept as a preset for any other of its kind. The duck takes
-      the chord down each time the other track sounds.</p>`,
+      control, and a set of values kept as a preset for any other of its kind. One is copied to
+      another chain, and replaced by another def where it stands, as the menu of an effect in its
+      strip does. The duck takes the chord down each time the other track sounds.</p>`,
       async () => {
         await editor.insertEffect("mix_darken", { owner: chord });
         const dark = chord.effects[0].id;
@@ -108,6 +109,11 @@
         await editor.setEffect(dark, "freq", 3000.0, { owner: chord });
         await editor.loadPreset(dark, "muffled", { owner: chord });
         log(await editor.presets("mix_darken"), JSON.stringify(chord.effects[0].values));
+
+        await editor.copyEffect(dark, { owner: chord });
+        await editor.pasteEffect(undefined, { owner: pulse });
+        log("copied:", JSON.stringify(pulse.effects[0].values));
+        await editor.replaceEffect(pulse.effects[0].id, "mix_reverb", { owner: pulse });
 
         await editor.insertEffect("mix_duck", { owner: chord });
         await editor.setSidechain(chord.effects.at(-1).id, { track: pulse, owner: chord });

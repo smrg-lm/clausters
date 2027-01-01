@@ -1137,6 +1137,41 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
     }
 
     /**
+     * **Copy the effect** `effect` with its values and a plugin's own state,
+     * for `pasteEffect` and `replaceEffect`, as **Copy** in the effects' panel
+     * and in the menu of an effect of a strip do. The window keeps the last
+     * one copied. No edit.
+     */
+    copyEffect(effect: number, options: { owner?: ChainOwner } = {}): Promise<boolean> {
+        return this.effectsVerb("copy_effect", options.owner, { effect });
+    }
+
+    /**
+     * **Put the effect copied in a chain** (`copyEffect`): after the effect
+     * `effect`, at place `at` from its first, or at its end with neither. Any
+     * chain of the multitrack takes it; what it listens to beside what it
+     * processes goes with it. One edit.
+     */
+    pasteEffect(effect?: number, options: { owner?: ChainOwner; at?: number } = {}): Promise<boolean> {
+        return this.effectsVerb("paste_effect", options.owner, { effect, to: options.at });
+    }
+
+    /**
+     * **Replace the effect** `effect` by one of the def `defName`, at its
+     * defaults, or by the one copied (`copyEffect`) with none. It stands in
+     * the same place and stays bypassed if the other was; the curves over the
+     * other's controls go with it. One edit.
+     */
+    replaceEffect(
+        effect: number,
+        defName?: string,
+        options: { owner?: ChainOwner; name?: string } = {},
+    ): Promise<boolean> {
+        const { owner, name } = options;
+        return this.effectsVerb("replace_effect", owner, { effect, name, def: defName });
+    }
+
+    /**
      * **The presets of the def** `defName`, by name: the ones kept in the
      * data folder, then a plugin's own programs.
      */

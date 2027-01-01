@@ -12,7 +12,7 @@
 //!
 //! **The chain** is the holder's effects in the order they process it, the
 //! one chosen among them the one the panel shows; insert, remove, move,
-//! bypass and its settings copied and pasted are edits of the chain
+//! bypass, an effect pasted and its settings are edits of the chain
 //! ([`inserted`], [`removed`], [`moved`], [`bypassed`], [`set`],
 //! [`pasted`]), which the application states as one edit of its document.
 //!
@@ -102,6 +102,8 @@ const UP: &str = "fx:up";
 const DOWN: &str = "fx:down";
 const COPY: &str = "fx:copy";
 const PASTE: &str = "fx:paste";
+const PASTE_EFFECT: &str = "fx:paste_effect";
+const REPLACE: &str = "fx:replace";
 const SIDE: &str = "fx:sidechain";
 const PRESET: &str = "fx:preset";
 const PRESET_NAME: &str = "fx:preset:name";
@@ -182,6 +184,8 @@ pub fn names() -> Vec<String> {
         DOWN,
         COPY,
         PASTE,
+        PASTE_EFFECT,
+        REPLACE,
         SIDE,
         PRESET,
         PRESET_NAME,
@@ -237,6 +241,15 @@ pub enum Said {
 /// effect (`effect`, by its id) and the preset (`preset`, by its name).
 pub const PRESET_VERBS: [&str; 2] = ["save_preset", "load_preset"];
 
+/// The verb that holds a copy of an effect, which a paste puts in a chain.
+pub const COPY_EFFECT: &str = "copy_effect";
+
+/// The verb that puts the effect copied in a chain.
+pub const PASTE_EFFECT_VERB: &str = "paste_effect";
+
+/// The verb that puts an effect in the place of another.
+pub const REPLACE_EFFECT: &str = "replace_effect";
+
 /// **Whether widget `name`, or the verb `tag`, reads or gives an effect's
 /// settings whole**: what is told the presets as they are kept now, and each
 /// plugin's state as its node is in it, before it is answered.
@@ -245,6 +258,7 @@ pub fn asks_settings(name: Option<&str>, tag: &str) -> bool {
     matches!(name, Some(COPY | PASTE | PRESET | KEEP)) && tag != "focus"
         || PRESET_VERBS.contains(&tag)
         || tag == "copy_effects"
+        || tag == COPY_EFFECT
 }
 
 /// **The states an edit of a chain gave its plugins**, from `before` to
@@ -384,8 +398,8 @@ pub struct Effects {
     pub selected: Option<u64>,
     /// The page of its controls shown.
     pub page: usize,
-    /// **An effect's settings, copied**: its def and its values, what
-    /// [`pasted`] writes onto an effect of the same def.
+    /// **The effect copied**, whole: what [`Self::pasting`] puts in a chain
+    /// and [`pasted`] takes the settings of, onto an effect of the same def.
     pub copied: Option<Effect>,
     /// **Whether its holder opens a plugin's own editor**: one whose chain
     /// sounds live, not one rendered into a take.
@@ -455,6 +469,62 @@ impl Effects {
             last.plugin = self.reference_of(def);
         }
         out
+    }
+
+    /// **The effect copied, for a chain to take**; why there is none
+    /// otherwise, an instrument being no effect of a chain.
+    pub fn copied_effect(&self) -> Result<&Effect, String> {
+        match &self.copied {
+            Some(effect) if effect.id != INSTRUMENT => Ok(effect),
+            Some(_) => Err("what was copied is an instrument".into()),
+            None => Err("no effect was copied".into()),
+        }
+    }
+
+    /// **`chain` with the effect copied at place `to`**, past a track's
+    /// instrument and no further than its end.
+    pub fn pasting(&self, chain: &[Effect], to: usize) -> Result<Vec<Effect>, String> {
+        let mut out = chain.to_vec();
+        let effect = Effect {
+            id: mint(chain),
+            ..self.copied_effect()?.clone()
+        };
+        out.insert(to.clamp(first_effect(chain), chain.len()), effect);
+        Ok(out)
+    }
+
+    /// **`chain` with its effect `at` replaced**: by one of `def` at its
+    /// defaults, or by the one copied with none named. It stands where the
+    /// other did and is bypassed if that one was; what named the other, a curve
+    /// or a snapshot, does not name it.
+    pub fn replacing(
+        &self,
+        chain: &[Effect],
+        at: usize,
+        def: Option<&str>,
+    ) -> Result<Vec<Effect>, String> {
+        let mut out = chain.to_vec();
+        let Some(held) = out.get_mut(at).filter(|effect| effect.id != INSTRUMENT) else {
+            return Err("a track's instrument is not replaced by an effect".into());
+        };
+        let with = match def {
+            Some(def) => {
+                if let Some(why) = self.refuses(def) {
+                    return Err(why);
+                }
+                Effect {
+                    plugin: self.reference_of(def),
+                    ..Effect::new(0, def)
+                }
+            }
+            None => self.copied_effect()?.clone(),
+        };
+        *held = Effect {
+            id: mint(chain),
+            bypass: held.bypass,
+            ..with
+        };
+        Ok(out)
     }
 
     /// What makes the def `def` again, where the catalog says it is a
@@ -850,9 +920,16 @@ impl Effects {
                                {"title": "Width", "w": "fit"}],
                    "rows": catalog_rows, "selected": self.chosen.into_iter().collect::<Vec<_>>(),
                    "lines": ROWS}),
-            json!({"type": "button", "id": id(INSERT),
-                   "label": if sets { "Set instrument" } else { "Insert" },
-                   "enabled": self.chosen.is_some_and(|c| c < shown.len())}),
+            crate::forms::buttons(&[
+                json!({"type": "button", "id": id(INSERT),
+                       "label": if sets { "Set instrument" } else { "Insert" },
+                       "enabled": self.chosen.is_some_and(|c| c < shown.len())}),
+                json!({"type": "button", "id": id(REPLACE), "label": "Replace",
+                       "tip": "Replace the effect chosen in the chain",
+                       "enabled": !instrument && self.chosen.is_some_and(|c| c < shown.len())
+                           && self.chosen_effect(chain).is_some()
+                           && self.place(chain) >= first_effect(chain)}),
+            ]),
         ];
         let chain_rows: Vec<Value> = chain
             .iter()
@@ -880,8 +957,12 @@ impl Effects {
                    "enabled": chosen.is_some_and(|e| !e.def.is_empty())}),
         ]));
         chain_widgets.push(crate::forms::buttons(&[
-            json!({"type": "button", "id": id(COPY), "label": "Copy settings", "enabled": has}),
+            json!({"type": "button", "id": id(COPY), "label": "Copy", "enabled": has}),
+            json!({"type": "button", "id": id(PASTE_EFFECT), "label": "Paste",
+                   "tip": "Paste the effect copied after this one",
+                   "enabled": self.copied_effect().is_ok()}),
             json!({"type": "button", "id": id(PASTE), "label": "Paste settings",
+                   "tip": "Paste the settings of the effect copied",
                    "enabled": has && self.copied.as_ref().zip(chosen).is_some_and(|(c, e)| c.def == e.def)}),
         ]));
         let (presets, preset) = self.presets_listed(chosen);
@@ -1128,7 +1209,9 @@ impl Effects {
             }
             BYPASS if at < first => Said::Shown { restructure: false },
             BYPASS => Said::Chain(bypassed(chain, at, number? != 0.0), None),
-            REMOVE | UP | DOWN | COPY | PASTE | KEEP | EDITOR if !crate::panels::clicked(tag) => {
+            REMOVE | UP | DOWN | COPY | PASTE | PASTE_EFFECT | REPLACE | KEEP | EDITOR
+                if !crate::panels::clicked(tag) =>
+            {
                 Said::Shown { restructure: false }
             }
             EDITOR => Said::Editor {
@@ -1159,6 +1242,26 @@ impl Effects {
             PASTE => {
                 let from = self.copied.clone()?;
                 Said::Chain(pasted(chain, at, &from), Some("paste an effect's settings"))
+            }
+            PASTE_EFFECT => {
+                let to = if chain.is_empty() { 0 } else { at + 1 };
+                match self.pasting(chain, to) {
+                    Ok(out) => {
+                        self.choose(&out, to.clamp(first, out.len() - 1));
+                        Said::Chain(out, Some("paste an effect"))
+                    }
+                    Err(why) => Said::Refused(why),
+                }
+            }
+            REPLACE => {
+                let row = self.shown().get(self.chosen?)?.clone();
+                match self.replacing(chain, at, row["name"].as_str()) {
+                    Ok(out) => {
+                        self.choose(&out, at);
+                        Said::Chain(out, None)
+                    }
+                    Err(why) => Said::Refused(why),
+                }
             }
             PRESET => {
                 // the settings of no name are chosen by setting something
@@ -1382,6 +1485,7 @@ fn done_named(
     match (&new[..], &gone[..]) {
         ([one], []) => return format!("insert {}", one.called()),
         ([], [one]) => return format!("remove {}", one.called()),
+        ([new], [gone]) => return format!("replace {} with {}", gone.called(), new.called()),
         ([], []) => {}
         _ => return "edit the effects".into(),
     }
@@ -1604,6 +1708,55 @@ mod tests {
             copied.iter().map(|e| e.id).collect::<Vec<_>>(),
             [2, 1, 3, 4]
         );
+    }
+
+    /// **An effect copied is put in a chain or in the place of another**, with
+    /// its values and an id the chain has not; one put in the place of another
+    /// keeps its place and its bypass, and an instrument is neither pasted nor
+    /// replaced.
+    #[test]
+    fn an_effect_copied_is_pasted_and_replaces_another() {
+        let mut fx = effects();
+        assert!(fx.copied_effect().is_err() && fx.pasting(&[], 0).is_err());
+        let chain = fx.inserted(&fx.inserted(&[], "verb"), "eq");
+        let chain = set(&bypassed(&chain, 1, true), 0, "room", 0.75);
+        fx.choose(&chain, 0);
+        fx.said("fx:copy", "click", &[], &chain, &[]);
+
+        let Some(Said::Chain(out, _)) = fx.said("fx:paste_effect", "click", &[], &chain, &[])
+        else {
+            panic!("pasted");
+        };
+        let said = |chain: &[Effect]| -> Vec<(u64, String, bool)> {
+            (chain.iter())
+                .map(|e| (e.id, e.def.clone(), e.bypass))
+                .collect()
+        };
+        let row = |id, def: &str, bypass| (id, def.to_string(), bypass);
+        assert_eq!(
+            said(&out),
+            [
+                row(1, "verb", false),
+                row(3, "verb", false),
+                row(2, "eq", true)
+            ]
+        );
+        assert_eq!(out[1].values["room"], 0.75);
+        assert_eq!(fx.place(&out), 1, "the one pasted is the one chosen");
+
+        let out = fx.replacing(&chain, 1, None).unwrap();
+        assert_eq!(said(&out), [row(1, "verb", false), row(3, "verb", true)]);
+        assert_eq!(out[1].values["room"], 0.75);
+        let out = fx.replacing(&chain, 0, Some("eq")).unwrap();
+        assert_eq!(said(&out), [row(3, "eq", false), row(2, "eq", true)]);
+        assert!(out[0].values.is_empty(), "at its defaults");
+        assert_eq!(fx.done(&chain, &out), "replace verb with eq");
+
+        let track = [vec![Effect::new(INSTRUMENT, "pluck")], chain.clone()].concat();
+        assert!(fx.replacing(&track, 0, Some("eq")).is_err());
+        assert_eq!(fx.pasting(&track, 0).unwrap()[0].id, INSTRUMENT);
+        fx.copied = Some(track[0].clone());
+        assert!(fx.pasting(&chain, 0).is_err(), "no effect was copied");
     }
 
     /// **The browser's name is a text typed**: what the field holds, as it

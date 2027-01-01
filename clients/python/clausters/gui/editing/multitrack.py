@@ -988,6 +988,31 @@ class MultitrackEditor(Marking, HostedEditor, Counting):
         the chain of ``into``, each effect with its values: one edit."""
         return self._effects_verb("copy_effects", owner, into=into)
 
+    def copy_effect(self, effect: int, *, owner=None) -> bool:
+        """**Copy the effect** ``effect`` with its values and a plugin's own
+        state, for `paste_effect` and `replace_effect`, as **Copy** in the
+        effects' panel and in the menu of an effect of a strip do. The window
+        keeps the last one copied. No edit."""
+        return self._effects_verb("copy_effect", owner, effect=int(effect))
+
+    def paste_effect(self, effect: "int | None" = None, *, owner=None,
+                     at: "int | None" = None) -> bool:
+        """**Put the effect copied in a chain** (`copy_effect`): after the
+        effect ``effect``, at place ``at`` from its first, or at its end with
+        neither. Any chain of the multitrack takes it; what it listens to
+        beside what it processes goes with it. One edit."""
+        return self._effects_verb("paste_effect", owner, to=at,
+                                  effect=None if effect is None else int(effect))
+
+    def replace_effect(self, effect: int, def_name: "str | None" = None, *, owner=None,
+                       name: "str | None" = None) -> bool:
+        """**Replace the effect** ``effect`` by one of the def ``def_name``,
+        at its defaults, or by the one copied (`copy_effect`) with none. It
+        stands in the same place and stays bypassed if the other was; the
+        curves over the other's controls go with it. One edit."""
+        return self._effects_verb("replace_effect", owner, effect=int(effect), name=name,
+                                  **{"def": def_name})
+
     def presets(self, def_name: str) -> "list[str]":
         """**The presets of the def** ``def_name``, by name: the ones kept in
         the data folder, then a plugin's own programs."""

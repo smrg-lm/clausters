@@ -505,8 +505,16 @@ box held.
   bypassed effect costs nothing while it is. **Bypass Effects**, in the menu
   the secondary button opens over a track's header or a box, bypasses the whole
   chain, and a second time gives it back as it was: an effect bypassed by
-  itself before stays so. **Copy settings** and **Paste
-  settings** carry one effect's values onto another of the same def.
+  itself before stays so.
+- **An effect copied** (**Copy**) is put after the one chosen, in this chain or
+  in any other of the multitrack, by **Paste**; **Paste settings** carries its
+  values onto another effect of the same def. **Replace**, beside **Insert**,
+  puts the def chosen in the browser in the place of the effect chosen in the
+  chain, bypassed if that one was; the curves over the other's controls go
+  with it, and one undo brings it all back. The menu the secondary button opens
+  over an effect of a mixer's strip has the same: **Copy effect**, **Paste
+  effect**, **Replace effect...**, which opens the panel to choose the def, and
+  **Replace with copied effect**.
 - **Sidechain**, for an effect whose def has one, says what the effect
   listens to beside what it processes, as a compressor that lowers one track
   while another sounds: a bus, or a track. A track chosen is sent, before its
@@ -634,8 +642,9 @@ effect or a send, what is done to that one.
 - **Effects**: each effect of the track's chain, in its order; pressed, it
   opens the chain in the effects panel at that effect, and the **+** opens it
   to add one. One that is bypassed is dimmed. Its menu has **Edit**,
-  **Bypass** and **Remove effect**, and the section's has **Add effect...** and
-  **Bypass effects**. A frozen track's icon is a snowflake.
+  **Bypass**, **Remove effect** and what copies, pastes and replaces it
+  ([Effects](#effects)), and the section's has **Add effect...**, **Paste
+  effect** and **Bypass effects**. A frozen track's icon is a snowflake.
 - **Sends**: each send carries the track to a bus at its own level, in one
   line: the dial of its level, which its tip and the status bar say, and the
   name of the bus. Pressed, the name opens the send's menu: its **tap**, *Pre

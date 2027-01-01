@@ -24,7 +24,7 @@ use super::tracks_panel::{
     HIDE_TRACKS_VERB, HOLD_TRACKS_VERB, MOVE_TRACKS_VERB, SHOW_EVERY_TRACK_VERB,
 };
 use super::*;
-use crate::effects::{EFFECTS, INSTRUMENTS};
+use crate::effects::{COPY_EFFECT, EFFECTS, INSTRUMENTS, PASTE_EFFECT_VERB, REPLACE_EFFECT};
 use clausters_core::graphs::mixer::{GAIN, MAX_CHANNELS, MUTE, PAN, ports::strip_port};
 use clausters_document::NodeId;
 use clausters_document::multitrack::parameters::Parameter;
@@ -295,6 +295,8 @@ const FX_BYPASS: &str = "fx_bypass";
 const EFFECT_SHOW: &str = "effect_show";
 const EFFECT_BYPASS: &str = "effect_bypass";
 const EFFECT_REMOVE: &str = "effect_remove";
+/// The entry that shows an effect with the browser over what may replace it.
+const EFFECT_REPLACE: &str = "effect_replace";
 
 /// The parts of a strip, by the name its widget ends in.
 const PARTS: &[&str] = &[
@@ -788,6 +790,7 @@ impl MultitrackEditor {
             });
             (open, props(&[("index", json!(at))]))
         };
+        let pastes = self.fx.copied_effect().is_ok();
         // **a chain, a slot an effect**: each opens the chain at itself, and
         // the header's `+` where one is added
         let chain = |who: &str,
@@ -825,6 +828,12 @@ impl MultitrackEditor {
                         {"label": "Edit", "verb": EFFECT_SHOW},
                         {"label": "Bypass", "verb": EFFECT_BYPASS, "checked": effect.bypass},
                         {"separator": true},
+                        {"label": "Copy effect", "verb": COPY_EFFECT},
+                        {"label": "Paste effect", "verb": PASTE_EFFECT_VERB, "enabled": pastes},
+                        {"label": "Replace effect...", "verb": EFFECT_REPLACE},
+                        {"label": "Replace with copied effect", "verb": REPLACE_EFFECT,
+                         "enabled": pastes},
+                        {"separator": true},
                         {"label": "Remove effect", "verb": EFFECT_REMOVE},
                     ]),
                 );
@@ -848,6 +857,7 @@ impl MultitrackEditor {
             let bypassed = !effects.is_empty() && effects.iter().all(|e| e.bypass);
             let menu = vec![
                 json!({"label": "Add effect...", "verb": FX_ADD}),
+                json!({"label": "Paste effect", "verb": PASTE_EFFECT_VERB, "enabled": pastes}),
                 json!({"label": "Bypass effects", "verb": FX_BYPASS, "checked": bypassed,
                     "enabled": !effects.is_empty()}),
             ];
@@ -1758,6 +1768,8 @@ impl MultitrackEditor {
         Some(match (picked, effect) {
             (Some(EFFECT_BYPASS), Some(_)) => chain("bypass_effect", out, self),
             (Some(EFFECT_REMOVE), Some(_)) => chain("remove_effect", out, self),
+            (Some(verb @ (COPY_EFFECT | REPLACE_EFFECT)), Some(_)) => chain(verb, out, self),
+            (Some(PASTE_EFFECT_VERB), _) => chain(PASTE_EFFECT_VERB, out, self),
             (Some(FX_BYPASS), _) => chain(BYPASS_EFFECTS, out, self),
             (Some(FX_ADD), _) => self.show_chain(owner, EFFECTS, out),
             (Some(INPUT_INSTRUMENT), _) => self.show_instrument(track?, out),
@@ -1775,7 +1787,8 @@ impl MultitrackEditor {
             // the chain, at the effect pressed
             (picked, _)
                 if slot.is_some()
-                    && (picked == Some(EFFECT_SHOW) || crate::panels::clicked(tag)) =>
+                    && (matches!(picked, Some(EFFECT_SHOW | EFFECT_REPLACE))
+                        || crate::panels::clicked(tag)) =>
             {
                 let shown = self.show_chain(owner, EFFECTS, out);
                 if let Some((at, _)) = effect {

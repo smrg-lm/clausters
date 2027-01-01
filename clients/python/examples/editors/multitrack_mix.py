@@ -91,8 +91,9 @@ print("sends:", chord.sends, pulse.sends)
 # %% [markdown]
 # ## A chain, its presets and its sidechain
 # A track, a box and the master have a chain each. An effect is set by the name of
-# its control, and a set of values kept as a preset for any other of its kind. The
-# duck takes the chord down each time the other track sounds.
+# its control, and a set of values kept as a preset for any other of its kind. One is
+# copied to another chain, and replaced by another def where it stands, as the menu of
+# an effect in its strip does. The duck takes the chord down each time the other track sounds.
 
 # %%
 editor.insert_effect("mix_darken", owner=chord)
@@ -102,6 +103,11 @@ editor.save_preset(dark, "muffled", owner=chord)
 editor.set_effect(dark, "freq", 3000.0, owner=chord)
 editor.load_preset(dark, "muffled", owner=chord)
 print(editor.presets("mix_darken"), chord.effects[0].values)
+
+editor.copy_effect(dark, owner=chord)
+editor.paste_effect(owner=pulse)
+print("copied:", pulse.effects[0].values)
+editor.replace_effect(pulse.effects[0].id, "mix_reverb", owner=pulse)
 
 editor.insert_effect("mix_duck", owner=chord)
 editor.set_sidechain(chord.effects[-1].id, track=pulse, owner=chord)

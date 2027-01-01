@@ -10,7 +10,7 @@
 //! page) is the window's and enters no history.
 
 use super::*;
-use crate::effects::{Said, Source, View};
+use crate::effects::{COPY_EFFECT, PASTE_EFFECT_VERB, REPLACE_EFFECT, Said, Source, View};
 use clausters_core::graphs::plugin_catalog;
 use clausters_document::NodeId;
 use clausters_document::multitrack::effects::INSTRUMENT;
@@ -42,6 +42,9 @@ pub const EFFECTS_VERBS: &[&str] = &[
     "set_effect",
     SIDECHAIN_VERB,
     "copy_effects",
+    COPY_EFFECT,
+    PASTE_EFFECT_VERB,
+    REPLACE_EFFECT,
     "open_effect_editor",
     "set_instrument",
     "save_preset",
@@ -137,7 +140,12 @@ impl MultitrackEditor {
     /// ([`crate::effects::asks_settings`]).
     pub(crate) fn asks_settings(&self, event: &Event) -> bool {
         let widget = event.args.first().map_or(0, crate::turn::int);
-        let tag = event.args.get(3).and_then(Value::as_str).unwrap_or("");
+        let said = |at: usize| event.args.get(at).and_then(Value::as_str).unwrap_or("");
+        // an entry of a menu is the verb it names
+        let tag = match said(3) {
+            "menu" => said(4),
+            tag => tag,
+        };
         event.addr == "/gui_event" && crate::effects::asks_settings(self.dialogs.name(widget), tag)
     }
 
@@ -544,7 +552,14 @@ impl MultitrackEditor {
         {
             self.fx.selected = Some(fresh[at].id);
         }
-        let effects = fresh;
+        let mut effects = fresh;
+        // **what an effect listens to is of where it is**: one brought from
+        // elsewhere keeps its sidechain only where that bus is there to hear
+        let alone = matches!(owner, ChainOwner::Processes(_));
+        let buses: Vec<NodeId> = self.multitrack().buses.iter().map(|b| b.id).collect();
+        for effect in &mut effects {
+            effect.sidechain = (effect.sidechain).filter(|bus| !alone && buses.contains(bus));
+        }
         // **a region's processes are a render** over what it read before
         // the first of them, which lands as its own entry
         if let ChainOwner::Processes(region) = owner {
@@ -561,7 +576,6 @@ impl MultitrackEditor {
             .flat_map(|(_, states)| states)
             .flatten()
             .collect();
-        let mut effects = effects;
         let mut payloads = Vec::new();
         if let ChainOwner::Track(track) = owner
             && crate::effects::first_effect(&effects) == 1
@@ -823,7 +837,7 @@ impl MultitrackEditor {
         let effect_at = |chain: &[Effect]| {
             at(chain).and_then(|i| {
                 if i < first {
-                    Err("a track's instrument is not moved nor bypassed".into())
+                    Err("a track's instrument is not moved, bypassed nor replaced".into())
                 } else {
                     Ok(i)
                 }
@@ -849,6 +863,18 @@ impl MultitrackEditor {
                     out.preset = Some(Box::new(preset));
                     out.restructure |= self.effects_panel;
                     (None, Vec::new())
+                }
+                Err(why) => (Some(why), Vec::new()),
+            };
+        }
+        // **an effect copied is the window's**, as the settings are: no edit,
+        // and what may be pasted now is said by the menus and the panel
+        if tag == COPY_EFFECT {
+            return match at(&chain) {
+                Ok(i) => {
+                    self.fx.copied = Some(chain[i].clone());
+                    out.restructure |= self.effects_panel;
+                    (None, self.mixer_corrections())
                 }
                 Err(why) => (Some(why), Vec::new()),
             };
@@ -887,6 +913,22 @@ impl MultitrackEditor {
                 }
                 Ok((effects, None))
             }
+            PASTE_EFFECT_VERB => {
+                // after the effect named, at a place, or at the end
+                let to = match (args.to, args.effect) {
+                    (Some(to), _) => Ok(first + to),
+                    (None, Some(_)) => at(&chain).map(|i| i + 1),
+                    (None, None) => Ok(chain.len()),
+                };
+                to.and_then(|to| Ok((self.fx.pasting(&chain, to)?, Some("paste an effect"))))
+            }
+            REPLACE_EFFECT => effect_at(&chain).and_then(|i| {
+                let mut effects = self.fx.replacing(&chain, i, args.def.as_deref())?;
+                if args.name.is_some() {
+                    effects[i].name.clone_from(&args.name);
+                }
+                Ok((effects, None))
+            }),
             "remove_effect" => at(&chain).map(|i| (crate::effects::removed(&chain, i), None)),
             "move_effect" => effect_at(&chain).map(|i| {
                 let to = args.to.map_or(i, |to| first + to);

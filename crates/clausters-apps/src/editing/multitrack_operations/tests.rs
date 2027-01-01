@@ -4781,6 +4781,82 @@ fn a_chain_is_edited_by_the_panel_and_by_a_script() {
     assert!(json!(refused.effects).to_string().contains("no effect 9"));
 }
 
+/// **An effect is copied, pasted and replaced from its slot of the mixer and
+/// by the verbs**, each change of a chain one entry; a copy is none, and what
+/// it listened to stays behind where the multitrack has no such bus.
+#[test]
+fn an_effect_is_copied_to_another_chain_and_replaced() {
+    use clausters_document::multitrack::{ChainOwner, Effect};
+    let mut f = Fixture::new();
+    let measured = f.open("copied", 1);
+    f.land(measured.run, Ok(()));
+    let ids = f.windowed(true);
+    let items = json!([{"source": 1, "seconds": 0.1}]);
+    f.drop(1, "sources", items, json!({"at": 0.0, "track": null}));
+    f.gesture(39, 2, "toggle_panel:mixer", json!([]));
+    let track = f.editor().multitrack().tracks[0].id;
+    let owner = json!({"track": track.0});
+    let insert = json!([{"owner": owner, "def": "verb", "name": "Hall"}]);
+    f.gesture(39, 3, "insert_effect", insert);
+    let set = json!([{"owner": owner, "effect": 1, "control": "room", "value": 0.25}]);
+    f.gesture(39, 4, "set_effect", set);
+    let chain = |f: &Fixture, owner| -> Vec<(u64, String, f64)> {
+        let chain = f.editor().multitrack().chain(owner).cloned().unwrap();
+        let room = |e: &Effect| e.values.get("room").copied().unwrap_or(-1.0);
+        (chain.iter())
+            .map(|e| (e.id, e.called().to_string(), room(e)))
+            .collect()
+    };
+    let (of_track, master) = (ChainOwner::Track(track), ChainOwner::Master);
+    let hall = |id| (id, "Hall".to_string(), 0.25);
+
+    let none = f.gesture(39, 5, "paste_effect", json!([{"owner": "master"}]));
+    assert!(
+        json!(none.effects)
+            .to_string()
+            .contains("no effect was copied")
+    );
+    let pastes = |f: &mut Fixture| {
+        let Some(Member::Multitrack(editor)) = f.editing.member_mut(f.member) else {
+            panic!()
+        };
+        let tree = editor.window(40, 41).to_string();
+        tree.matches(r#""enabled":true,"label":"Paste effect""#)
+            .count()
+    };
+    assert_eq!(pastes(&mut f), 0);
+
+    let slot = ids["mx:0:e0"];
+    let copied = f.gesture(slot, 6, "menu", json!(["copy_effect"]));
+    assert!(!json!(copied.effects).to_string().contains("\"reason\""));
+    assert!(pastes(&mut f) > 0, "the menus offer what was copied");
+    f.gesture(ids["mx:m:icon_effects"], 7, "menu", json!(["paste_effect"]));
+    assert_eq!(chain(&f, master), [hall(1)]);
+    f.gesture(slot, 8, "menu", json!(["paste_effect"]));
+    assert_eq!(chain(&f, of_track), [hall(1), hall(2)]);
+    f.import(json!({"verb": "undo"}));
+    assert_eq!(chain(&f, of_track), [hall(1)]);
+    f.import(json!({"verb": "undo"}));
+    assert!(
+        chain(&f, master).is_empty(),
+        "one entry each, the copy none"
+    );
+
+    let replace = json!([{"owner": owner, "effect": 1, "def": "verb"}]);
+    f.gesture(39, 9, "replace_effect", replace);
+    let fresh = chain(&f, of_track);
+    assert_eq!(
+        (fresh.len(), fresh[0].1.as_str(), fresh[0].2),
+        (1, "verb", -1.0)
+    );
+    f.gesture(slot, 10, "menu", json!(["replace_effect"]));
+    let back = chain(&f, of_track);
+    assert_eq!(
+        (back.len(), back[0].1.as_str(), back[0].2),
+        (1, "Hall", 0.25)
+    );
+}
+
 /// **A point of an equalizer dragged is one entry**, though it moves two
 /// controls: the view names each one's parameter, the frequency's on the page
 /// the panel does not show as well, and one undo puts both back.

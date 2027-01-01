@@ -552,6 +552,9 @@ editor.bypass_effect(verb, owner=track)
 editor.bypass_effects(owner=track)             # the whole chain, or heard again
 editor.set_sidechain(duck, track=kick, owner=track)   # listens to another track
 editor.copy_effects("master", owner=track)
+editor.copy_effect(verb, owner=track)           # one effect, with its settings
+editor.paste_effect(owner="master")            # at the end of another chain
+editor.replace_effect(verb, "plate", owner=track)  # another def in its place
 editor.save_preset(verb, "Big room", owner=track)
 editor.load_preset(verb, "Big room", owner=track)
 editor.presets("verb")                         # the names its def has
@@ -567,6 +570,9 @@ await editor.bypassEffect(verb, undefined, { owner: track });
 await editor.bypassEffects(undefined, { owner: track });  // the whole chain, or heard again
 await editor.setSidechain(duck, { track: kick, owner: track });  // listens to another track
 await editor.copyEffects("master", { owner: track });
+await editor.copyEffect(verb, { owner: track });          // one effect, with its settings
+await editor.pasteEffect(undefined, { owner: "master" }); // at the end of another chain
+await editor.replaceEffect(verb, "plate", { owner: track });  // another def in its place
 await editor.savePreset(verb, "Big room", { owner: track });
 await editor.loadPreset(verb, "Big room", { owner: track });
 await editor.presets("verb");                           // the names its def has
@@ -927,7 +933,7 @@ Beside the members every application shares
 | `render(...)`, `mixdown(path)`, `stems(folder)`, `render_in_place(regions)`, `glue(regions)` | `render({...})`, `mixdown`, `stems`, `renderInPlace`, `glue` | renders: File → Export, Edit, Process → Render... |
 | `freeze(track)`, `unfreeze(track)` | the same | a track played from a render of itself |
 | `process(region, processes)`, `clear_processes(region)` | `process`, `clearProcesses` | a box's processes, applied offline |
-| `insert_effect`, `remove_effect`, `move_effect`, `bypass_effect`, `bypass_effects`, `set_effect`, `copy_effects` | `insertEffect`, ... | a chain's edits, as the panel makes them |
+| `insert_effect`, `remove_effect`, `move_effect`, `bypass_effect`, `bypass_effects`, `set_effect`, `copy_effects`, `copy_effect`, `paste_effect`, `replace_effect` | `insertEffect`, ... | a chain's edits, as the panel makes them |
 | `set_instrument(track, def_name=None, name=None)` | `setInstrument(track, defName, { name })` | the strip's **Instrument**: what plays the track's notes, the default with no def |
 | `set_sidechain(effect, bus=None, track=None, owner=None)` | `setSidechain(effect, { bus, track, owner })` | what an effect listens to: a bus, a track, or with neither its own input |
 | `presets(def_name)`, `save_preset(effect, name, owner=None)`, `load_preset(effect, name, owner=None)` | `presets(defName)`, `savePreset(effect, name, { owner })`, `loadPreset(effect, name, { owner })` | an effect's settings kept by name for its def, and an effect set to one |
