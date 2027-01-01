@@ -10768,18 +10768,20 @@ configured apart from a server a client boots for its own work.
   run while stopped (36 to 53 us). Each is a design to decide.
 
   *Settled 2027-01-01*, measured over 40 stereo tracks and 80 effects in
-  blocks of 1333 us. Playing, all threads together went from some 630 us a
-  block to 340, and what was left of each part was decided:
+  blocks of 1333 us, each node against one that did not change, since the
+  processor's clock moves a time in microseconds by two. Playing, the nodes
+  went from 360 us a block to 288 at one clock, and what was left of each
+  part was decided:
 
-  - A wet effect's copy and blend cost a third less, and stay: they are what a
+  - A wet effect's copy and blend cost a sixth less, and stay: they are what a
     bypass fades to without a hole.
-  - The meters cost half of what they did. A track's header shows its own, so
-    a window on a screen always looks at them.
+  - The meters cost what they did. A track's header shows its own, so a window
+    on a screen always looks at them.
   - A silent track goes on costing what a sounding one does. Whether an effect
     or an instrument is done cannot be known from outside it, and a session
     has to fit at its fullest, which skipping the silent ones does not help.
-  - The ways out while stopped went from 32 us to 24, under two hundredths of
-    a block: an input is heard through them with the transport stopped.
+  - The ways out while stopped are some 24 us, under two hundredths of a
+    block: an input is heard through them with the transport stopped.
 
 - ✅ **The first effect of a box came in at once as it played** *(2027-01-01,
   a review of the applications' graphs)*. A design error: a box with effects
