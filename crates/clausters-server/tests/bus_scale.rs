@@ -51,10 +51,10 @@ fn what_an_audio_bus_costs_a_block() {
     for buses in [128usize, 256, 512, 1024, 4096, 16_384] {
         let idle = idle_block(buses);
         let bytes = buses * BLOCK_SIZE * 4;
-        // A track spends four private buses (its mix and its post, stereo) and
-        // a mono clip one more, so this is what the private half is worth in
-        // the unit a person cares about.
-        let tracks = clausters_core::wire::registry::graph_audio_reserved(buses) / 4;
+        // A stereo track takes its three taps from the client's half, and a
+        // bus for its effects, so this is what that half is worth in the unit
+        // a person cares about.
+        let tracks = (buses - clausters_core::wire::registry::graph_audio_reserved(buses)) / 8;
         println!(
             "{buses:>7}  {:>7} KB  {idle:>8.0} ns  {:>8.2} %  {tracks:>10}",
             bytes / 1024,
@@ -63,8 +63,8 @@ fn what_an_audio_bus_costs_a_block() {
     }
     println!(
         "\nEvery audio bus checks a write marker on the audio thread each \
-         block; only written buses clear samples. The tracks column is the private half divided by what a \
-         track spends, which is the number the default is chosen for."
+         block; only written buses clear samples. The tracks column is the client's half divided by what a \
+         track takes, which is the number the default is chosen for."
     );
 }
 

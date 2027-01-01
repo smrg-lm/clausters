@@ -15,7 +15,7 @@ usage:
       --sample-rate <hz>   imposed output rate, default 48000; 0 follows the
                            device (PipeWire honors it per-app; other hosts fall
                            back to the device rate if unsupported)
-      --audio-buses <n>    audio buses, a power of two (default 1024); half of
+      --audio-buses <n>    audio buses, a power of two (default 4096); half of
                            them are private to GraphDef instances
       --control-buses <n>  control buses, a power of two (default 16384)
       --taps <n>           audio-tap rings for oscilloscopes (default 8;

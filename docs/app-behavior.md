@@ -1404,6 +1404,14 @@ code that keeps it lives.
   same second: what played is paused, and its position, its loop, its takes
   and its tracks are the same. It is no history. At the start alone, what the
   device does not have gives way to the machine's own.
+- **What the engine has no room for is left out whole, and said.** A document
+  may hold more tracks, effects and sends than the engine has buses or nodes
+  for. What there is room for sounds as it should; a track or an effect there
+  is none for is not made at all, never made with a bus missing; the edit
+  stands, and the status line says what ran out, once. Once something is taken
+  out, and nothing plays, what was left out is made with the rest. *(Found
+  2027-01-01: past forty tracks with a program attached, every later change
+  of the multitrack was dropped in silence, whatever it was about.)*
 - **A status bar says the server its window plays on.** An application's says
   the applications' engine (its rate, its load, its synths), whichever server
   a script is attached to and with none; a dock's footer says the one of the

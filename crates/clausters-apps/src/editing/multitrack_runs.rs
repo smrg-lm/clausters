@@ -58,6 +58,10 @@ pub(super) struct Tracks {
     /// **Whether the engine plays all of it**, so an edit may make again only
     /// what it reaches.
     sounded: bool,
+    /// **What ran out as it was last made**, in words, while something of it
+    /// is not heard for that, and whether the window was told.
+    short: Option<String>,
+    short_told: bool,
     /// **A save this turn handed to storage**: the turn's end is that
     /// storage's, when it lands, not the turn's own.
     storing: bool,
@@ -128,6 +132,8 @@ impl Tracks {
             revision: 0,
             read_tables: Default::default(),
             sounded: false,
+            short: None,
+            short_told: true,
             storing: false,
             plugin_nodes: HashMap::new(),
             states_given: Vec::new(),
@@ -1678,6 +1684,12 @@ impl Editing {
         reach: Reach,
         ids: &mut IdSpaces,
     ) -> bool {
+        // **what there was no room for is made once there is**, with
+        // everything else: what was freed may be a part of any of it
+        if tracks.playback.has_room_again() {
+            self.stop_multitrack(member, tracks, ids);
+            tracks.sounded = false;
+        }
         // **what was never sounded whole is**: an edit that found no engine, or
         // a window that had let its multitrack go, left it unmade
         let reach = if tracks.sounded { reach } else { Reach::ALL };
@@ -1801,6 +1813,10 @@ impl Editing {
         }
         let unplayed = tracks.playback.unplayed().to_vec();
         tracks.sounded = true;
+        // what this very edit freed may be what was missing
+        if tracks.playback.has_room_again() {
+            return self.sound(member, tracks, Reach::ALL, ids);
+        }
         // **The boxes of notes**: what they play, on the transport's lane
         if reach.notes
             && let Some(Member::Multitrack(editor)) = self.member(member)
@@ -1808,6 +1824,9 @@ impl Editing {
             let placed = editor.placed_notes();
             let _ = tracks.playback.notes(placed, ids);
         }
+        let short = tracks.playback.short().map(|e| e.to_string());
+        tracks.short_told &= tracks.short == short;
+        tracks.short = short;
         let loudness = tracks.playback.loudness();
         let curve_buses = tracks.playback.curve_buses();
         let readings = tracks.playback.effect_readings();
@@ -1877,6 +1896,21 @@ impl Editing {
                 self.sound(member, &mut tracks, Reach::ALL, ids);
                 self.tracks.insert(member, tracks);
             }
+        }
+    }
+
+    /// **What member `member`'s window is told of what is not heard for want
+    /// of room**, once for each thing that runs out.
+    pub(super) fn tell_short(&mut self, member: MemberId, ran: &mut Ran) {
+        if let Some(tracks) = self.tracks.get_mut(&member)
+            && !std::mem::replace(&mut tracks.short_told, true)
+            && let Some(what) = &tracks.short
+        {
+            let reason = format!(
+                "not all of it is heard: {what}; with fewer tracks, effects or sends it is"
+            );
+            // the edit stands, so it is news and no refusal
+            super::multitrack_recording::tell(ran, reason);
         }
     }
 

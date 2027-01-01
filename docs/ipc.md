@@ -12,7 +12,7 @@ All three coexist: a `--shm` server still serves UDP; the embedded server keeps 
 
 ## The segment
 
-A single memory region (ABI v12; 861 888 bytes with the default 16 384 control buses, 1 024 audio buses, 8 audio taps of 16 384 samples and a 4 096-row buffer directory) holding, in order:
+A single memory region (ABI v12; 886 464 bytes with the default 16 384 control buses, 4 096 audio buses, 8 audio taps of 16 384 samples and a 4 096-row buffer directory) holding, in order:
 
 - **Header**: magic `"CLAU"`, **layout version** — checked on attach, a mismatch refuses to connect (the scsynth plugin-ABI lesson: every binary boundary is versioned) — the device sample rate, the sample clock, the **control-bus count**, the **audio-bus count** and the **tap region shape** (tap count and per-tap ring capacity), so a client maps the whole file and derives every offset from the header alone.
 

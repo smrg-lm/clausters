@@ -519,11 +519,18 @@ fn control_and_audio_buses_are_lanes_apart() {
     assert!(!audio(16).conflicts(&meter));
     assert!(audio(16).conflicts(&audio(16)), "one bus, two writers");
     assert!(
-        !audio(3).conflicts(&audio(1000)),
+        !audio(3).conflicts(&audio(AUDIO_LANES - 1)),
         "apart on a default server"
     );
     assert!(
         audio(3).conflicts(&audio(3 + AUDIO_LANES)),
         "folded past it: a stage refused, never a race"
     );
+    // a node whose buses are all over the space may touch any
+    let mut apart = BusUsage::default();
+    (0..20).for_each(|n| apart.mark_bus(n * 200, true, false));
+    assert!(StageMask::of(&apart).dynamic);
+    let mut run = BusUsage::default();
+    (30..100).for_each(|bus| run.mark_bus(bus, true, false));
+    assert!(!StageMask::of(&run).dynamic, "a run of them is not");
 }

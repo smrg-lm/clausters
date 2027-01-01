@@ -199,7 +199,7 @@ impl ServerShape {
     /// ever needs against a server started with no sizing options.
     pub const DEFAULT: ServerShape = ServerShape {
         max_nodes: 8192,
-        audio_buses: 1024,
+        audio_buses: 4096,
         outputs: 2,
         inputs: 0,
         control_buses: 16384,
@@ -440,7 +440,7 @@ mod tests {
     fn shape() -> ServerShape {
         ServerShape {
             max_nodes: 1024,
-            audio_buses: 1024,
+            audio_buses: 4096,
             outputs: 2,
             inputs: 0,
             control_buses: 16384,

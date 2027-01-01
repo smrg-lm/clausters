@@ -85,7 +85,7 @@ pub const TAP_ALIGN: usize = 64;
 /// sized once at compile time, which made it a second place the audio-bus
 /// count was decided and quietly capped what could be tapped or metered. It is
 /// a parameter now, like the control buses and the taps beside it.
-pub const DEFAULT_AUDIO_BUS_SLOTS: usize = 1024;
+pub const DEFAULT_AUDIO_BUS_SLOTS: usize = 4096;
 
 /// The engine's block size, which the tap rings are written in whole multiples
 /// of. Here so a reader can check a window without linking the engine; the

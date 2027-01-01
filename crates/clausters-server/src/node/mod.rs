@@ -16,7 +16,7 @@ mod index;
 pub mod midi_out;
 pub mod voices;
 
-use crate::dsp::{DoneAction, NodeRequest, ProcessCtx, ReplyMsg, StageMask, TransportCtx};
+use crate::dsp::{DoneAction, NodeRequest, ProcessCtx, ReplyMsg, Stage, StageMask, TransportCtx};
 use crate::server::workers::WorkerPool;
 pub use costs::{NodeCost, NodeCosts};
 use index::IdIndex;
@@ -292,8 +292,7 @@ impl Reject {
     }
 }
 
-// A synth's stage mask is wide (`StageMask`, its buses in lanes of their
-// own) and read on the audio thread every block a parallel group runs; boxed,
+// A synth's stage mask is most of its size (`StageMask`) and read on the audio thread every block a parallel group runs; boxed,
 // it would be freed on the audio thread with its node.
 #[allow(clippy::large_enum_variant)]
 pub enum NodeKind {
@@ -1895,22 +1894,24 @@ impl NodeTree {
     /// # Safety
     /// Single-visitor contract on the subtree (see [`Self::process_index`]).
     unsafe fn process_parallel(&self, children: &[usize], ctx: &ProcessCtx, pool: &WorkerPool) {
+        let (mut stage, mut child) = (Stage::default(), Stage::default());
         let mut i = 0;
         while i < children.len() {
-            let mut stage = StageMask::default();
+            stage.clear();
             let mut j = i;
             while j < children.len() {
-                let usage = self.subtree_usage(children[j]);
-                if usage.dynamic {
+                child.clear();
+                self.gather_usage(children[j], &mut child);
+                if child.dynamic {
                     if j == i {
                         j += 1; // the dynamic child is its own stage
                     }
                     break;
                 }
-                if j > i && usage.conflicts(&stage) {
+                if j > i && child.conflicts(&stage) {
                     break;
                 }
-                stage = stage.union(usage);
+                stage.join(&child);
                 j += 1;
             }
             if j - i >= 2 {
@@ -1923,15 +1924,17 @@ impl NodeTree {
         }
     }
 
-    /// A node's bus usage; for groups, the union over the subtree. Pure
+    /// A node's bus usage into `of`; a group's is its whole subtree's. Pure
     /// bitops over engine-owned masks -- RT-safe.
-    fn subtree_usage(&self, idx: usize) -> StageMask {
+    fn gather_usage(&self, idx: usize, of: &mut Stage) {
         match self.slot(idx).map(|s| &s.kind) {
-            Some(NodeKind::Synth { usage, .. }) => *usage,
-            Some(NodeKind::Group(g)) => g.children.iter().fold(StageMask::default(), |acc, &c| {
-                acc.union(self.subtree_usage(c))
-            }),
-            None => StageMask::default(),
+            Some(NodeKind::Synth { usage, .. }) => of.add(usage),
+            Some(NodeKind::Group(g)) => {
+                for &child in &g.children {
+                    self.gather_usage(child, of);
+                }
+            }
+            None => {}
         }
     }
 }

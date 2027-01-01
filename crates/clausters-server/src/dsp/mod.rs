@@ -285,11 +285,12 @@ impl Block {
 /// The default count, not a ceiling -- `--audio-buses` takes any power of two
 /// and the idle cost is memory plus per-block write-marker checks
 /// (`tests/bus_scale.rs` measures it). Written buses are cleared at the next
-/// block. It is 1024 because half of the space is private to GraphDef
-/// instances and a multitrack spends four of those per track, so this is the
-/// count at which a multitrack stops running out of buses before it runs out of
-/// anything else.
-pub const NUM_AUDIO_BUSES: usize = 1024;
+/// block. It is 4096 because of a multitrack: a stereo track takes six buses
+/// (what it is given, its mix and what it gives) and two more with effects,
+/// out of the half that is a client's, which an application and a program
+/// attached to it halve again. That is over a hundred tracks in the worst of
+/// those cases, for about 1.5 us more a block than 1024 were.
+pub const NUM_AUDIO_BUSES: usize = 4096;
 /// Control buses (scsynth `-c`).
 pub const NUM_CONTROL_BUSES: usize = 16384;
 /// Hard ceiling on inputs per UGen: the synth builds its input list on a
@@ -707,43 +708,111 @@ impl BusUsage {
     }
 }
 
-/// **How many lanes [`StageMask`] folds the audio buses into**: as many as
-/// a server has by default, so on one of that shape every audio bus is a
-/// lane of its own and no two nodes conflict on a bus neither touches.
-pub const AUDIO_LANES: usize = 1024;
+/// **How many lanes a stage folds the audio buses into** ([`StageMask`]): as
+/// many as a server has by default, so on one of that shape every audio bus
+/// is a lane of its own and no two nodes conflict on a bus neither touches.
+pub const AUDIO_LANES: usize = NUM_AUDIO_BUSES;
 /// **How many lanes it folds the control buses into**, apart from the audio
 /// buses': a meter's control bus and a track's audio bus of the same index
 /// are two buses, and folded together they serialized the tracks of a
 /// multitrack that touch neither of each other's.
 pub const CONTROL_LANES: usize = 512;
 
-/// **A set of lanes**, `N` words of 64.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Lanes<const N: usize>([u64; N]);
+/// How many words of 64 lanes a node's own mask holds of each kind
+/// ([`Few`]). A node's buses come in runs, each a channel count long, so
+/// these are that many places of the bus space apart from each other.
+const FEW: usize = 6;
+
+/// **The lanes one node touches**, out of `N` words of 64: the words that
+/// have any, each with its index. A node touches few, and its mask travels
+/// inside a command and sits beside the node, so it is as long as what it
+/// says and not as the bus space.
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
+struct Few<const N: usize> {
+    words: [u64; FEW],
+    at: [u8; FEW],
+    len: u8,
+}
+
+impl<const N: usize> Few<N> {
+    /// The lane `bus` folds into, set; `false` where there is no word left
+    /// for it.
+    #[must_use]
+    fn set(&mut self, bus: usize) -> bool {
+        let lane = bus % (N * 64);
+        let (word, bit) = ((lane / 64) as u8, 1 << (lane % 64));
+        let len = usize::from(self.len);
+        if let Some(i) = self.at[..len].iter().position(|at| *at == word) {
+            self.words[i] |= bit;
+            return true;
+        }
+        if len == FEW {
+            return false;
+        }
+        (self.at[len], self.words[len]) = (word, bit);
+        self.len += 1;
+        true
+    }
+
+    fn words(&self) -> impl Iterator<Item = (usize, u64)> + '_ {
+        let held = self.at.iter().zip(&self.words).take(usize::from(self.len));
+        held.map(|(at, word)| (usize::from(*at), *word))
+    }
+}
+
+/// **The lanes several nodes touch**, `N` words of 64 (64 of them at most),
+/// and which of the words have any: a stage is read and grown by those and
+/// not by the whole bus space.
+#[derive(Clone, Copy)]
+struct Lanes<const N: usize> {
+    words: [u64; N],
+    used: u64,
+}
 
 impl<const N: usize> Default for Lanes<N> {
     fn default() -> Self {
-        Lanes([0; N])
+        const { assert!(N <= 64) };
+        Lanes {
+            words: [0; N],
+            used: 0,
+        }
     }
 }
 
 impl<const N: usize> Lanes<N> {
-    /// The lane `bus` folds into, set.
-    fn set(&mut self, bus: usize) {
-        let lane = bus % (N * 64);
-        self.0[lane / 64] |= 1 << (lane % 64);
+    fn add(&mut self, few: &Few<N>) {
+        for (at, word) in few.words() {
+            self.words[at] |= word;
+            self.used |= 1 << at;
+        }
+    }
+
+    /// The indices of the words of `used`.
+    fn each(mut used: u64) -> impl Iterator<Item = usize> {
+        std::iter::from_fn(move || {
+            let at = (used != 0).then(|| used.trailing_zeros() as usize)?;
+            used &= used - 1;
+            Some(at)
+        })
     }
 
     /// Whether `self` and `other` share a lane.
     fn meets(&self, other: &Self) -> bool {
-        self.0.iter().zip(&other.0).any(|(a, b)| a & b != 0)
+        Self::each(self.used & other.used).any(|at| self.words[at] & other.words[at] != 0)
     }
 
-    fn or(mut self, other: &Self) -> Self {
-        for (a, b) in self.0.iter_mut().zip(&other.0) {
-            *a |= b;
+    fn join(&mut self, other: &Self) {
+        for at in Self::each(other.used) {
+            self.words[at] |= other.words[at];
         }
-        self
+        self.used |= other.used;
+    }
+
+    fn clear(&mut self) {
+        for at in Self::each(self.used) {
+            self.words[at] = 0;
+        }
+        self.used = 0;
     }
 }
 
@@ -751,24 +820,27 @@ impl<const N: usize> Lanes<N> {
 /// a node's [`BusUsage`], its audio buses folded into [`AUDIO_LANES`] lanes
 /// and its control buses into [`CONTROL_LANES`] of their own.
 ///
-/// It is `Copy` and allocation-free because the audio thread unions these over
-/// a subtree on every block, and the audio thread does not allocate. Two buses
-/// that land in one lane are treated as the same bus, so two nodes that do not
-/// actually collide may be put in different stages: **parallelism lost, never
-/// correctness** -- the scheduler's job is to prove disjointness, and a
-/// summary that over-states a use can only refuse to run things together.
+/// It is `Copy` and allocation-free because the audio thread gathers these over
+/// a subtree on every block ([`Stage`]), and the audio thread does not
+/// allocate. Two buses that land in one lane are treated as the same bus, and a
+/// node that touches more places of the bus space than its mask holds is one
+/// that may touch any, so two nodes that do not actually collide may be put in
+/// different stages: **parallelism lost, never correctness** -- the
+/// scheduler's job is to prove disjointness, and a summary that over-states a
+/// use can only refuse to run things together.
 ///
 /// The exact sets stay on the network thread, where order is decided. Shipped
 /// to the engine inside `Cmd::AddSynth`, so the scheduler partitions from
 /// engine-owned data and safety never depends on possibly stale mirror state.
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
 pub struct StageMask {
-    pub reads: Lanes<{ AUDIO_LANES / 64 }>,
-    pub writes: Lanes<{ AUDIO_LANES / 64 }>,
-    pub control_reads: Lanes<{ CONTROL_LANES / 64 }>,
-    pub control_writes: Lanes<{ CONTROL_LANES / 64 }>,
-    /// A bus index fed by a computed signal: the node may touch *any* bus,
-    /// so it keeps its position and never runs in parallel with anything.
+    reads: Few<{ AUDIO_LANES / 64 }>,
+    writes: Few<{ AUDIO_LANES / 64 }>,
+    control_reads: Few<{ CONTROL_LANES / 64 }>,
+    control_writes: Few<{ CONTROL_LANES / 64 }>,
+    /// A bus index fed by a computed signal, or buses in more places than the
+    /// mask holds: the node may touch *any* bus, so it keeps its position and
+    /// never runs in parallel with anything.
     pub dynamic: bool,
     /// The random generators the node draws from ([`BusUsage::generators`]):
     /// a stage holds at most one node per generator, so a parallel render
@@ -776,38 +848,48 @@ pub struct StageMask {
     pub generators: u64,
 }
 
-impl StageMask {
-    /// The summary of an exact usage.
-    pub fn of(usage: &BusUsage) -> Self {
-        let mut mask = Self {
-            dynamic: usage.dynamic,
-            generators: usage.generators,
-            ..Self::default()
-        };
-        for bus in usage.reads() {
-            mask.reads.set(bus);
-        }
-        for bus in usage.writes() {
-            mask.writes.set(bus);
-        }
-        for bus in usage.control_reads() {
-            mask.control_reads.set(bus);
-        }
-        for bus in usage.control_writes() {
-            mask.control_writes.set(bus);
-        }
-        mask
+/// **What the nodes of a stage, or of a subtree, touch together**: the
+/// masks of each gathered into one the audio thread keeps on its stack.
+#[derive(Clone, Copy, Default)]
+pub struct Stage {
+    reads: Lanes<{ AUDIO_LANES / 64 }>,
+    writes: Lanes<{ AUDIO_LANES / 64 }>,
+    control_reads: Lanes<{ CONTROL_LANES / 64 }>,
+    control_writes: Lanes<{ CONTROL_LANES / 64 }>,
+    /// One of them may touch any bus ([`StageMask::dynamic`]).
+    pub dynamic: bool,
+    generators: u64,
+}
+
+impl Stage {
+    /// A node more.
+    pub fn add(&mut self, node: &StageMask) {
+        self.reads.add(&node.reads);
+        self.writes.add(&node.writes);
+        self.control_reads.add(&node.control_reads);
+        self.control_writes.add(&node.control_writes);
+        self.dynamic |= node.dynamic;
+        self.generators |= node.generators;
     }
 
-    pub fn union(self, other: Self) -> Self {
-        Self {
-            reads: self.reads.or(&other.reads),
-            writes: self.writes.or(&other.writes),
-            control_reads: self.control_reads.or(&other.control_reads),
-            control_writes: self.control_writes.or(&other.control_writes),
-            dynamic: self.dynamic || other.dynamic,
-            generators: self.generators | other.generators,
-        }
+    /// Everything `other` touches too.
+    pub fn join(&mut self, other: &Self) {
+        self.reads.join(&other.reads);
+        self.writes.join(&other.writes);
+        self.control_reads.join(&other.control_reads);
+        self.control_writes.join(&other.control_writes);
+        self.dynamic |= other.dynamic;
+        self.generators |= other.generators;
+    }
+
+    /// Nothing touched, for the next.
+    pub fn clear(&mut self) {
+        self.reads.clear();
+        self.writes.clear();
+        self.control_reads.clear();
+        self.control_writes.clear();
+        self.dynamic = false;
+        self.generators = 0;
     }
 
     /// **Whether this cannot run beside `stage`**: it writes a bus the
@@ -822,17 +904,47 @@ impl StageMask {
             || self.control_reads.meets(&stage.control_writes)
             || self.generators & stage.generators != 0
     }
+}
+
+impl StageMask {
+    /// The summary of an exact usage.
+    pub fn of(usage: &BusUsage) -> Self {
+        let mut mask = Self {
+            dynamic: usage.dynamic,
+            generators: usage.generators,
+            ..Self::default()
+        };
+        let mut held = true;
+        for bus in usage.reads() {
+            held &= mask.reads.set(bus);
+        }
+        for bus in usage.writes() {
+            held &= mask.writes.set(bus);
+        }
+        for bus in usage.control_reads() {
+            held &= mask.control_reads.set(bus);
+        }
+        for bus in usage.control_writes() {
+            held &= mask.control_writes.set(bus);
+        }
+        mask.dynamic |= !held;
+        mask
+    }
+
+    /// [`Stage::conflicts`] between two nodes.
+    pub fn conflicts(&self, other: &Self) -> bool {
+        let [mut one, mut two] = [Stage::default(), Stage::default()];
+        one.add(self);
+        two.add(other);
+        one.conflicts(&two)
+    }
 
     /// Marks one audio bus, converting like `dsp::io::audio_bus` does at run
     /// time.
     pub fn mark(&mut self, value: f32, read: bool, write: bool) {
         let bus = value.max(0.0) as usize;
-        if read {
-            self.reads.set(bus);
-        }
-        if write {
-            self.writes.set(bus);
-        }
+        let held = (!read || self.reads.set(bus)) && (!write || self.writes.set(bus));
+        self.dynamic |= !held;
     }
 }
 

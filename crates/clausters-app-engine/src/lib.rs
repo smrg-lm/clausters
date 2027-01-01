@@ -2210,13 +2210,15 @@ impl Medium for EngineMedium {
         let mut cmds = Vec::new();
         let mut outcome = Ok(());
         for op in ops {
+            if !self.handles.admits(&op) {
+                continue;
+            }
+            let handle = op.makes().cloned();
             if let Err(e) = self.one(op, &mut engine, ids, &mut cmds) {
-                outcome = Err(e);
-                break;
+                self.handles.fell_short(handle);
+                outcome = outcome.and(Err(e));
             }
         }
-        // What was built before an allocation ran out goes out all the same,
-        // as an endpoint's steps before the failure are already stated.
         engine.push(cmds);
         outcome.map(|()| Vec::new())
     }

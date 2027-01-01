@@ -161,7 +161,11 @@ impl Editing {
                     ..Ran::default()
                 },
             },
-            Some(Member::Multitrack(_)) => self.multitrack_act(member, action, caller, ids),
+            Some(Member::Multitrack(_)) => {
+                let mut ran = self.multitrack_act(member, action, caller, ids);
+                self.tell_short(member, &mut ran);
+                ran
+            }
             Some(Member::Notes(_)) => self.notes_act(member, action, ids),
             #[cfg(feature = "notation")]
             Some(Member::Score(_)) => self.score_act(member, action, ids),
@@ -182,7 +186,11 @@ impl Editing {
     ) -> Ran {
         match self.member(member) {
             Some(Member::Audio(_)) => self.audio_landed(member, run, result, lease, caller, ids),
-            Some(Member::Multitrack(_)) => self.multitrack_landed(member, run, result, caller, ids),
+            Some(Member::Multitrack(_)) => {
+                let mut ran = self.multitrack_landed(member, run, result, caller, ids);
+                self.tell_short(member, &mut ran);
+                ran
+            }
             #[cfg(feature = "notation")]
             Some(Member::Score(_)) => {
                 self.file_landed::<crate::score::editor::ScoreEditor>(member, run, result, ids)

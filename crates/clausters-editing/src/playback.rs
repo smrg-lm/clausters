@@ -136,6 +136,10 @@ impl EffectReading {
 pub struct MultitrackPlayback<M: Medium = Applier> {
     instance: Instance,
     applier: M,
+    /// The space that ran out ([`Self::short`]), and whether something of it
+    /// was given back since.
+    short: Option<IdError>,
+    room: bool,
     /// **The transport it plays on**: taken from the id spaces when the
     /// multitrack is first made and given back when it closes, as every
     /// editor's playback holds its own ([`Held`]).
@@ -236,6 +240,8 @@ impl<M: Medium> MultitrackPlayback<M> {
             passed: false,
             effect_defs: HashMap::new(),
             unplayed: Vec::new(),
+            short: None,
+            room: false,
             tables: Tables::default(),
             metronome: Metronome::default(),
             outputs: 2,
@@ -297,6 +303,30 @@ impl<M: Medium> MultitrackPlayback<M> {
     /// over a def this does not name is not played ([`Self::unplayed`]).
     pub fn set_effect_defs(&mut self, defs: HashMap<String, nodes::EffectDef>) {
         self.effect_defs = defs;
+    }
+
+    /// **The space that ran out as the multitrack was made**, while something
+    /// of it is not heard for that: the tracks and effects there was no room
+    /// for are left out, whole, and everything else sounds.
+    pub fn short(&self) -> Option<IdError> {
+        self.short
+    }
+
+    /// **Whether there is room again for what was left out** ([`Self::short`]):
+    /// something was freed since. The multitrack is then to be made again
+    /// ([`Self::clear`] and a sync), which is not done over a pass.
+    pub fn has_room_again(&self) -> bool {
+        self.room && !self.passes.rolling()
+    }
+
+    /// `ops` carried out, what there was no room for left out of it
+    /// ([`Self::short`]).
+    fn carry(&mut self, ops: Vec<Op>, ids: &mut IdSpaces) -> Vec<Step> {
+        self.room |= self.short.is_some() && ops.iter().any(|op| op.frees().is_some());
+        self.applier.apply(ops, ids).unwrap_or_else(|short| {
+            self.short = Some(short);
+            self.applier.unsent()
+        })
     }
 
     /// The effects the last sync left out, each with why: what a window says
@@ -400,7 +430,7 @@ impl<M: Medium> MultitrackPlayback<M> {
             synced.plan(self.rate, &self.voiced, &self.effect_defs, &mut self.tables);
         self.unplayed = unplayed;
         let ops = self.instance.reconcile(&plan, synced.gain, transport);
-        self.applier.apply(ops, ids)
+        Ok(self.carry(ops, ids))
     }
 
     /// **`placed` with each note sounding into its box**: its `out` is the
@@ -505,7 +535,7 @@ impl<M: Medium> MultitrackPlayback<M> {
         let ops = self.instance.reconcile(&plan, synced.gain, transport);
         let now = synced.multitrack.end().0;
         self.synced = Some(synced);
-        let mut steps = self.applier.apply(ops, ids)?;
+        let mut steps = self.carry(ops, ids);
         // **The transport's ramp**, so a stop rolls the tracks out while the
         // master's way out fades them and a play fades them in: the master is
         // outside the governed group, and this is what it declicks across.
@@ -1009,6 +1039,8 @@ impl<M: Medium> MultitrackPlayback<M> {
         ops.extend(self.midi_outputs.teardown());
         ops.extend(self.instance.teardown());
         steps.extend(self.applier.apply(ops, ids)?);
+        self.short = None;
+        self.room = false;
         Ok(steps)
     }
 
@@ -1232,7 +1264,7 @@ pub fn meters_json(playback: &MultitrackPlayback) -> String {
 mod tests {
     use super::*;
     use crate::apply::send;
-    use clausters_core::wire::ids::{IdShare, ServerShape};
+    use clausters_core::wire::ids::{IdShare, ServerShape, Space};
     use clausters_document::multitrack::{Tempo, Track};
     use clausters_document::{Beat, NodeId};
 
@@ -1281,6 +1313,73 @@ mod tests {
             Content::window(window),
         ));
         multitrack
+    }
+
+    /// **More tracks than the server has buses for**: the ones there is room
+    /// for are made, nothing is told to use a bus that was not allocated, the
+    /// space that ran out is said, and once tracks go the ones left out are
+    /// made.
+    #[test]
+    fn what_there_is_no_room_for_is_left_out_whole_and_made_once_there_is() {
+        use clausters_core::graphs::mixer::Tap;
+        let wide = |tracks: std::ops::Range<u64>| Multitrack {
+            tracks: tracks
+                .map(|n| Track::new(NodeId(10 + 2 * n), NodeId(11 + 2 * n)))
+                .collect(),
+            ..Multitrack::default()
+        };
+        // room for the taps of some of eight tracks
+        let mut ids = IdSpaces::new(
+            ServerShape {
+                audio_buses: 64,
+                ..ServerShape::DEFAULT
+            },
+            IdShare::WHOLE,
+        );
+        let mut playback = MultitrackPlayback::new(Endpoint::default());
+        let empty = HashMap::new();
+        let steps = playback
+            .sync_fed(&wide(0..8), 48_000.0, &empty, 1.0, &mut ids)
+            .unwrap();
+        let made = |steps: &[Step]| -> Vec<Vec<OscType>> {
+            let sent = steps.iter().filter_map(|step| match step {
+                Step::Send(m) if m.addr == "/graph_new" => Some(m.args.clone()),
+                _ => None,
+            });
+            sent.collect()
+        };
+        let told = |args: &[OscType]| {
+            Tap::ALL.iter().all(|tap| {
+                let named =
+                    |a: &OscType| matches!(a, OscType::String(s) if s.starts_with(tap.bus()));
+                args.iter().any(named)
+            })
+        };
+        let tracks: Vec<_> = made(&steps).into_iter().filter(|args| told(args)).collect();
+        assert!(!tracks.is_empty() && tracks.len() < 8, "{}", tracks.len());
+        assert_eq!(
+            playback.short(),
+            Some(IdError::Exhausted(Space::AudioBuses))
+        );
+        assert!(!playback.has_room_again());
+        let left = 8 - tracks.len() as u64;
+        // an edit that frees nothing leaves it as it is
+        playback
+            .sync_fed(&wide(0..8), 48_000.0, &empty, 1.0, &mut ids)
+            .unwrap();
+        assert!(!playback.has_room_again());
+        // as many tracks fewer, the first ones
+        playback
+            .sync_fed(&wide(left..8), 48_000.0, &empty, 1.0, &mut ids)
+            .unwrap();
+        assert!(playback.has_room_again());
+        playback.clear(&mut ids).unwrap();
+        assert_eq!(playback.short(), None);
+        let steps = playback
+            .sync_fed(&wide(left..8), 48_000.0, &empty, 1.0, &mut ids)
+            .unwrap();
+        let tracks = made(&steps).into_iter().filter(|args| told(args)).count();
+        assert_eq!((tracks as u64, playback.short()), (8 - left, None));
     }
 
     /// The `/transport_end` among `steps`, as its arguments.

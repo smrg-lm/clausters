@@ -19,7 +19,7 @@ from ...config import server_config
 # They live here, on the server-config object, not in the bus module: how many
 # buses exist is the server's property, and these are only the fallback when the
 # caller does not specify. The bus allocators carry no defaults of their own.
-DEFAULT_AUDIO_BUSES = 1024
+DEFAULT_AUDIO_BUSES = 4096
 DEFAULT_CONTROL_BUSES = 16384
 DEFAULT_SAMPLE_RATE = 48000
 # Boot-time pre-allocated pool sizes, mirroring the Rust server's `Limits`

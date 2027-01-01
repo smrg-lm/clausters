@@ -502,6 +502,60 @@ pub enum Op {
     },
 }
 
+impl Op {
+    /// **The handle this op makes something for**: a node, a bus or a buffer.
+    #[must_use]
+    pub fn makes(&self) -> Option<&Handle> {
+        match self {
+            Op::Graph { handle, .. }
+            | Op::Follow { handle, .. }
+            | Op::Governed { handle, .. }
+            | Op::Group { handle, .. }
+            | Op::Slot { handle, .. }
+            | Op::Insert { handle, .. }
+            | Op::Synth { handle, .. }
+            | Op::Voices { handle, .. }
+            | Op::AudioBus { handle, .. }
+            | Op::Bus { handle, .. }
+            | Op::Buffer { handle, .. } => Some(handle),
+            _ => None,
+        }
+    }
+
+    /// **The handles a node this op makes is told to use**: the buses it
+    /// reads and writes, its buffers, the nodes it answers to.
+    pub fn uses(&self) -> impl Iterator<Item = &Handle> {
+        let ports = match self {
+            Op::Graph { ports, .. }
+            | Op::Slot { ports, .. }
+            | Op::Insert { ports, .. }
+            | Op::Synth { ports, .. }
+            | Op::Voices { ports, .. } => Some(ports),
+            _ => None,
+        };
+        ports
+            .into_iter()
+            .flat_map(|ports| ports.values())
+            .filter_map(|port| match port {
+                Port::Number(_) => None,
+                Port::Bus { bus, .. } => Some(bus),
+                Port::Buffer { buffer } => Some(buffer),
+                Port::Node { node } => Some(node),
+            })
+    }
+
+    /// The handle whose node, bus or buffer this op frees.
+    #[must_use]
+    pub fn frees(&self) -> Option<&Handle> {
+        match self {
+            Op::Free { handle, .. } | Op::FreeBus { handle } | Op::FreeBuffer { handle } => {
+                Some(handle)
+            }
+            _ => None,
+        }
+    }
+}
+
 /// **The master's graph**, which is the one of the multitrack's own: what the
 /// whole of it is summed into.
 pub const MULTITRACK: &str = "multitrack";

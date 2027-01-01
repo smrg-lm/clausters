@@ -488,3 +488,24 @@ diverge from scsynth (`/server_status`, not `/status`), so no sclang client
 speaks this protocol, and a padding int is not what would let one. The trailing
 `late_blocks` stays appended, which is the extension point that does earn its
 shape — a reader that stops at the eighth field keeps working.
+
+## A server has 4096 audio buses by default (2027-01-01)
+
+**Context.** A stereo track of a multitrack takes six audio buses, and two more
+with effects. They are the client's, so that a send or a meter can name them: a
+half of the space, which an application and a program attached to it halve
+again. With 1024 buses that was forty tracks.
+
+**Decision.** The default is 4096: over a hundred tracks with effects and a
+program attached, twice that without one. An idle block is 1.5 us longer, a
+tenth of a percent of its period (`crates/clausters-server/tests/bus_scale.rs`).
+
+- **Each bus is still a lane of its own to the parallel scheduler**, or tracks
+  that share nothing would wait for each other. Four times the lanes in every
+  node's mask would have made each command four times longer and the walk of
+  each block too, so a node's mask now holds only the few words of lanes it
+  touches, and what gathers them knows which words it has: both cost less than
+  before.
+- **A share of the space for the applications was not made larger instead.** The
+  halves are what a program attached to an application counts on, and one that
+  plays through it needs buses of its own.

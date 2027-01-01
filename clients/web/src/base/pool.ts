@@ -161,7 +161,7 @@ export interface PoolShape {
  */
 export const ENGINE_SHAPE: PoolShape = {
     maxNodes: 8192,
-    audioBuses: 1024,
+    audioBuses: 4096,
     outputs: 2,
     inputs: 0,
     controlBuses: 16384,

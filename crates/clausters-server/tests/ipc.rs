@@ -115,7 +115,7 @@ fn file_segments_validate_magic_and_version() {
     // Pins the layout for out-of-process clients (clients/python parses
     // these offsets): changing the *structure* requires bumping ABI_VERSION.
     // This is the default-count instance of the layout: header + rings + 16384
-    // default control buses, then the audio-bus region (1024 buses * two words:
+    // default control buses, then the audio-bus region (4096 buses * two words:
     // the bus -> tap directory and the block levels), aligned to 64, plus 8
     // default taps * (64-byte cursor line + 16384 * f32 ring). The counts
     // travel in the header, so a non-default boot changes the size, never the
@@ -134,8 +134,10 @@ fn file_segments_validate_magic_and_version() {
     // moved the two transport counters out of the header into a table of 64
     // transports after it -- two words each, 1024 bytes -- and every offset
     // after the header moved by that much. v14 put the pass each transport is
-    // on in its row, four words more: 3072 bytes for the table.
-    assert_eq!(SEGMENT_SIZE, 729_792 + 64 * 48 + 4096 * 32);
+    // on in its row, four words more: 3072 bytes for the table. The default
+    // count of audio buses is now 4096: 24 576 bytes more of that region, and
+    // no change of the layout.
+    assert_eq!(SEGMENT_SIZE, 729_792 + 24_576 + 64 * 48 + 4096 * 32);
 }
 
 /// The audio-bus region (ABI v4): the bus is the key. A reader names the audio

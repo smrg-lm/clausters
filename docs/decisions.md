@@ -81,6 +81,7 @@ quoted title lands here, on the link to the entry.
 - [The port is a parameter, and that is what makes a handle worth attaching to](decisions/protocol.md#the-port-is-a-parameter-and-that-is-what-makes-a-handle-worth-attaching-to)
 - [Choosing a carrier is not consenting to the network](decisions/protocol.md#choosing-a-carrier-is-not-consenting-to-the-network)
 - [A reply opens on its first real field, so `/server_status` lost its leading pad](decisions/protocol.md#a-reply-opens-on-its-first-real-field-so-server_status-lost-its-leading-pad)
+- [A server has 4096 audio buses by default (2027-01-01)](decisions/protocol.md#a-server-has-4096-audio-buses-by-default-2027-01-01)
 
 ## [Defs and UGens](decisions/defs.md)
 

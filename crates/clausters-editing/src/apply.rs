@@ -348,6 +348,12 @@ impl Default for Endpoint {
 /// playback is written once over either.
 pub trait Medium: std::fmt::Debug {
     /// Carries `ops` out, allocating from `ids`; the steps left to walk.
+    ///
+    /// **An allocation that fails leaves out what it was for and no more**:
+    /// what it would have made, and every node told to use it, which would
+    /// otherwise read or write whatever its control stands at. Everything else
+    /// is carried out, and the answer is the space that ran out first, with
+    /// the steps of what was made in [`Self::unsent`].
     fn apply(&mut self, ops: Vec<Op>, ids: &mut IdSpaces) -> Result<Vec<Step>, IdError>;
     /// The first bus of the run a handle became, and how long it is.
     fn bus(&self, handle: &str) -> Option<(i32, usize)>;
@@ -357,6 +363,13 @@ pub trait Medium: std::fmt::Debug {
     fn buffer(&self, handle: &str) -> Option<i32>;
     /// How many nodes it is holding.
     fn node_count(&self) -> usize;
+
+    /// **The steps of an [`Self::apply`] that ran out of a space**, once:
+    /// what was made all the same. A medium that leaves no steps has none, and
+    /// what nobody takes goes out before the next ops' steps.
+    fn unsent(&mut self) -> Vec<Step> {
+        Vec::new()
+    }
 
     /// **Whether a node it made was freed by something else** -- a client's
     /// panic, a script's free: what it made is then not what it holds, and
@@ -422,6 +435,10 @@ impl<M: Medium + ?Sized> Medium for Box<M> {
         (**self).node_count()
     }
 
+    fn unsent(&mut self) -> Vec<Step> {
+        (**self).unsent()
+    }
+
     fn lost(&self) -> bool {
         (**self).lost()
     }
@@ -451,6 +468,10 @@ impl Medium for Applier {
     fn node_count(&self) -> usize {
         Applier::node_count(self)
     }
+
+    fn unsent(&mut self) -> Vec<Step> {
+        std::mem::take(&mut self.unsent)
+    }
 }
 
 /// **What an instance's handles became** in one medium: the nodes, buses
@@ -473,9 +494,34 @@ pub struct Handles {
     /// The nodes that are one synth, whose controls are mapped by the node's
     /// own command and not as a graph's ports.
     plain: std::collections::HashSet<Handle>,
+    /// The handles nothing was made for, a space having run out.
+    unmade: std::collections::HashSet<Handle>,
 }
 
 impl Handles {
+    /// **Whether `op` can be carried out**: not where it makes a node told
+    /// to use what was never made ([`Medium::apply`]), which is then not made
+    /// either.
+    pub fn admits(&mut self, op: &Op) -> bool {
+        if let Some(freed) = op.frees() {
+            self.unmade.remove(freed);
+        }
+        let admitted = !op.uses().any(|used| self.unmade.contains(used));
+        if let Some(handle) = op.makes() {
+            if admitted {
+                self.unmade.remove(handle);
+            } else {
+                self.unmade.insert(handle.clone());
+            }
+        }
+        admitted
+    }
+
+    /// The space `handle` was to be allocated from had no room for it.
+    pub fn fell_short(&mut self, handle: Option<Handle>) {
+        self.unmade.extend(handle);
+    }
+
     /// The node a handle became.
     #[must_use]
     pub fn node(&self, handle: &str) -> Option<i32> {
@@ -670,6 +716,8 @@ pub struct Applier {
     endpoint: Endpoint,
     handles: Handles,
     next_sync: i32,
+    /// The steps of the last ops that ran out of a space ([`Medium::unsent`]).
+    unsent: Vec<Step>,
 }
 
 impl Applier {
@@ -679,6 +727,7 @@ impl Applier {
             endpoint,
             handles: Handles::default(),
             next_sync: 1,
+            unsent: Vec::new(),
         }
     }
 
@@ -707,14 +756,28 @@ impl Applier {
     ///
     /// The order is the crate's: a def before the graph that names it, a
     /// buffer before the reader pointed at it, a node freed before the one that
-    /// replaces it. An allocation that fails stops here and says which space
-    /// ran out, with the steps before it already stated.
+    /// replaces it. An allocation that fails leaves out what it was for
+    /// ([`Medium::apply`]).
     pub fn apply(&mut self, ops: Vec<Op>, ids: &mut IdSpaces) -> Result<Vec<Step>, IdError> {
-        let mut steps = Vec::new();
+        let mut steps = std::mem::take(&mut self.unsent);
+        let mut short = None;
         for op in ops {
-            self.one(op, ids, &mut steps)?;
+            if !self.handles.admits(&op) {
+                continue;
+            }
+            let handle = op.makes().cloned();
+            if let Err(e) = self.one(op, ids, &mut steps) {
+                self.handles.fell_short(handle);
+                short.get_or_insert(e);
+            }
         }
-        Ok(steps)
+        match short {
+            None => Ok(steps),
+            Some(e) => {
+                self.unsent = steps;
+                Err(e)
+            }
+        }
     }
 
     fn one(&mut self, op: Op, ids: &mut IdSpaces, steps: &mut Vec<Step>) -> Result<(), IdError> {

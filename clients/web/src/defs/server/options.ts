@@ -20,7 +20,7 @@ import { formatFixed, formatGeneral } from "../../base/format.ts";
 // many buses exist is the server's property, and these are only the fallback
 // when `/server_query` does not answer. The bus allocators carry no defaults
 // of their own.
-export const DEFAULT_AUDIO_BUSES = 1024;
+export const DEFAULT_AUDIO_BUSES = 4096;
 export const DEFAULT_CONTROL_BUSES = 16384;
 export const DEFAULT_SAMPLE_RATE = 48000;
 // Boot-time pre-allocated pool sizes, mirroring the Rust server's `Limits`

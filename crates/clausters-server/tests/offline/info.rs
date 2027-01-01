@@ -71,7 +71,7 @@ fn the_information_ugens_report_the_engine() {
     for (kind, want) in [
         ("NumOutputBuses", CHANNELS as f32),
         ("NumInputBuses", 0.0),
-        ("NumAudioBuses", 1024.0),
+        ("NumAudioBuses", 4096.0),
         ("NumControlBuses", 16384.0),
         ("NumBuffers", 4096.0),
         ("BlockSize", 64.0),
