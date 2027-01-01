@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>clausters: plugins</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <!--
+      The web twin of clients/python/examples/plugins/plugins.py, call for call.
+
+      A plugin is native code, so the page needs a **native** server to attach to:
+
+        clausters --ws 57120
+
+      ?url= names one elsewhere, ?plugin= and ?instrument= the plugins to use, and
+      ?path= a folder or a file of the server's machine outside the usual ones.
+
+      Build the package (./build.sh), serve clients/web and open
+      /examples/plugins/plugins.html.
+    -->
+    <script type="module">
+      import { Group, PluginDef, Session, Synth, SynthDef, edit, seq } from "../../dist/index.js";
+      import { out, saw } from "../../dist/defs/ugens/index.js";
+      import { cell, log, page, wait } from "../cells.js";
+
+      page("Plugins: what is installed, an effect, its editors and an instrument", `
+      <p>The server loads the CLAP and VST3 plugins of its machine, each in a process of its
+      own, and a <code>PluginDef</code> makes one of them a def: its parameters are controls,
+      and its instances are nodes like any other.</p>
+      <p>A tab cannot load native code, so this page attaches to a <b>native server</b>:
+      <code>clausters --ws 57120</code>. It uses the first modulation, delay or reverb and the
+      first instrument the server finds; <code>?plugin=</code> and <code>?instrument=</code> name
+      them by part of their names, and <code>?path=</code> a folder outside the usual ones. A sampler with nothing loaded is silent, so an instrument worth hearing is
+      one whose first preset sounds. Linux only, for now.</p>`);
+
+      const named = new URLSearchParams(location.search);
+      // A folder or a plugin's file to look in, instead of the usual folders.
+      const PATHS = named.get("path") ? [named.get("path")] : [];
+      let session = null, server = null;
+      let catalog = null, effects = [], instruments = [];
+      let source = null, voice = null, keys = null;
+
+      cell("What is installed", `
+      <p>The server looks in the usual folders of each format, or in the ones it is given, and
+      remembers what it found. <code>catalog</code> is what there is to search: by part of a
+      name, by format, by vendor, by kind and by what it does.</p>`,
+      async () => {
+        try {
+          session = (await Session.live(named.get("url") ?? "ws://127.0.0.1:57120")).activate();
+        } catch {
+          log("no native server answers; start one with: clausters --ws 57120");
+          return;
+        }
+        session.start();
+        server = session.server;
+        try {
+          catalog = await server.plugins(PATHS, { timeout: 60.0 });
+          effects = ["modulation", "delay", "reverb"]
+            .flatMap((tag) => catalog.filter(null, { kind: "effect", tag }))
+            .filter((p) => p.hasEditor && p.channels === "stereo");
+          instruments = catalog.instruments().filter((p) => p.noteInputs.length);
+        } catch (error) {
+          log(`this server loads no plugins: ${error}`);
+        }
+        log(`${effects.length} effects, ${instruments.length} instruments`);
+
+        if (named.get("plugin")) {
+          effects = [catalog.find(named.get("plugin"), { kind: "effect" })];
+        }
+        if (named.get("instrument")) {
+          instruments = [catalog.find(named.get("instrument"), { kind: "instrument" })];
+        }
+      });
+
+      cell("An effect", `
+      <p><code>inputs</code> and <code>outputs</code> are the buses its ports read and write.
+      The names of its parameters as controls are in <code>controls</code>, and what each one
+      goes from and to is in <code>parameters</code>.</p>
+      <p>The def's name begins with <code>tmp_</code>, which keeps it out of the server's data
+      folder: it is for this session.</p>`,
+      async () => {
+        if (effects.length) {
+          const effect = effects[0];
+          log(`${effect.name} (${effect.format}), ${effect.parameters.length} parameters`);
+          log("  " + Object.keys(effect.controls).slice(0, 8).join(", "));
+          await new SynthDef("tone",
+            out(4.0, saw(440.0).mul(0.06)), out(5.0, saw(660.0).mul(0.06))).send();
+          await new PluginDef("tmp_effect", effect, { inputs: 4, outputs: 0 }).send();
+          source = new Synth("tone");
+          voice = new Synth("tmp_effect");
+          await wait(1.0);
+        }
+      });
+
+      cell("Its editors", `
+      <p>The plugin's own window opens on the server's machine. <code>edit</code> opens another,
+      made of its parameters as any node's is. Both are on the same node: what is moved in one
+      is seen in the other.</p>`,
+      async () => {
+        if (effects.length) {
+          await voice.openPluginEditor();
+          log(JSON.stringify(await voice.queryPluginEditor()));
+          await edit(voice);
+          await wait(1.0);
+        }
+      });
+
+      cell("An instrument, which is one node", `
+      <p>A pattern whose <code>instrument</code> is a <b>node</b> plays notes on it, where a
+      def's name would make a node for each. <code>pluginEvent</code> is a note sent by hand:
+      its <code>note_id</code> is what the note off names.</p>`,
+      async () => {
+        if (instruments.length) {
+          const instrument = instruments[0];
+          log(`${instrument.name} (${instrument.format})`);
+          await new PluginDef("tmp_keys", instrument).send();
+          keys = new Synth("tmp_keys");
+          await server.sync();
+          const note = { source: 1, note_id: 1, channel: 0, key: 60 };
+          keys.pluginEvent({ kind: "note_on", ...note, value: 0.3 });
+          await wait(0.5);
+          keys.pluginEvent({ kind: "note_off", ...note, value: 0.0 });
+          seq.pbind({
+            instrument: keys, midinote: seq.pseq([72, 74, 76, 79]), dur: 0.25, amp: 0.3,
+          }).play();
+          await wait(1.5);
+          log(`${(await server.status()).synths} nodes`);
+        }
+      });
+
+      cell("The same node, from a lane", `
+      <p>An event lane is a list of notes the server keeps and plays by its transport. Its
+      positions are samples, and what plays a note can be the plugin's node.</p>`,
+      async () => {
+        if (instruments.length) {
+          const SECOND = Math.trunc((await server.queryInfo()).nominalSampleRate);
+          const players = new Group();
+          await server.setTransport(0, 2.0);
+          await server.transportGroup(players);
+          await server.laneNew(3100, players);
+          await server.laneSet(3100, { notes: [
+            [0, SECOND / 2, { node: keys.id }, { key: 64, velocity: 0.3 }, "gate"],
+            [SECOND / 2, SECOND, { node: keys.id }, { key: 69, velocity: 0.3 }, "gate"],
+          ] });
+          await server.transportPlay();
+          await wait(1.5);
+          await server.transportStop();
+          await server.laneFree(3100);
+        }
+      });
+
+      cell("The end", "<p>The plugin's window closes, and the session with it.</p>", async () => {
+        if (voice) await voice.closePluginEditor();
+        if (session) await session.close();
+      });
+    </script>
+  </body>
+</html>

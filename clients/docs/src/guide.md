@@ -214,8 +214,8 @@ See the [offline reference](https://clausters.readthedocs.io/en/latest/schemas.h
 `{{api node.plugin_event}}(event)` sends notes, MIDI or native per-note expression to the
 existing instance. Use distinct `source` origins for independent players and
 note IDs for overlapping keys; an event without a `port` goes to the main
-note input. A lane voice `{"plugin": node_id}` (with an optional `"port"`)
-holds notes on that same instance; replacing or freeing the
+note input. A lane's note whose destination is `{"node": node_id}`
+is a note of that same instance; replacing or freeing the
 lane releases only its notes. MIDI bindings of a plugin def likewise create
 one persistent instance, using the shared MIDI decoder. MPE requires a CLAP
 note-expression port; unsupported dialects report errors. Bind a governed or

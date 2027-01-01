@@ -1794,7 +1794,7 @@ report unsupported routing. Note velocities and native expressions preserve
 the decoded precision; MIDI-only controllers use the plugin's MIDI 1
 resolution.
 
-A lane note's voice may be `{"plugin": <node-id>}`, a node that reads notes (a
+A lane note's destination may be `{"node": <node-id>}`, a node that reads notes (a
 plugin's or a `Voices` node), with controls `key`, `velocity` and `channel`:
 its note-on and note-off go to that node (`/node_event`), the note identified
 by the lane. Both `gate` and `free` release that **note**, leaving the node

@@ -281,15 +281,12 @@ in the middle of an example.
 |---|---|---|
 | python | `free` | the script's ending: it frees the synth the panel drove before closing the session |
 
-### `faust/boxes_library`
+### `faust/faust`
 
 | Only in | Call | Why |
 |---|---|---|
-| web | `deactivate` | the page's ending: it gives up the ambient session when the render is done, where the script's process exit does it |
-| web | `Server` | the page's `pw-play`. The script renders to a path and prints `listen with: pw-play out.wav`; a page has no shell, so hearing the take is booting an engine, reading the file into a buffer and playing that |
-| web | `boot` | the other half of the row above |
-| web | `read` | the other half of the row above |
-| web | `play` | the other half of the row above |
+| web | `rsub` (×3) | a number minus a signal: Python's `1.0 - x` is an operator, and TypeScript's is a method of the signal |
+| web | `rdiv` | a number over a signal, the same way |
 
 ### `panels/panel`
 
@@ -368,19 +365,12 @@ in the middle of an example.
 | python | `embed` | audit false positive: the global `Session.live`/`Session.embed` idiom normalizes the script's live call; the twin runs in the editor page's session, a worker, where `Session.live` attaches to the page's engine, so both actually call `Session.live` |
 | web | `live` | the other half of the row above |
 
-### `plugins/editor`
+### `plugins/plugins`
 
 | Only in | Call | Why |
 |---|---|---|
-| python | `embed` | audit false positive: the global `Session.live`/`Session.embed` idiom normalizes the script's live call; this pair explicitly attaches the page to a native server, so both actually call `Session.live` |
-| web | `live` | the other half of the row above: the page explicitly names the native server WebSocket URL |
-
-### `plugins/persistent`
-
-| Only in | Call | Why |
-|---|---|---|
-| python | `embed` | audit false positive: the global `Session.live`/`Session.embed` idiom normalizes the script's live call; this pair explicitly attaches the page to a native server, so both actually call `Session.live` |
-| web | `live` | the other half of the row above: the page explicitly names the native server WebSocket URL |
+| python | `embed` | audit false positive: the global `Session.live`/`Session.embed` idiom normalizes the script's live call; this pair attaches the page to a native server, so both actually call `Session.live` |
+| web | `live` | the other half of the row above: the page names the native server's WebSocket address |
 
 ### `buffers/render`
 

@@ -315,7 +315,7 @@ def box_cases():
     """(name, payload) for each reference FaustDef box tree.
 
     Three of them, between them covering the whole box surface: the library
-    instrument the `faust/boxes-library` example builds (eval-stage arguments,
+    instrument a voice of boxes is made of (eval-stage arguments,
     application, channel selection), the algebra proper over wires (the four
     compositions, a group, a one-sample delay), and the table/control corner
     (a waveform read, `select2`, the sample rate, a reversed operand).

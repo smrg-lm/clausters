@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>clausters: Faust</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <!--
+      The web twin of clients/python/examples/faust/faust.py, call for call.
+
+      Build the package (./build.sh), serve clients/web and open
+      /examples/faust/faust.html.
+    -->
+    <script type="module">
+      import { Buffer, FaustDef, Session, render, seq } from "../../dist/index.js";
+      import { opfs } from "../../dist/page.js";
+      import { boxes as box, signals as sig } from "../../dist/defs/index.js";
+      import { cell, hear, log, page } from "../cells.js";
+
+      page("Faust: the three ways to write a def in it", `
+      <p>A <code>FaustDef</code> is compiled by the server to machine code, and then is a def
+      like any other: its sliders are controls, and patterns play it. What changes is how it is
+      said:</p>
+      <ul>
+      <li>as <b>boxes</b>: whole processors, put in series and in parallel, with Faust's
+      libraries among them;</li>
+      <li>as <b>signals</b>: the arithmetic of each sample, in TypeScript expressions, for a
+      filter or an oscillator nobody has written;</li>
+      <li>as <b>source</b>: Faust itself, which here reads a buffer of the server.</li>
+      </ul>
+      <p>Each is rendered <b>offline</b>; the last cell plays the takes.</p>`);
+
+      const SR = 48000.0;
+      const takes = [];
+
+      // Render `what` with the defs it names, to out/<name>.wav.
+      async function bounce(name, what, defs, tail = 0.0) {
+        await opfs.makeDirectory("out");
+        const path = `out/${name}.wav`;
+        const stats = await render(what, { defs, tail, path });
+        log(`${name}.wav: ${stats.duration.toFixed(2)} s, peak ${Math.max(...stats.peak).toFixed(3)}`);
+        if (!takes.includes(path)) takes.push(path);
+      }
+
+      cell("Boxes: processors, and the libraries", `
+      <p><code>box.faust</code> takes any expression of Faust as a box, its libraries included,
+      and <code>call</code> feeds it. This voice is four of them: an oscillator, an envelope, a
+      low pass and a reverb. <code>ins</code> and <code>outs</code> say how many signals go in
+      and out, which the client cannot read from the source.</p>
+      <p>The envelope starts by itself: <code>1-1'</code> is 1 on the first sample and 0 after.
+      A note of a Faust def is freed at its end, so <code>legato</code> leaves it time for its
+      reverb.</p>`,
+      async () => {
+        const freq = box.hslider("freq", 440.0, 20.0, 4000.0, 0.1);
+        const cutoff = box.hslider("cutoff", 900.0, 50.0, 8000.0, 1.0);
+        const amp = box.hslider("amp", 0.2, 0.0, 1.0, 0.001);
+
+        const struck = box.faust("en.ar(0.005, 0.7, 1-1')", { outs: 1 });
+        const tone = box.faust("os.sawtooth", { ins: 1, outs: 1 }).call(freq).mul(struck).mul(amp);
+        const dry = box.faust("fi.lowpass", 3, { ins: 2, outs: 1 }).call(cutoff, tone);
+        const wet = box.faust("re.stereo_freeverb", 0.8, 0.7, 0.55, 23, { ins: 2, outs: 2 })
+          .call(dry, dry);
+        const [left, right] = wet.outs();
+        const soft = FaustDef.fromBox("soft",
+          box.par(dry.add(left.mul(0.15)), dry.add(right.mul(0.15))));
+
+        await bounce("faust_boxes", seq.pbind({
+          instrument: "soft",
+          degree: seq.pseq([0, 2, 4, 7, 9, 7, 4, 2]),
+          cutoff: seq.pseq([600.0, 1000.0, 1400.0, 1800.0, 2200.0, 2600.0, 3000.0, 3400.0]),
+          dur: 0.25, legato: 8.0, amp: 0.15,
+        }), [soft], 0.2);
+      });
+
+      // A resonant low pass of two poles, from its textbook formulas.
+      function lowpass(x, cutoff, q) {
+        const w0 = cutoff.mul(sig.sr().rdiv(sig.TAU));
+        const alpha = sig.sin(w0).div(q * 2.0);
+        const a0 = alpha.add(1.0);
+        const b1 = sig.cos(w0).rsub(1.0).div(a0);
+        const a1 = sig.cos(w0).mul(-2.0).div(a0);
+        const a2 = alpha.rsub(1.0).div(a0);
+        const w = sig.rec((past) => x.sub(a1.mul(past).add(a2.mul(sig.delay1(past)))));
+        return b1.mul(w.mul(0.5).add(sig.delay1(w)).add(sig.delay1(sig.delay1(w)).mul(0.5)));
+      }
+
+      cell("Signals: each sample", `
+      <p>Here an operator is arithmetic over samples. <code>sig.rec</code> is a signal that
+      hears itself one sample late, which is enough for a counter, for a phase and for a filter;
+      <code>sig.delay1</code> is the sample before.</p>
+      <p>This voice has no library in it: the time since it began, an envelope made from that
+      time, a saw, and a resonant low pass whose cutoff the envelope opens. The filter is the
+      usual second-order one, with its coefficients worked out from the cutoff at each sample,
+      in <code>sig.sr()</code>, the rate of the server it runs on.</p>`,
+      async () => {
+        const age = sig.rec((n) => n.add(1.0)).div(sig.sr());
+        const decay = sig.hslider("decay", 0.5, 0.05, 4.0, 0.001);
+        const fall = sig.max(0.0, age.div(decay).rsub(1.0));
+        const envelope = sig.min(1.0, age.div(0.003)).mul(fall).mul(fall);
+        const pitch = sig.hslider("freq", 220.0, 20.0, 4000.0, 0.01);
+        const phase = sig.rec((p) => p.add(pitch.div(sig.sr())).mod(1.0));
+        const opening = sig.hslider("bright", 4000.0, 0.0, 12000.0, 1.0).mul(envelope).add(300.0);
+        const level = envelope.mul(sig.hslider("amp", 0.2, 0.0, 1.0, 0.001));
+        const plucked = lowpass(phase.mul(2.0).sub(1.0), opening, 5.0).mul(level);
+        const pluck = FaustDef.fromSignals("pluck", plucked, plucked);
+
+        await bounce("faust_signals", seq.pbind({
+          instrument: "pluck",
+          freq: seq.pseq([220.0, 220.0, 330.0, 220.0, 440.0, 330.0, 293.66, 246.94]),
+          bright: seq.pseq([1000.0, 2000.0, 4000.0, 8000.0], 2),
+          decay: 0.45, dur: 0.25, legato: 2.0, amp: 0.15,
+        }), [pluck]);
+      });
+
+      cell("Source: Faust, and a buffer of the server", `
+      <p>A def can be the text of a Faust program. <code>soundfile</code> is Faust's way to read
+      samples, and here its name is the <b>number of a buffer</b>: what it reads is what the
+      buffer holds when a note starts. It gives the length, the rate and then a signal for each
+      channel, for a part and a frame.</p>
+      <p>The buffer is three notes written from here, and each note of the pattern plays them at
+      a speed of its own.</p>`,
+      async () => {
+        const NOTE = Math.trunc(0.18 * SR);
+        const motif = Float32Array.from([440.0, 554.37, 659.26].flatMap((f) =>
+          Array.from({ length: NOTE }, (_, i) =>
+            0.6 * Math.exp(-5.0 * i / NOTE) * Math.sin(2.0 * Math.PI * f * i / SR))));
+
+        const session = (await Session.nrt()).activate();
+        const buffer = await Buffer.fromSamples(motif, 1, SR);
+        await FaustDef.fromSource("reader", `
+      speed = hslider("speed", 1.0, 0.25, 4.0, 0.001);
+      amp = hslider("amp", 0.3, 0.0, 1.0, 0.001);
+      file(frame) = (0, frame) : soundfile("${buffer.bufnum}", 1);
+      length = file(0) : (_, !, !);
+      position = (+(speed) ~ _) - speed;
+      process = (file(int(min(position, length - 1))) : (!, !, _)) * (position < length) * amp <: _, _;
+      `).send();
+        session.play(seq.pbind({
+          instrument: "reader", speed: seq.pseq([1.0, 1.5, 0.75, 2.0]), dur: 0.75, amp: 0.5,
+        }));
+        const take = await session.render({ tail: 0.2, path: "out/faust_source.wav" });
+        session.close();
+        if (!takes.includes(take.path)) takes.push(take.path);
+        log(`faust_source.wav: ${take.duration.toFixed(2)} s, peak ${Math.max(...take.peak).toFixed(3)}`);
+      });
+
+      cell("Hear them", "", () => hear(...takes));
+    </script>
+  </body>
+</html>

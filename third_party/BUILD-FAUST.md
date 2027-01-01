@@ -242,7 +242,7 @@ Notes (see also `BUILD.md` and the `faust` sections of `AGENTS.md`):
   dependencies — `libtinfo.so.6`, 0.2 MiB, because LLVM 18's Support library
   still links terminfo and 19 is where that stopped.
 - The 97 tests that touch Faust (the seven `faust_*` suites, `golden`,
-  `rt_safety`, `denormals`) pass against it, and `examples/faust_soundfile.py`
+  `rt_safety`, `denormals`) pass against it, and `clients/python/examples/faust/faust.py`
   plays through the bundled binaries.
 - Full Faust compile: ~9 min wall on this machine (parallel via
   `CMAKE_BUILD_PARALLEL_LEVEL`; the faust makefiles pass no `-j` of their
