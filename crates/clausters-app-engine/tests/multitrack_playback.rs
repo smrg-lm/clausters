@@ -1314,7 +1314,8 @@ fn a_stereo_track_s_balance_is_heard_once_through_a_group() {
 }
 
 /// **A loop of buses is heard around it**, a block late a turn, and once it is
-/// broken what is left is what the same routing made anew sounds.
+/// broken what is left is what the same routing made anew sounds. One that gave
+/// back more than it took is heard again as its send is brought down.
 #[test]
 fn a_loop_of_buses_is_heard_and_so_is_what_is_left_of_it() {
     use clausters_document::multitrack::{Bus, Feed, Output, Send};
@@ -1355,13 +1356,19 @@ fn a_loop_of_buses_is_heard_and_so_is_what_is_left_of_it() {
         if plays {
             run(s, playback.play(false, View::default()));
         }
-        let out = s.run_to_vec((200 * BLOCK) as u64).expect("the render ran");
+        let out = s.run_to_vec((400 * BLOCK) as u64).expect("the render ran");
         out.last().copied().expect("a frame")
     };
     let once = 0.1 / 2f32.sqrt();
     // half of what goes round comes back each turn
     let looped = heard(&mut s, &multitrack, true);
     assert!((looped - 2.0 * once).abs() < 0.005, "{looped} of {once}");
+    multitrack.tracks[1].sends[0].level = 4.0;
+    let over = heard(&mut s, &multitrack, false);
+    assert!(over.is_finite() && over > 100.0, "{over}");
+    multitrack.tracks[1].sends[0].level = 0.5;
+    let again = heard(&mut s, &multitrack, false);
+    assert!((again - 2.0 * once).abs() < 0.005, "{again} of {once}");
     multitrack.tracks[1].sends.clear();
     let left = heard(&mut s, &multitrack, false);
     assert!((left - once).abs() < 0.005, "{left} of {once}");

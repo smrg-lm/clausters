@@ -3699,3 +3699,14 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
+
+- ⬜ **Two hosts that write audio into one folder may choose one name**
+  *(found 2027-01-01, reading why a walk of edits heard another's take)*. A
+  freeze, an import or a recording takes the first name no file has
+  (`import::unique`), and the file is there only once it is written, so
+  another process with a project in the same folder may choose it meanwhile.
+  Within a host the names chosen are kept and do not meet. **The fix's
+  shape**: the file is made, empty, as its name is chosen, by a create that
+  fails where one exists; what writes it goes over that one, and a write that
+  fails or is called off removes what it made. To settle with it: the callers
+  that ask for a name to show it and write nothing.

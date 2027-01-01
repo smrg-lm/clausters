@@ -1041,7 +1041,7 @@ pub fn dry_name(channels: usize) -> String {
 /// **What a track is given, copied for its effects to work on**: one set of
 /// buses (`in0..`) summed onto another (`out0..`).
 pub fn dry_def(channels: usize) -> Result<Value, String> {
-    copy_def(channels, dry_name(channels), "In", "Out")
+    copy_def(channels, dry_name(channels), "In", "Out", None)
 }
 
 /// The name of the def that keeps what an effect of `channels` is given.
@@ -1055,12 +1055,19 @@ pub fn kept_name(channels: usize) -> String {
 /// effects of a chain, which are heard one after another, keep theirs on one
 /// bus.
 pub fn kept_def(channels: usize) -> Result<Value, String> {
-    copy_def(channels, kept_name(channels), "In", "ReplaceOut")
+    copy_def(channels, kept_name(channels), "In", "ReplaceOut", None)
 }
 
 /// A copy of `channels` buses, `in0..` onto `out0..`, each read by the UGen
-/// `reads` and written by the UGen `writes`.
-fn copy_def(channels: usize, name: String, reads: &str, writes: &str) -> Result<Value, String> {
+/// `reads` and written by the UGen `writes`, held within `most` and what is no
+/// number made silence where it says one.
+fn copy_def(
+    channels: usize,
+    name: String,
+    reads: &str,
+    writes: &str,
+    most: Option<f64>,
+) -> Result<Value, String> {
     check_track(channels, "copy")?;
     let mut controls = Vec::new();
     for kind in ["in", "out"] {
@@ -1070,8 +1077,14 @@ fn copy_def(channels: usize, name: String, reads: &str, writes: &str) -> Result<
     }
     let mut ugens = Vec::new();
     for channel in 0..channels as u32 {
-        let read = ugens.len() as u32;
         ugens.push(json!({"kind": reads, "inputs": [{"control": channel}]}));
+        if let Some(most) = most {
+            let given = ugens.len() as u32 - 1;
+            ugens.push(json!({"kind": "Sanitize", "inputs": [{"ugen": given}]}));
+            ugens.push(json!({"kind": "Clip", "inputs": [
+                {"ugen": given + 1}, {"const": -most}, {"const": most}]}));
+        }
+        let read = ugens.len() as u32 - 1;
         ugens.push(json!({"kind": writes, "inputs": [
             {"control": channels as u32 + channel}, {"ugen": read}]}));
     }
@@ -2068,12 +2081,27 @@ pub fn input_def_name(channels: usize) -> String {
     format!("{PREFIX}.busin.{channels}")
 }
 
+/// The most a bus gives the track it feeds, 120 dB over full scale: no sound is
+/// there, and a loop that grows stops at it.
+const LOOP_MOST: f64 = 1e6;
+
 /// **What a track reads its bus through**: a copy that takes what the bus
 /// held a block ago where nothing has written it in this one, so tracks whose
 /// buses make a loop are heard around it, one block late, and any other as it
 /// is.
+///
+/// **A loop that gives back more than it takes grows without end**, and past
+/// the largest number there is what goes round is no number, which no lower
+/// level takes out of it again. It is held at [`LOOP_MOST`], so a send brought
+/// down is heard as one.
 pub fn bus_input_def(channels: usize) -> Result<Value, String> {
-    copy_def(channels, input_def_name(channels), "InFeedback", "Out")
+    copy_def(
+        channels,
+        input_def_name(channels),
+        "InFeedback",
+        "Out",
+        Some(LOOP_MOST),
+    )
 }
 
 /// The `out` controls of a node that writes `bus`, `channels` wide: at least
