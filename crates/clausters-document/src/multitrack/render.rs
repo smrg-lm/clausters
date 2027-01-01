@@ -717,7 +717,7 @@ fn tapped(
                     neutral_fader(track);
                 }
                 if matches!(tap, Tap::Clip | Tap::Source) {
-                    track.automation.retain(is_strip);
+                    track.automation.retain(|curve| !of_effect(curve));
                 }
                 if tap == Tap::Source {
                     for region in track.take_lanes.iter_mut().flat_map(|l| &mut l.regions) {
@@ -747,6 +747,14 @@ fn outputs_onto(multitrack: &Multitrack, buses: &BTreeSet<NodeId>) -> Vec<super:
             _ => super::Output::Off,
         })
         .collect()
+}
+
+/// Whether a curve drives an effect of its holder's, and so goes with the
+/// chain: one over a send stays, as the send does.
+fn of_effect(curve: &super::Automation<Second>) -> bool {
+    CurveTarget::read(&curve.target)
+        .and_then(|target| super::effects::effect_of(&target.owner?))
+        .is_some()
 }
 
 /// Whether a curve drives the holder's own strip rather than a node it
@@ -822,7 +830,7 @@ pub fn played(multitrack: &Multitrack) -> Cow<'_, Multitrack> {
         track.take_lanes = vec![played];
         track.active = 0;
         track.effects.clear();
-        track.automation.retain(is_strip);
+        track.automation.retain(|curve| !of_effect(curve));
         track.instrument = None;
         track.feed = super::Feed::Regions;
     }

@@ -282,12 +282,22 @@ fn a_frozen_track_plays_its_render_and_unfreezes_to_what_it_was() {
     );
     assert_eq!(job.multitrack.tracks[0].level, 1.0, "before its fader");
 
-    let intent = frozen(&multitrack, &[(NodeId(1), session(SourceId(9)), 6.0)]).unwrap();
-    let mut after = multitrack.clone();
+    let mut whole = multitrack.clone();
+    let over = |id, owner: &str| {
+        let mut curve = mute_curve(id);
+        curve.target.0["owner"] = owner.into();
+        curve
+    };
+    let curves = [mute_curve(90), over(91, "send/1"), over(92, "fx/1")];
+    whole.tracks[0].automation.extend(curves);
+    let intent = frozen(&whole, &[(NodeId(1), session(SourceId(9)), 6.0)]).unwrap();
+    let mut after = whole.clone();
     assert!(handle::apply(&mut after, &intent, true).applied);
     let heard = played(&after);
     let track = heard.track(NodeId(1)).unwrap();
     assert!(track.effects.is_empty());
+    let kept: Vec<u64> = track.automation.iter().map(|curve| curve.id.0).collect();
+    assert_eq!(kept, [90, 91], "the curves of its strip and of its sends");
     assert_eq!(track.level, 0.5, "its fader still its own");
     let regions = &track.take_lanes[0].regions;
     assert_eq!(regions.len(), 1);
@@ -301,7 +311,7 @@ fn a_frozen_track_plays_its_render_and_unfreezes_to_what_it_was() {
 
     let intent = unfreeze(&after, &[NodeId(1)]).unwrap();
     assert!(handle::apply(&mut after, &intent, true).applied);
-    assert_eq!(after.tracks, multitrack.tracks);
+    assert_eq!(after.tracks, whole.tracks);
 }
 
 /// **A group is frozen by what it holds**: every track in it that plays
