@@ -2169,6 +2169,7 @@ pub(super) fn effect_defs(
                     controls,
                     sidechain: sidechain_of(row),
                     reduction: width("reduction"),
+                    shows_given: !crate::effects::bands_of_row(row).1.is_empty(),
                     defaults,
                 },
             ))

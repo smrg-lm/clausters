@@ -412,6 +412,7 @@ quoted title lands here, on the link to the entry.
 - [A MIDI port is of the program that takes it, and the fixed ones are preferences (2026-12-31)](decisions/apps.md#a-midi-port-is-of-the-program-that-takes-it-and-the-fixed-ones-are-preferences-2026-12-31)
 - [A take's rate and depth are an edit, and a file's are its own (2026-12-31)](decisions/apps.md#a-takes-rate-and-depth-are-an-edit-and-a-files-are-its-own-2026-12-31)
 - [A connection is a node of its destination (2027-01-01)](decisions/apps.md#a-connection-is-a-node-of-its-destination-2027-01-01)
+- [An effect of a chain is made, freed and placed by itself (2027-01-01)](decisions/apps.md#an-effect-of-a-chain-is-made-freed-and-placed-by-itself-2027-01-01)
 
 ## [Notation](decisions/notation.md)
 

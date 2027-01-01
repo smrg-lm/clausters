@@ -1859,6 +1859,17 @@ impl EngineMedium {
                 }
                 None => Ok(()),
             },
+            Op::Order { handle, place } => {
+                let (beside, at) = match &place {
+                    Place::Before(node) => (node, clausters::node::Place::Before),
+                    Place::After(node) => (node, clausters::node::Place::After),
+                    Place::In(group) => (group, clausters::node::Place::Tail),
+                };
+                match (self.node(&handle), self.node(beside)) {
+                    (Some(node), Some(beside)) => t.move_one(node, beside, at, cmds),
+                    _ => Ok(()),
+                }
+            }
             Op::Follow { handle, transport } => {
                 let (node, name) = self.handles.new_group(handle, None, ids)?;
                 t.add_group(node, AddAction::Tail, ROOT_NODE_ID, Some(&name), cmds)

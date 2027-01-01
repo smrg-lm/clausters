@@ -293,6 +293,10 @@ pub struct PlannedEffect {
     /// one ([`Plan::fit_effects`]).
     #[serde(default, skip_serializing_if = "is_zero")]
     pub reduction: usize,
+    /// **Whether what it is given is read past its slot**, by a view of it:
+    /// it keeps it on a bus of its own and not on the one its chain shares.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub shows_given: bool,
     /// **How wide its def is where its bus is mono** and it is played wider
     /// than it, folded back (`mixer::fitted_graph`); none otherwise.
     #[serde(default, skip_serializing_if = "is_zero")]
@@ -392,6 +396,7 @@ pub fn planned_chain(chain: &[crate::multitrack::Effect], channels: usize) -> Ve
                 .map(|bus| PlannedRoute { bus, channels: 0 }),
             sidechain: None,
             reduction: 0,
+            shows_given: false,
             widened: 0,
         })
         .collect()
@@ -415,6 +420,10 @@ pub struct EffectDef {
     /// How many channels it says its gain reduction for.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub reduction: usize,
+    /// Whether a view of it draws what it is given, as an equalizer's does
+    /// behind its bands.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub shows_given: bool,
     /// What each control is where nothing sets it, by name.
     #[serde(default)]
     pub defaults: BTreeMap<String, f32>,
@@ -747,6 +756,7 @@ fn fit(
     effect.widened = if widened { width } else { 0 };
     effect.defaults.clone_from(&def.defaults);
     effect.sidechain.clone_from(&def.sidechain);
+    effect.shows_given = def.shows_given;
     effect.reduction = match def.reduction {
         0 => 0,
         said if whole || widened => said,

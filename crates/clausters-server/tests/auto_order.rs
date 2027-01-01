@@ -420,28 +420,45 @@ fn g_sort_mode_sorts_existing_children_and_can_be_disabled() {
     server.quit();
 }
 
+/// **A node changes places with a sibling in an auto group where the buses
+/// leave their order open**, and is refused, with nothing moved, where they
+/// do not.
 #[test]
-fn manual_moves_fail_inside_auto_groups() {
+fn a_move_inside_an_auto_group_is_the_client_s_where_the_buses_say_nothing() {
     let server = Server::spawn();
+    server.d_recv(&src_def());
+    server.d_recv(&master_def());
     server.send(
         "/group_new",
         vec![OscType::Int(100), OscType::Int(0), OscType::Int(0)],
     );
     server.send("/group_sortMode", vec![OscType::Int(100), OscType::Int(1)]);
-    for id in [1001, 1002] {
+    for (def, id) in [("master", 1003), ("src", 1001), ("src", 1002)] {
         server.send(
             "/synth_new",
             vec![
-                OscType::String("default".into()),
+                OscType::String(def.into()),
                 OscType::Int(id),
                 OscType::Int(1),
                 OscType::Int(100),
             ],
         );
     }
+    server.wait_for_order(100, &[1001, 1002, 1003]);
     server.send("/node_before", vec![OscType::Int(1002), OscType::Int(1001)]);
-    let reply = server.recv_until("/fail");
-    assert_eq!(reply.args[0], OscType::String("/node_before".into()));
+    server.wait_for_order(100, &[1002, 1001, 1003]);
+    server.send("/node_after", vec![OscType::Int(1002), OscType::Int(1001)]);
+    server.wait_for_order(100, &[1001, 1002, 1003]);
+    for (addr, args) in [
+        ("/node_before", [1003, 1001]),
+        ("/node_after", [1001, 1003]),
+        ("/group_head", [100, 1002]),
+    ] {
+        server.send(addr, args.map(OscType::Int).to_vec());
+        let reply = server.recv_until("/fail");
+        assert_eq!(reply.args[0], OscType::String(addr.into()));
+    }
+    server.wait_for_order(100, &[1001, 1002, 1003]);
     server.quit();
 }
 

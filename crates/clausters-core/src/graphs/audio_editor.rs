@@ -338,7 +338,7 @@ pub fn defs_for(channels: usize) -> Result<crate::graphs::mixer::Defs, String> {
         declick_def(w)?,
     ];
     if has_effects(channels) {
-        synth.push(mixer::dry_def(channels)?);
+        synth.push(mixer::kept_def(channels)?);
         synth.push(mixer::blend_def(channels)?);
     }
     Ok(mixer::Defs {

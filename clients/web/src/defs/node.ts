@@ -402,9 +402,8 @@ export class Node {
      * afterwards. Running earlier in the pass, it is now read by `target`
      * rather than reading it -- the same trade the placement always was.
      *
-     * The move is refused inside an auto-sorted group (see
-     * {@link Group.autoOrder}), which computes the order itself and replies
-     * `/fail` to a hand that contradicts it.
+     * In an auto-sorted group (see {@link Group.autoOrder}) the buses order
+     * the nodes, so a move that contradicts them replies `/fail`.
      */
     before(target: NodeLike): this {
         this.srv().sendMsg("/node_before", ["i", this.id], ["i", nodeId(target)]);
@@ -417,8 +416,8 @@ export class Node {
      *
      * `AddAction.AFTER` for a node that already exists, and the usual placement
      * for an effect: running later in the pass, it reads what `target` wrote
-     * this block. Refused inside an auto-sorted group
-     * ({@link Group.autoOrder}).
+     * this block. Refused in an auto-sorted group ({@link Group.autoOrder})
+     * where the buses say otherwise.
      */
     after(target: NodeLike): this {
         this.srv().sendMsg("/node_after", ["i", this.id], ["i", nodeId(target)]);
@@ -443,7 +442,8 @@ export class Node {
      * `AddAction.TAIL` put them inside this node, which must then be a group,
      * `AddAction.BEFORE` and `AddAction.AFTER` beside it. `AddAction.REPLACE`
      * is not one of them: it frees what it replaces, and this command moves.
-     * Refused inside an auto-sorted group ({@link Group.autoOrder}).
+     * In an auto-sorted group ({@link Group.autoOrder}) it is allowed beside
+     * one of its nodes, where the buses leave the order open.
      *
      * @param nodes - the nodes to move, in the order they must end up in.
      * @param action - where they go relative to this node; the tail of the
@@ -729,10 +729,12 @@ export class Group extends Node {
      * chain comes out right, including after one is freed or retargeted
      * ({@link Node.map}).
      *
-     * The two ways of ordering do not mix, and the server says so: inside an
-     * auto-ordered group a manual move ({@link Node.before}, {@link Node.after},
-     * {@link Node.order}, {@link Group.head}, {@link Group.tail}) replies
-     * `/fail`. Pass `false` to hand the order back.
+     * What is left to say by hand there is what the buses leave open:
+     * {@link Node.before}, {@link Node.after} and {@link Node.order} beside a
+     * node of the same group place two that nothing connects, or the inserts
+     * of a chain, which all replace one bus. A move the buses contradict, and
+     * any other into the group ({@link Group.head}, {@link Group.tail}),
+     * replies `/fail`. Pass `false` to hand the order back.
      *
      * What the server inferred is readable, which is the point of a rule
      * nobody typed: {@link Server.queryTree} reports the order it chose and

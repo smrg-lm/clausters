@@ -171,9 +171,9 @@ export interface NodeInfo {
     name: string;
     /**
      * A group's `/group_sortMode`: the server keeps its children in the order
-     * the buses imply, and the manual moves are refused there. Always `false`
-     * for a synth, and for a tree read below `detail` 2, which does not carry
-     * it.
+     * the buses imply, and a move that contradicts them is refused there.
+     * Always `false` for a synth, and for a tree read below `detail` 2, which
+     * does not carry it.
      */
     autoOrder: boolean;
     /**

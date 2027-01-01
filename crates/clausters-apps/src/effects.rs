@@ -329,9 +329,24 @@ pub(crate) fn read_of(
 ) -> Option<(i32, usize)> {
     match control {
         plugin_catalog::REDUCTION => reading.reduction,
-        GIVEN => Some(reading.given),
+        GIVEN => reading.given,
         _ => None,
     }
+}
+
+/// The controls of a def, as `row` of the catalog describes them.
+fn controls_of_row(row: &Value) -> Vec<Control> {
+    serde_json::from_value(row["controls"].clone()).unwrap_or_default()
+}
+
+/// **The bands of the def `row` of the catalog is**, for one that is an
+/// equalizer, and the controls they are made of.
+pub(crate) fn bands_of_row(row: &Value) -> (Vec<Control>, Vec<bands::Controls>) {
+    let tags = row["tags"].as_array();
+    let eq = tags.is_some_and(|tags| tags.iter().any(|tag| tag == "eq"));
+    let controls = controls_of_row(row);
+    let bands = bands::of_controls(&controls, eq);
+    (controls, bands)
 }
 
 /// **Whether a hand holds a control's widget** and says when it lets go of
@@ -612,7 +627,7 @@ impl Effects {
         self.catalog
             .iter()
             .find(|row| row["name"] == def)
-            .and_then(|row| serde_json::from_value(row["controls"].clone()).ok())
+            .map(controls_of_row)
             .unwrap_or_default()
     }
 
@@ -815,11 +830,7 @@ impl Effects {
     /// controls they are made of.
     fn bands_of(&self, def: &str) -> (Vec<Control>, Vec<bands::Controls>) {
         let row = self.catalog.iter().find(|row| row["name"] == def);
-        let tags = row.and_then(|row| row["tags"].as_array());
-        let eq = tags.is_some_and(|tags| tags.iter().any(|tag| tag == "eq"));
-        let controls = self.controls_of(def);
-        let bands = bands::of_controls(&controls, eq);
-        (controls, bands)
+        row.map(bands_of_row).unwrap_or_default()
     }
 
     /// **What the bands' view shows of `effect`**, as `view` says: each band as

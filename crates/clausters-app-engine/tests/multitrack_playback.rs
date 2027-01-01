@@ -2135,10 +2135,21 @@ const LATE: &str = r#"{
 /// nothing moves, and a second pass plays nothing left of the first.
 #[test]
 fn an_effect_that_is_late_delays_what_plays_beside_it() {
+    a_late_chain_is_waited_for(1);
+}
+
+/// The same with two in one chain, which keep what they are given on one bus.
+#[test]
+fn a_chain_of_late_effects_delays_what_plays_beside_it() {
+    a_late_chain_is_waited_for(2);
+}
+
+/// A chain of `many` effects, each [`LATE`], beside a take and a note.
+fn a_late_chain_is_waited_for(many: usize) {
     use clausters_document::multitrack::Effect;
     use clausters_document::multitrack::nodes::EffectDef;
     use clausters_editing::notes_playback::{Placed, Placement};
-    const LATENCY: usize = 512;
+    let latency = 512 * many;
     let mut s = NrtSession::open(&SessionConfig {
         sample_rate: SR,
         channels: 2,
@@ -2197,7 +2208,8 @@ fn an_effect_that_is_late_delays_what_plays_beside_it() {
         track.take_lanes[0].place(region);
         multitrack.tracks.push(track);
     }
-    multitrack.tracks[1].effects = vec![Effect::new(1, "late")];
+    let late = (1..=many).map(|id| Effect::new(id as u64, "late"));
+    multitrack.tracks[1].effects = late.collect();
     let sources = HashMap::from([(
         SourceId(1),
         SourceInfo {
@@ -2246,23 +2258,115 @@ fn an_effect_that_is_late_delays_what_plays_beside_it() {
     };
     // three equal steps and no other, the length of the effect late
     let together = |left: &[f32], what: &str| {
-        let level = left[at + LATENCY + 64];
+        let level = left[at + latency + 64];
         assert!(level > 0.3, "{what}: {level}");
-        for (i, x) in left[..at + 2 * LATENCY].iter().enumerate() {
-            let want = if i < at + LATENCY { 0.0 } else { level };
+        for (i, x) in left[..at + 2 * latency].iter().enumerate() {
+            let want = if i < at + latency { 0.0 } else { level };
             assert!((x - want).abs() < 0.01, "{what}: {x}, not {want}, at {i}");
         }
         level
     };
     let heard = pass(&mut s, &mut playback);
     let level = together(&heard, "through it");
-    multitrack.tracks[1].effects[0].bypass = true;
+    let chain = multitrack.tracks[1].effects.iter_mut();
+    chain.for_each(|effect| effect.bypass = true);
     let steps = playback.sync(&multitrack, SR, &sources, 1.0, &mut ids);
     run(&mut s, steps.unwrap());
     // long past the fade a bypass is
     s.run_to_vec(SR as u64 / 4).expect("the render ran");
     let heard = pass(&mut s, &mut playback);
     assert!((together(&heard, "bypassed") - level).abs() < 0.01);
+}
+
+/// **A chain edited while it sounds keeps what the others are sounding**: a
+/// hold, which goes on giving what it was first given, is heard at that level
+/// with an effect put before it, after it, moved and taken out, each applied
+/// in its place.
+#[test]
+fn an_effect_put_in_or_out_leaves_the_others_sounding() {
+    use clausters_document::multitrack::Effect;
+    use clausters_document::multitrack::nodes::EffectDef;
+    // what it was given at its first sample, for as long as it lives; and a
+    // product and a sum, which do not commute
+    let hold = r#"{"name": "hold",
+        "controls": [{"name": "in", "default": 0.0}, {"name": "out", "default": 0.0}],
+        "ugens": [{"kind": "In", "inputs": [{"control": 0}]},
+                  {"kind": "Impulse", "inputs": [{"const": 0.0}]},
+                  {"kind": "Latch", "inputs": [{"ugen": 0}, {"ugen": 1}]},
+                  {"kind": "ReplaceOut", "inputs": [{"control": 1}, {"ugen": 2}]}]}"#;
+    let on_bus = |name: &str, op: &str, by: f32| {
+        format!(
+            r#"{{"name": "{name}",
+            "controls": [{{"name": "in", "default": 0.0}}, {{"name": "out", "default": 0.0}}],
+            "ugens": [{{"kind": "In", "inputs": [{{"control": 0}}]}},
+                      {{"kind": "{op}", "inputs": [{{"ugen": 0}}, {{"const": {by}}}]}},
+                      {{"kind": "ReplaceOut", "inputs": [{{"control": 1}}, {{"ugen": 1}}]}}]}}"#
+        )
+    };
+    let (mut s, long) = routed_session(2, 1, 0.5);
+    for def in [
+        hold.into(),
+        on_bus("half", "Mul", 0.5),
+        on_bus("more", "Add", 0.2),
+    ] {
+        let def = vec![OscType::String("synth".into()), OscType::String(def)];
+        send(&mut s, "/def_send", def);
+    }
+    s.settle_for(4);
+    let sources = HashMap::from([(
+        SourceId(1),
+        SourceInfo {
+            buffer: TAKE,
+            channels: 1,
+            duration: Some(long),
+        },
+    )]);
+    let def = || EffectDef {
+        inputs: 1,
+        outputs: 1,
+        controls: vec!["in".into(), "out".into()],
+        ..Default::default()
+    };
+    let mut ids = IdSpaces::new(ServerShape::DEFAULT, IdShare::WHOLE);
+    let mut playback = MultitrackPlayback::new(Endpoint::default());
+    let names = ["hold", "half", "more"];
+    playback.set_effect_defs(names.map(|name| (name.to_string(), def())).into());
+    let mut multitrack = Multitrack {
+        channels: 2,
+        tracks: vec![source_track(10, 1, long)],
+        ..Multitrack::default()
+    };
+    let mut plays = false;
+    let mut heard = |s: &mut NrtSession, chain: &[usize]| {
+        let chain = chain.iter().map(|n| Effect::new(*n as u64 + 1, names[*n]));
+        multitrack.tracks[0].effects = chain.collect();
+        let steps = playback.sync(&multitrack, SR, &sources, 1.0, &mut ids);
+        run(s, steps.unwrap());
+        if !std::mem::replace(&mut plays, true) {
+            run(s, playback.play(false, View::default()));
+        }
+        // past the fade an effect is heard in with
+        let out = s.run_to_vec((96 * BLOCK) as u64).expect("the render ran");
+        out.last().copied().expect("a frame") * 2f32.sqrt()
+    };
+    // it is made over silence, before the take plays: silence is what it holds
+    let (hold, half, more) = (0, 1, 2);
+    let held = heard(&mut s, &[hold]);
+    assert!(held.abs() < 2e-3, "{held}");
+    for (chain, want) in [
+        (&[hold, more][..], 0.2),
+        (&[hold, half, more], 0.2),
+        (&[hold, more, half], 0.1),
+        (&[half, hold, more], 0.2),
+        (&[half, more], 0.45),
+        (&[more, half], 0.35),
+    ] {
+        let level = heard(&mut s, chain);
+        assert!(
+            (level - want).abs() < 2e-3,
+            "{chain:?}: {level}, not {want}"
+        );
+    }
 }
 
 /// **A curve is heard where it is written** beside an effect that is late: a

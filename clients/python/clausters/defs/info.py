@@ -243,9 +243,9 @@ class NodeInfo:
     tail: int = -1
     name: str = ""
     #: A group's ``/group_sortMode``: the server keeps its children in the
-    #: order the buses imply, and the manual moves are refused there. Always
-    #: ``False`` for a synth, and for a tree read below ``detail`` 2, which
-    #: does not carry it.
+    #: order the buses imply, and a move that contradicts them is refused
+    #: there. Always ``False`` for a synth, and for a tree read below
+    #: ``detail`` 2, which does not carry it.
     auto_order: bool = False
     #: Whether that mode is `clausters.defs.Group.compensate`'s: the order is
     #: the client's, and what each path is late by is compensated.

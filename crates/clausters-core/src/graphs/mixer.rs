@@ -1017,21 +1017,34 @@ pub fn master_meter_name(channels: usize) -> String {
     }
 }
 
-/// The name of the def that keeps what an effect of `channels` is given.
+/// The name of the def that copies what a track is given for its effects.
 pub fn dry_name(channels: usize) -> String {
     format!("{PREFIX}.dry.{channels}")
 }
 
+/// **What a track is given, copied for its effects to work on**: one set of
+/// buses (`in0..`) summed onto another (`out0..`).
+pub fn dry_def(channels: usize) -> Result<Value, String> {
+    copy_def(channels, dry_name(channels), "In", "Out")
+}
+
+/// The name of the def that keeps what an effect of `channels` is given.
+pub fn kept_name(channels: usize) -> String {
+    format!("{PREFIX}.kept.{channels}")
+}
+
 /// **What an effect is given, kept**: the bus it is an insert on
 /// (`in0..`) copied onto the bus its blend reads it back from (`out0..`),
-/// before the effect replaces it.
-pub fn dry_def(channels: usize) -> Result<Value, String> {
-    copy_def(channels, dry_name(channels), "In")
+/// before the effect replaces it. It **replaces** what that bus held, so the
+/// effects of a chain, which are heard one after another, keep theirs on one
+/// bus.
+pub fn kept_def(channels: usize) -> Result<Value, String> {
+    copy_def(channels, kept_name(channels), "In", "ReplaceOut")
 }
 
 /// A copy of `channels` buses, `in0..` onto `out0..`, each read by the UGen
-/// `reads`.
-fn copy_def(channels: usize, name: String, reads: &str) -> Result<Value, String> {
+/// `reads` and written by the UGen `writes`.
+fn copy_def(channels: usize, name: String, reads: &str, writes: &str) -> Result<Value, String> {
     check_track(channels, "copy")?;
     let mut controls = Vec::new();
     for kind in ["in", "out"] {
@@ -1043,14 +1056,14 @@ fn copy_def(channels: usize, name: String, reads: &str) -> Result<Value, String>
     for channel in 0..channels as u32 {
         let read = ugens.len() as u32;
         ugens.push(json!({"kind": reads, "inputs": [{"control": channel}]}));
-        ugens.push(json!({"kind": "Out", "inputs": [
+        ugens.push(json!({"kind": writes, "inputs": [
             {"control": channels as u32 + channel}, {"ugen": read}]}));
     }
     Ok(json!({ "name": name, "controls": controls, "ugens": ugens }))
 }
 
 /// **How an effect is heard, and bypassed without a click**: what the
-/// effect was given (`dry0..`, kept by [`dry_def`]) and what it made of it
+/// effect was given (`dry0..`, kept by [`kept_def`]) and what it made of it
 /// (`io0..`, the bus it replaced), crossfaded by `on` and written back over
 /// the bus (`ReplaceOut`).
 ///
@@ -1234,7 +1247,7 @@ pub fn fitted_graph(
 
 /// **The members of a graph's effect slot**, on `bus` (`channels` wide) of
 /// it, the first of them at index `first`: what the effect is given, kept
-/// ([`dry_def`]); the open member, the effect, reading and replacing the bus;
+/// ([`kept_def`]); the open member, the effect, reading and replacing the bus;
 /// and its blend ([`blend_def`]), in that order, which is the order the slot
 /// runs them in. Answers the members and the surface ports they add.
 pub fn fx_members(
@@ -1251,7 +1264,7 @@ pub fn fx_members(
         back.insert(format!("io{channel}"), on);
     }
     let members = vec![
-        json!({"def": dry_name(channels), "slot": FX_SLOT, "controls": keep}),
+        json!({"def": kept_name(channels), "slot": FX_SLOT, "controls": keep}),
         json!({"def": "", "open": true, "slot": FX_SLOT,
                "controls": {"in": format!("{bus}:0"), "out": format!("{bus}:0")}}),
         json!({"def": blend_name(channels), "slot": FX_SLOT, "controls": back}),
@@ -2015,7 +2028,7 @@ pub fn input_def_name(channels: usize) -> String {
 /// buses make a loop are heard around it, one block late, and any other as it
 /// is.
 pub fn bus_input_def(channels: usize) -> Result<Value, String> {
-    copy_def(channels, input_def_name(channels), "InFeedback")
+    copy_def(channels, input_def_name(channels), "InFeedback", "Out")
 }
 
 /// The `out` controls of a node that writes `bus`, `channels` wide: at least
@@ -2135,6 +2148,7 @@ pub fn defs_for(widths: &[(usize, usize)], master: usize) -> Result<Defs, String
     // with a chain has.
     for channels in 1..=MAX_TRACK_CHANNELS {
         synth.push(dry_def(channels)?);
+        synth.push(kept_def(channels)?);
         synth.push(bus_input_def(channels)?);
         synth.push(blend_def(channels)?);
     }

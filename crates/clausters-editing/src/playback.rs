@@ -104,24 +104,27 @@ fn box_of(event: &crate::notes_playback::Placed) -> Option<u64> {
 pub struct EffectReading {
     /// Its id in its chain.
     pub id: u64,
-    /// The first audio bus of what it is given, and how many channels.
-    pub given: (i32, usize),
+    /// The first audio bus of what it is given, and how many channels, for
+    /// one a view draws it of.
+    pub given: Option<(i32, usize)>,
     /// The first control bus of its gain reduction, in decibels, and how
     /// many channels, for a def that says it.
     pub reduction: Option<(i32, usize)>,
 }
 
 impl EffectReading {
-    /// What [`Instance::chain_readings`] names, resolved by `bus`; `None`
-    /// until what it is given is made.
+    /// What [`Instance::chain_readings`] names, resolved by `bus`; `None` for
+    /// one with nothing to read, or until it is made.
     pub(crate) fn resolved(
         (id, given, reduction): crate::instance::Reads,
         bus: impl Fn(&crate::instance::Handle) -> Option<(i32, usize)>,
     ) -> Option<Self> {
-        Some(Self {
+        let given = given.and_then(|given| bus(&given));
+        let reduction = reduction.and_then(|(at, channels)| Some((bus(&at)?.0, channels)));
+        (given.is_some() || reduction.is_some()).then_some(Self {
             id,
-            given: bus(&given)?,
-            reduction: reduction.and_then(|(at, channels)| Some((bus(&at)?.0, channels))),
+            given,
+            reduction,
         })
     }
 }

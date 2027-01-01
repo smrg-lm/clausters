@@ -401,9 +401,8 @@ class Node:
         afterwards. Running earlier in the pass, it is now read by ``target``
         rather than reading it -- the same trade the placement always was.
 
-        The move is refused inside an auto-sorted group (see
-        `Group.auto_order`), which computes the order itself and replies
-        ``/fail`` to a hand that contradicts it.
+        In an auto-sorted group (see `Group.auto_order`) the buses order the
+        nodes, so a move that contradicts them replies ``/fail``.
         """
         self._server().send_msg("/node_before", self.id, _target_id(target))
         return self
@@ -414,8 +413,8 @@ class Node:
 
         `AddAction.AFTER` for a node that already exists, and the usual
         placement for an effect: running later in the pass, it reads what
-        ``target`` wrote this block. Refused inside an auto-sorted group
-        (`Group.auto_order`).
+        ``target`` wrote this block. Refused in an auto-sorted group
+        (`Group.auto_order`) where the buses say otherwise.
         """
         self._server().send_msg("/node_after", self.id, _target_id(target))
         return self
@@ -438,8 +437,8 @@ class Node:
         and `AddAction.TAIL` put them inside this node, which must then be a
         group, `AddAction.BEFORE` and `AddAction.AFTER` beside it.
         `AddAction.REPLACE` is not one of them: it frees what it replaces, and
-        this command moves. Refused inside an auto-sorted group
-        (`Group.auto_order`).
+        this command moves. In an auto-sorted group (`Group.auto_order`) it is
+        allowed beside one of its nodes, where the buses leave the order open.
         """
         if AddAction(action) is AddAction.REPLACE:
             raise ValueError("order() moves nodes: REPLACE frees the target, "
@@ -734,10 +733,13 @@ class Group(Node):
         the chain comes out right, including after one is freed or retargeted
         (`Node.map`).
 
-        The two ways of ordering do not mix, and the server says so: inside an
-        auto-ordered group a manual move (`clausters.defs.Node.before`,
-        `clausters.defs.Node.after`, `clausters.defs.Node.order`, `head`,
-        `tail`) replies ``/fail``. Pass ``False`` to hand the order back.
+        What is left to say by hand there is what the buses leave open:
+        `clausters.defs.Node.before`, `clausters.defs.Node.after` and
+        `clausters.defs.Node.order` beside a node of the same group place two
+        that nothing connects, or the inserts of a chain, which all replace
+        one bus. A move the buses contradict, and any other into the group
+        (`head`, `tail`), replies ``/fail``. Pass ``False`` to hand the order
+        back.
 
         What the server inferred is readable, which is the point of a rule
         nobody typed: `clausters.defs.Server.query_tree` reports the order it

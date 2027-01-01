@@ -1262,6 +1262,7 @@ mod tests {
             defaults: Default::default(),
             bypass: false,
             channels: 2,
+            shows_given: false,
             widened: 0,
             key: None,
             sidechain: None,

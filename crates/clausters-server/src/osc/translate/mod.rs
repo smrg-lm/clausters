@@ -1569,11 +1569,12 @@ impl CmdTranslator {
     }
 
     /// One node move shared by `/node_order`, `/node_before`, `/node_after`,
-    /// `/group_head` and `/group_tail`: rejects
-    /// moving into an auto-sorted group, emits the `Cmd::MoveNode`, and re-sorts
-    /// the affected auto ancestors. `target` is a sibling (Before/After) or the
-    /// destination group (Head/Tail).
-    fn move_one(
+    /// `/group_head` and `/group_tail`, typed: emits the `Cmd::MoveNode` and
+    /// re-sorts the affected auto ancestors. `target` is a sibling
+    /// (Before/After) or the destination group (Head/Tail). In an auto-sorted
+    /// group a node only changes places with a sibling, where the buses leave
+    /// the order of the two open ([`Self::place_beside`]).
+    pub fn move_one(
         &mut self,
         id: i32,
         target: i32,
@@ -1588,8 +1589,13 @@ impl CmdTranslator {
             Place::Before | Place::After => self.mirror.parent(target).unwrap_or(target),
         };
         if self.mirror.is_auto_group(dest) {
+            let beside = matches!(place, Place::Before | Place::After);
+            if beside && self.mirror.parent(id) == Some(dest) {
+                return self.place_beside(dest, id, target, place, cmds);
+            }
             return Err(format!(
-                "group {dest} is auto-sorted (/group_sortMode): manual moves are disabled there"
+                "group {dest} is auto-sorted (/group_sortMode): a node is moved only beside \
+                 another of it there"
             ));
         }
         // The engine leaves a node where it is when the group it would go to
@@ -1610,6 +1616,40 @@ impl CmdTranslator {
                 self.resort_from(Some(new_parent), cmds);
             }
         }
+        Ok(())
+    }
+
+    /// **Puts `id` before or after its sibling `target` in the auto-sorted
+    /// group `group`**, where the buses leave that open: the units of a cycle
+    /// (the inserts of a chain, each replacing the one bus) and the ones
+    /// nothing connects keep the order the sort finds them in. Refused, with
+    /// the group as it was, where the sort puts the two the other way round.
+    fn place_beside(
+        &mut self,
+        group: i32,
+        id: i32,
+        target: i32,
+        place: Place,
+        cmds: &mut Vec<Cmd>,
+    ) -> Result<(), String> {
+        let was = self.mirror.children(group).unwrap_or_default().to_vec();
+        let mut order: Vec<i32> = was.iter().copied().filter(|n| *n != id).collect();
+        let Some(at) = order.iter().position(|n| *n == target) else {
+            return Ok(()); // beside itself
+        };
+        let first = matches!(place, Place::Before);
+        order.insert(if first { at } else { at + 1 }, id);
+        self.mirror.set_children_order(group, order.clone());
+        let sorted = self.mirror.sorted_children(group).unwrap_or(order);
+        let at = |node| sorted.iter().position(|n| *n == node);
+        if (at(id) < at(target)) != first {
+            self.mirror.set_children_order(group, was);
+            return Err(format!(
+                "group {group} is auto-sorted (/group_sortMode), and its buses put {id} {} {target}",
+                if first { "after" } else { "before" }
+            ));
+        }
+        self.put_in_order(group, sorted, cmds);
         Ok(())
     }
 

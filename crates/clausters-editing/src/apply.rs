@@ -746,6 +746,20 @@ impl Applier {
                 steps.extend(self.name(&handle, name.as_deref()));
             }
             Op::Name { handle, name } => steps.extend(self.name(&handle, Some(&name))),
+            Op::Order { handle, place } => {
+                let (command, beside) = match &place {
+                    Place::Before(node) => ("/node_before", node),
+                    Place::After(node) => ("/node_after", node),
+                    Place::In(group) => ("/group_tail", group),
+                };
+                if let (Some(node), Some(beside)) = (self.node(&handle), self.node(beside)) {
+                    let pair = match place {
+                        Place::In(_) => [beside, node],
+                        _ => [node, beside],
+                    };
+                    steps.push(send(command, pair.map(OscType::Int).into()));
+                }
+            }
             // A group at the top, following: `Group` and
             // `Server.transport_follow`.
             Op::Follow { handle, transport } => {

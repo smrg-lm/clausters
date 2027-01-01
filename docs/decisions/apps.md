@@ -3654,3 +3654,26 @@ nothing the destination's own group does not.
 - **The pan of a mono track is its connection's**, where there is a second
   channel to pan over. A stereo track's balance is its strip's alone; its output
   to a bus applied it again, which was a programming error and went with this.
+
+## An effect of a chain is made, freed and placed by itself (2027-01-01)
+
+Any change of a chain (one effect more, one less, another order) freed the whole
+chain and made it again, so a reverb's tail and a delay's repeats were cut by
+an equalizer put after them. The reason was the order: the effects of a chain all
+read and replace one bus, so nothing but whoever makes them knows which is first;
+a slot is added at the head of its graph, and an auto-sorted group refused every
+move inside it.
+
+- **The server accepts a move beside a sibling where the buses leave the order
+  open**, and refuses it where they do not. The sort has always kept the order
+  it finds among the units of a cycle; this is the way to say that order. A
+  position given to `/graph_addSlot` was the other way, and would have left a
+  reorder without one.
+- **One more is inserted bypassed, put in its place and then heard**, so an
+  endpoint that sends the three as messages is never heard with the effect
+  where it does not go.
+- **A chain keeps what its effects are given on one bus**, in place of one an
+  effect: each is done with it before the next writes it. The copy replaces what
+  the bus held, which the delay compensation reads as another signal. An effect
+  whose view draws what it is given, an equalizer's, has its own, since a view
+  reads the bus once the block is over.
