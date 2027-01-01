@@ -3698,3 +3698,35 @@ open, and that file is where a search for a fixed one ends.
 Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
+
+- ⬜ **The first and the last effect of a box leave a hole of 8 to 22 ms, and
+  so does a pan that widens a track** *(2027-01-01, a review of the
+  applications' graphs)*. The box's feed is swapped for one that starts empty,
+  and a pan off the centre makes the track again and cuts its tail. A design
+  error: the new feed is to be running before the old one is freed, and a
+  track widened during a pass is not to be narrowed in it. Taking an effect
+  out is an instant cut as well, where putting one in fades.
+
+- ⬜ **What a session costs with nothing to hear** *(2027-01-01, a review of
+  the applications' graphs)*. With 44 tracks and 83 effects a block took 532
+  us of 1333: a fully wet effect still copies and blends the dry sound (about
+  17 %), the meters and the loudness run with nobody looking (about 10 %), a
+  silent track costs what a sounding one does (4 to 7 us), and the ways out
+  run while stopped (36 to 53 us). Each is a design to decide.
+
+- ⬜ **A send taken before the effects changes when its track is frozen**
+  *(2027-01-01, a review of the applications' graphs)*. The render is taken
+  after the effects, and the send then reads it.
+
+- ⬜ **A mono input on an empty panned track is heard up to 3 dB under the take
+  it records** *(2027-01-01, a review of the applications' graphs)*.
+
+- ⬜ **Names missing or hard to read in the node tree** *(2027-01-01, a review
+  of the applications' graphs)*. The group of each channel of a mono effect
+  and of each note under a channel's curve have none, `sum:12`, `fx:1` and
+  `clip:9` name an id alone, and the group of curves is made with no curves in
+  it.
+
+- ⬜ **The host's memory grows over many cycles of opening and closing**
+  *(2027-01-01, a review of the applications' graphs)*. 152 to 211 MB
+  resident, slowing; not explained.
