@@ -32,6 +32,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::edit::MultitrackIntent;
+use super::routing::send_of;
 use super::target::CurveTarget;
 use super::{Automation, Extra, Multitrack};
 use crate::{NodeId, Second};
@@ -190,12 +191,24 @@ fn named_by(curve: &Automation<Second>) -> Option<u64> {
     effect_of(CurveTarget::read(&curve.target)?.owner.as_deref()?)
 }
 
+/// The send one of whose ports `curve` drives, when it drives one.
+fn send_named_by(curve: &Automation<Second>) -> Option<u64> {
+    send_of(CurveTarget::read(&curve.target)?.owner.as_deref()?)
+}
+
 /// **[`drop_curves_left`] over `tracks` as they are about to stand**, each
-/// track's chain and each region's against the one it has.
+/// track's chain and each region's against the one it has, and each track's
+/// sends, whose next one takes the number of the one that went.
 pub(super) fn drop_tracks_curves_left(multitrack: &Multitrack, tracks: &mut [super::Track]) {
     for track in tracks {
         if let Some(held) = multitrack.track(track.id) {
             drop_curves_left(&held.effects, &track.effects, &mut track.automation);
+            let there = |track: &super::Track, id| track.sends.iter().any(|s| s.id == id);
+            let (curves, sends) = (&mut track.automation, &track.sends);
+            curves.retain(|curve| match send_named_by(curve) {
+                Some(id) => !there(held, id) || sends.iter().any(|s| s.id == id),
+                None => true,
+            });
             // another instrument's controls are others, whatever their names
             let plays = |track: &super::Track| track.instrument.as_ref().map(|i| i.def.clone());
             if plays(held) != plays(track) {
@@ -595,6 +608,41 @@ mod tests {
             assert_eq!(multitrack.tracks, before.tracks);
             assert_eq!(multitrack.master, before.master);
         }
+    }
+
+    /// **The curves of a send removed go with it**, as an effect's do, and the
+    /// next one, which takes its number, is not driven by them; the track's own
+    /// and another send's stay, and an undo brings them back.
+    #[test]
+    fn a_send_removed_takes_its_curves() {
+        use crate::intent::{Against, Rules};
+        use crate::multitrack::Send;
+        use crate::multitrack::edit::{apply, current};
+        let over = |id, send: u64| {
+            let target = serde_json::json!({"owner": format!("send/{send}"), "port": "mute"});
+            serde_json::from_value::<Automation<Second>>(serde_json::json!({
+                "id": id, "target": target, "points": [{"at": 0.0, "value": 0.0}]
+            }))
+            .unwrap()
+        };
+        let mut multitrack = driven();
+        let own = multitrack.tracks[0].automation.len();
+        multitrack.tracks[0].sends = vec![Send::new(1, NodeId(40)), Send::new(2, NodeId(41))];
+        (multitrack.tracks[0].automation).extend([over(60, 1), over(61, 2)]);
+        let before = multitrack.clone();
+        let mut tracks = multitrack.tracks.clone();
+        tracks[0].sends.pop();
+        let intent = MultitrackIntent::SetTracks { tracks };
+        let inverse = current(&multitrack, &intent).unwrap();
+        let mut apply = |intent| {
+            let done = apply(&mut multitrack, intent, &Against::default(), &Rules::none());
+            assert!(done.applied, "{done:?}");
+            multitrack.tracks.clone()
+        };
+        let curves = &apply(&intent)[0].automation;
+        assert_eq!(curves.len(), own + 1);
+        assert!(curves.iter().all(|curve| curve.id != NodeId(61)));
+        assert_eq!(apply(&inverse), before.tracks);
     }
 
     /// **An id something still names is not given again**: a mix snapshot of
