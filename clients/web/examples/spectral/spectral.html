@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>clausters: spectral</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <!--
+      The web twin of clients/python/examples/spectral/spectral.py, call for call.
+
+      Build the package (./build.sh), serve clients/web and open
+      /examples/spectral/spectral.html.
+    -->
+    <script type="module">
+      import { Buffer, Session, SynthDef, render, seq } from "../../dist/index.js";
+      import { opfs } from "../../dist/page.js";
+      import { DoneAction, Env, control, dseq, duty, envGen, out, sine } from "../../dist/defs/index.js";
+      import {
+        conv, fft, ifft, impulse, line, partconvFrames, pvBinScramble, pvBinShift, pvBrickWall,
+        pvDiffuser, pvKernel, pvMagFreeze, pvMagMul, pvMagSmear, pvRectComb, saw, whiteNoise,
+      } from "../../dist/defs/ugens/index.js";
+      import { binIndex, mag, nbins, param } from "../../dist/defs/pv_expr.js";
+      import { cell, hear, log, page } from "../cells.js";
+
+      page("Spectral processing: what a def does to the bins of a signal", `
+      <p><code>fft</code> opens a <b>chain</b>: once per hop it takes a frame of the signal
+      and gives its spectrum, the <code>pv*</code> UGens change the bins in place, and
+      <code>ifft</code> gives the signal back. <code>pvKernel</code> takes the rule from you,
+      as an expression over each bin, and <code>conv</code> is the same transform put to
+      another use: a signal through the response of a room.</p>
+      <p>Everything is rendered <b>offline</b>; the last cell plays the takes.</p>`);
+
+      const SR = 48000.0;
+      const takes = [];
+
+      // Render `what` with the defs it names, to out/<name>.wav.
+      async function bounce(name, what, defs, dur = 1.0, tail = 0.0) {
+        await opfs.makeDirectory("out");
+        const path = `out/${name}.wav`;
+        const stats = await render(what, { defs, dur, tail, path });
+        log(`${name}.wav: ${stats.duration.toFixed(2)} s, peak ${Math.max(...stats.peak).toFixed(3)}`);
+        if (!takes.includes(path)) takes.push(path);
+      }
+
+      // A sound that starts or ends at full level clicks: this opens and closes it.
+      const fade = (seconds) =>
+        envGen(new Env([0.0, 1.0, 1.0, 0.0], [0.02, seconds - 0.12, 0.1]),
+          { doneAction: DoneAction.FREE_SELF });
+
+      cell("A wall of bins", `
+      <p><code>pvBrickWall</code> silences every bin above a point of the spectrum (a
+      negative <code>wipe</code>) or below it (a positive one), so the cut has no slope. Here
+      it closes from the whole spectrum down to its lowest tenth. The source is on the left
+      and the filtered one on the right, one window later: that is the latency of a
+      chain.</p>`,
+      async () => {
+        const noise = whiteNoise().mul(0.2);
+        const closing = pvBrickWall(fft(noise, 1.0, { fftSize: 1024 }), line(0.0, -0.9, 2.8));
+        const wall = new SynthDef("wall", out(0.0, noise.mul(fade(3.0))),
+          out(1.0, ifft(closing).mul(fade(3.0))));
+        await bounce("spectral_wall", wall, [], 3.1);
+      });
+
+      cell("One chord, several operations", `
+      <p>An operation is a function from a chain to a chain, so each of these is the same def
+      with another one in the middle: as it is, magnitudes smeared over their neighbours, bins
+      moved up, a comb of bands, the lowest bins scrambled, and random phases, which take the
+      attacks away. The ones with a trigger draw again each time it fires.</p>`,
+      async () => {
+        const STEP = 1.2;
+
+        const operations = {
+          plain: (chain) => chain,
+          smeared: (chain) => pvMagSmear(chain, 8.0),
+          shifted: (chain) => pvBinShift(chain, 1.5, 4.0),
+          combed: (chain) => pvRectComb(chain, 12.0, line(0.0, 1.0, STEP), 0.4),
+          scrambled: (chain) => pvBinScramble(chain, 0.6, 0.1, impulse(4.0)),
+          diffused: (chain) => pvDiffuser(chain, impulse(0.0)),
+        };
+
+        const chord = saw(330.0).add(saw(415.0)).add(saw(495.0)).mul(0.08);
+        const family = [];
+        for (const [name, operation] of Object.entries(operations)) {
+          const sig = ifft(operation(fft(chord, 1.0, { fftSize: 2048 }))).mul(fade(STEP));
+          family.push(new SynthDef(name, out(0.0, sig), out(1.0, sig)));
+        }
+
+        await bounce("spectral_family",
+          seq.pbind({ instrument: seq.pseq(Object.keys(operations)), dur: STEP }), family, 1.0, 0.2);
+      });
+
+      cell("A rule of your own", `
+      <p><code>pvKernel</code> takes an expression over one bin, with the numbers of
+      <code>pv_expr</code>: its magnitude, its phase, its index. This one reads as the rule it
+      is: keep a bin whose magnitude is over a threshold that is <code>thresh</code> at the
+      bottom of the spectrum and five times that at the top. <code>mag.ge(tilt)</code> is 1 or
+      0, so the product <b>is</b> the gate.</p>
+      <p>Magnitudes are sums over the window, not levels from 0 to 1: this noise spreads them
+      from about 0.5 to 5 in a window of 1024. The threshold rises through that range, so the
+      noise thins out from the top until only grains of it are left.</p>`,
+      async () => {
+        const source = whiteNoise().mul(0.25);
+        const tilt = param(0).mul(binIndex.mul(4).div(nbins).add(1));
+        const gated = pvKernel(fft(source, 1.0, { fftSize: 1024 }), {
+          mag: mag.mul(mag.ge(tilt)),
+          params: [line(0.0, 3.0, 2.8)],
+        });
+        const gate = new SynthDef("gate", out(0.0, source.mul(fade(3.0))),
+          out(1.0, ifft(gated).mul(fade(3.0))));
+        await bounce("spectral_gate", gate, [], 3.1);
+      });
+
+      cell("Two chains", `
+      <p><code>pvMagMul</code> scales the bins of one chain by the magnitudes of another, which
+      has to have the same size: the noise takes the spectrum of three partials, and their
+      melody is heard in it. Then <code>pvMagFreeze</code> holds the magnitudes it has, so the
+      melody goes on and the noise stays on the fourth note. The melody is on the left and the
+      noise on the right.</p>
+      <p>A product of two spectra has the scale of both, so the result needs a gain that is
+      found by measuring it.</p>`,
+      async () => {
+        const freq = duty(0.6, 0.0, dseq([440.0, 523.25, 659.25, 587.33, 440.0, 392.0]));
+        const melody = sine(freq).add(sine(freq.mul(2.0)).mul(0.5)).add(sine(freq.mul(3.0)).mul(0.25));
+        const crossed = pvMagMul(fft(whiteNoise(), 1.0, { fftSize: 1024 }),
+          fft(melody, 1.0, { fftSize: 1024 }));
+        const held = pvMagFreeze(crossed, duty(dseq([2.3, 10.0]), 0.0, dseq([0.0, 1.0])));
+        const cross = new SynthDef("cross", out(0.0, melody.mul(0.08).mul(fade(3.6))),
+          out(1.0, ifft(held).mul(0.01).mul(fade(3.6))));
+        await bounce("spectral_cross", cross, [], 3.7);
+      });
+
+      cell("Through a room", `
+      <p>A convolution plays a signal through an <b>impulse response</b>: what a room answers
+      to a click. This one is made here, a noise that dies away. The server turns it once into
+      the spectra of its parts (<code>prepare_partconv</code>, away from the audio thread), and
+      <code>conv</code> reads that kernel, half a window late.</p>
+      <p>The gain of a convolution is the energy of the response, which here is large, so the
+      wet side is brought down. The pluck is on the left and the room on the right.</p>`,
+      async () => {
+        const FFT_SIZE = 1024;
+
+        const frames = Math.trunc(SR * 0.7);
+        const response = Float32Array.from({ length: frames },
+          (_, k) => (Math.random() * 2.0 - 1.0) * Math.exp(-5.0 * k / frames) * 0.4);
+        const partitions = Math.ceil(frames / (FFT_SIZE / 2));
+
+        const session = (await Session.nrt()).activate();
+        const server = session.server;
+        const ir = await Buffer.fromSamples(response, 1, SR, { server });
+        const kernel = await Buffer.alloc(partconvFrames(frames, FFT_SIZE), 1, { server });
+        await kernel.gen("prepare_partconv", [["i", FFT_SIZE], ["i", ir.bufnum]]);
+
+        const pluck = sine(control("freq", 440.0)).mul(envGen(Env.perc(0.002, 0.25))).mul(0.5);
+        const wet = conv(pluck, kernel.bufnum, { fftSize: FFT_SIZE, partitions });
+        // the room is in the synth, so the synth lives until its tail is over
+        const opened = fade(1.2);
+        await new SynthDef("room", out(0.0, pluck.mul(0.6).mul(opened)),
+          out(1.0, wet.mul(0.04).mul(opened))).send(server);
+
+        session.play(seq.pbind({
+          instrument: "room", freq: seq.pseq([440.0, 329.63, 493.88, 440.0]), dur: 0.8,
+        }));
+        const take = await session.render({ tail: 1.0, path: "out/spectral_room.wav" });
+        session.close();
+        if (!takes.includes(take.path)) takes.push(take.path);
+        log(`spectral_room.wav: ${take.duration.toFixed(2)} s, peak ${Math.max(...take.peak).toFixed(3)}, `
+          + `${partitions} partitions`);
+      });
+
+      cell("Hear them", "", () => hear(...takes));
+    </script>
+  </body>
+</html>

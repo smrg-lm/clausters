@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>clausters: buffers</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <!--
+      The web twin of clients/python/examples/buffers/buffers.py, call for call.
+
+      Build the package (./build.sh), serve clients/web and open
+      /examples/buffers/buffers.html.
+    -->
+    <script type="module">
+      import { Buffer, Group, Session, Synth, SynthDef } from "../../dist/index.js";
+      import { opfs } from "../../dist/page.js";
+      import { DoneAction, Env, control, envGen, out, sine } from "../../dist/defs/index.js";
+      import {
+        bufCombC, bufRd, detectSilence, impulse, phasor, playBuf, recordBuf,
+      } from "../../dist/defs/ugens/index.js";
+      import { cell, log, page, wait } from "../cells.js";
+
+      page("A buffer while it sounds: read, written, recorded into and looped", `
+      <p>What is in a buffer can change at any moment, whoever is playing it; only its shape is
+      fixed. So the client can read its samples, edit them and write them back, and one synth
+      can write where another reads.</p>`);
+
+      let session = null;
+      let server = null;
+      let SR = 48000.0;
+      let table = null;
+
+      cell("A table, edited while it sounds", `
+      <p><code>bufRd</code> reads where it is told, so a <code>phasor</code> going round 512
+      frames makes an oscillator of them. The def never changes: what is heard is the edit.</p>
+      <p><code>gen</code> has the server compute the table, <code>getSamples</code> brings it
+      here and <code>setSamples</code> writes it back. A fade carved into one period leaves a
+      step where it wraps, and a step is harmonics.</p>`,
+      async () => {
+        const FRAMES = 512;
+        session = (await Session.embed()).activate();
+        server = session.server;
+        SR = (await server.queryInfo()).nominalSampleRate;
+
+        table = await Buffer.alloc(FRAMES, 1);
+        await table.gen("sine1", [["i", 5], 1.0]);   // normalized and cleared first
+        const samples = Array.from(await table.getSamples());
+        log(`read ${samples.length} samples, peak ${Math.max(...samples.map(Math.abs)).toFixed(3)}`);
+
+        const position = phasor(0.0, control("freq", 440.0).mul(FRAMES).div(SR), 0.0, FRAMES);
+        await new SynthDef("scan",
+          out(0.0, bufRd(control("bufnum", 0.0, { rate: "ir" }), 0.0, position, 1.0)
+            .mul(control("amp", 0.15)))).send();
+        const voice = new Synth("scan", { bufnum: table.bufnum });
+        await wait(1.0);
+        await table.setSamples(samples.map((s, i) => s * (1.0 - i / FRAMES)));
+        await wait(1.0);
+        await table.setSamples(samples);             // the sine again
+        await wait(1.0);
+        voice.free();
+      });
+
+      cell("What a write refuses", `
+      <p>A read past the end gives what there is. A write past it is refused, because leaving
+      samples out in silence would be a loss told as a success.</p>`,
+      async () => {
+        const start = table.frames - 4;
+        const tail = await table.getSamples({ start, count: 100 });
+        log(`asked for 100 samples at the end, got ${tail.length}`);
+        try {
+          await table.setSamples(new Array(100).fill(0.0), { start });
+        } catch (e) {
+          log(`refused: ${e.message}`);
+        }
+        table.free();
+      });
+
+      const LOOP = 2.0;                              // the buffer, in seconds
+      const NOTE = 1.5;                              // the phrase in it
+      let loop = null;
+      let stage = null;
+      let player = null;
+
+      cell("A looper", `
+      <p><code>recordBuf</code> writes a frame per sample and <code>playBuf</code> reads at the
+      same rate, started after it, so the reader follows the writer and never meets it. What is
+      written is <code>recLevel</code> times the new plus <code>preLevel</code> times what was
+      there.</p>
+      <p>The phrase is a note with silence after it, started by an <code>impulse</code> at the
+      loop's own rate. <b>Every change is made in that silence</b>: what is written changes
+      where the samples are zero, so no edge is ever stored, and the loop does not click.</p>`,
+      async () => {
+        loop = await Buffer.alloc(Math.trunc(LOOP * SR), 1);
+        const window = envGen(new Env([0.0, 1.0, 1.0, 0.0], [0.05, NOTE - 0.35, 0.3]),
+          { gate: impulse(1.0 / LOOP) });
+        const phrase = sine(control("freq", 330.0)).mul(window).mul(control("amp", 0.2));
+        await new SynthDef("record", recordBuf(control("bufnum", 0.0), 0.0, phrase, {
+          recLevel: control("rec", 1.0), preLevel: control("pre", 0.0), loop: 1.0,
+        })).send();
+        const held = envGen(Env.asr(0.05, 1.0, 0.3),
+          { gate: control("gate", 1.0), doneAction: DoneAction.FREE_SELF });
+        const played = playBuf(control("bufnum", 0.0), 0.0, 1.0, 1.0).mul(held).mul(control("amp", 0.8));
+        await new SynthDef("loop", out(0.0, played), out(1.0, played)).send();
+        await server.sync();
+
+        stage = new Group();
+        const recorder = new Synth("record", { bufnum: loop.bufnum }, { target: stage });
+        player = new Synth("loop", { bufnum: loop.bufnum }, { target: stage });
+        log("recording");
+        await wait(NOTE + (LOOP - NOTE) / 2);        // from here on, every step is in the silence
+        log("held: nothing new, what was there kept");
+        recorder.set({ rec: 0.0, pre: 1.0 });
+        await wait(LOOP);
+        log("a fifth on top, one pass");
+        recorder.set({ freq: 495.0, rec: 1.0 });
+        await wait(LOOP);
+        log("each pass fainter than the last");
+        recorder.set({ rec: 0.0, pre: 0.5 });
+        await wait(2 * LOOP);
+        recorder.set({ pre: 1.0 });
+        await wait(LOOP);
+        recorder.free();
+      });
+
+      cell("A one-shot", `
+      <p>This player does not loop: it goes from <code>startPos</code> to the end, and its
+      <code>doneAction</code> frees the node there. Its trigger is the envelope's too, so a new
+      one starts the grain again. The grain is shorter than the time between triggers, so the
+      jump is made in silence.</p>`,
+      async () => {
+        const trig = control("trig", 1.0, { rate: "tr" });
+        const shape = envGen(new Env([0.0, 1.0, 1.0, 0.0], [0.02, 0.15, 0.15]), { gate: trig });
+        const grain = playBuf(control("bufnum", 0.0), 0.0, 1.0, 0.0, trig, control("start_pos", 0.0),
+          DoneAction.FREE_SELF).mul(shape);
+        await new SynthDef("oneshot", out(0.0, grain), out(1.0, grain)).send();
+        await server.sync();
+
+        player.set({ gate: 0.0 });                   // the loop fades, then frees itself
+        await wait(0.5);
+        const shot = new Synth("oneshot", { bufnum: loop.bufnum, start_pos: 0.4 * SR },
+          { target: stage });
+        await wait(0.4);
+        shot.set({ trig: 1.0 });
+        await wait(0.4);
+        log(`while it plays: ${(await server.status()).synths} synth`);
+        await wait(1.4);
+        log(`past its end: ${(await server.status()).synths}, it freed itself`);
+      });
+
+      cell("A delay whose line is a buffer", `
+      <p><code>combC</code> keeps its line to itself; <code>bufCombC</code> keeps it in a
+      buffer, where anything can read it. Once the echo has died away
+      (<code>detectSilence</code> frees the synth) the line is written to a file like any other
+      buffer.</p>`,
+      async () => {
+        const line = await Buffer.alloc(Math.trunc(SR / 2), 1);
+        const struck = sine(control("freq", 660.0)).mul(envGen(Env.perc(0.01, 0.3))).mul(0.3);
+        const echo = bufCombC(control("bufnum", 0.0), 0.0, struck, 0.18, 2.0);
+        await new SynthDef("echo", out(0.0, echo), out(1.0, echo),
+          detectSilence(echo, 0.0005, 0.2, DoneAction.FREE_SELF)).send();
+        await server.sync();
+        new Synth("echo", { bufnum: line.bufnum }, { target: stage });
+        await wait(1.5);
+        await opfs.makeDirectory("out");
+        await line.write("out/delay_line.wav", { sampleFormat: "float" });
+        log("delay_line.wav: the line, with the echo in it");
+        await wait(1.5);
+        stage.free();
+        session.close();
+      });
+    </script>
+  </body>
+</html>

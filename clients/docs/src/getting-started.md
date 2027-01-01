@@ -314,13 +314,13 @@ http://localhost:8000/examples/basics/synth.html
 
 <!-- python -->
 ```sh
-python clients/python/examples/buffers/offline_render.py out.wav
+python clients/python/examples/buffers/render.py
 ```
 <!-- /python -->
 
 <!-- web -->
 ```text
-http://localhost:8000/examples/buffers/render-then-load.html
+http://localhost:8000/examples/buffers/render.html
 ```
 <!-- /web -->
 

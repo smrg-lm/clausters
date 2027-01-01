@@ -526,4 +526,4 @@ independent — one is the server's noise UGens, the other is the client's
 patterns — but they answer to the same idea, so a take that has to repeat
 exactly pins both.
 
-{{alt `examples/buffers/render_then_load.py` || `examples/buffers/render-then-load.html`}} runs the whole loop — render to a file, read it back, load it into a buffer and play it.
+{{alt `examples/buffers/render.py` || `examples/buffers/render.html`}} runs the whole loop — render to a file, read it back, load it into a buffer and play it.

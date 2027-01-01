@@ -30,8 +30,8 @@ read against each other.
 | Folder | What is in it |
 |---|---|
 | `basics/` | the language: a note, the ambient verbs, defs, the node tree, patterns, tempo, what a server says of itself |
-| `spectral/` | the frequency domain: the FFT chain, cross-synthesis, bin expressions, convolution |
-| `buffers/` | samples the client reads, writes and bounces |
+| `spectral/` | the frequency domain: operations over the bins of a chain, your own among them, and convolution |
+| `buffers/` | samples: rendered to a file and measured, edited and recorded while they sound |
 | `transport/` | time: a timeline, a conductor, and the shared transport across clients |
 | `io/` | the outside: OSC in and out, MIDI, the wire, an embedded server, several servers |
 | `faust/` | DSP written as Faust rather than as a UGen graph |

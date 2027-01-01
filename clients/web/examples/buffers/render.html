@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>clausters: render</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <!--
+      The web twin of clients/python/examples/buffers/render.py, call for call. The
+      files go to the page's own storage (the origin private file system), where a
+      path means what it does on a disk.
+
+      Build the package (./build.sh), serve clients/web and open
+      /examples/buffers/render.html.
+    -->
+    <script type="module">
+      import { Buffer, Session, SoundFile, data, play, render, seq } from "../../dist/index.js";
+      import { opfs } from "../../dist/page.js";
+      import { channels } from "../../dist/render.js";
+      import { cell, log, page, wait } from "../cells.js";
+
+      page("From an algorithm to a file, and from the file to a server", `
+      <p><b>Render</b> is the change of state: a pattern, which has no samples, becomes
+      samples, in a process with no server and no audio device. An offline session plays what
+      any session plays; its clock writes an OSC score, and the renderer runs it as fast as it
+      can.</p>
+      <p>The files go to the page's own storage, where a path means what it does on a disk.
+      Only the last part needs an audio device.</p>`);
+
+      const SR = 48000.0;
+      const phrase = "out/phrase.wav";
+      let session = null;
+      let stats = null;
+
+      cell("A phrase, offline", `
+      <p>The same <code>pbind</code> as live, on an offline session. A render ends at the last
+      thing its score does, which here is the last note's release beginning, so
+      <code>tail</code> says how long to go on: with none, the end of the take is a click.</p>
+      <p>A session has a seed for what its patterns draw, and a render another one for the
+      noise inside the defs. <code>stats.seed</code> is the one it used: pass it back as
+      <code>seed</code> and the take is the same, sample by sample.</p>`,
+      async () => {
+        await opfs.makeDirectory("out");
+        session = (await Session.nrt()).activate();
+        session.clock.setTempo(2.0);
+        session.seed(1);
+        session.play(seq.pbind({
+          degree: seq.pseq([0, 2, 4, 7, 4, 2], 2),
+          dur: 0.5,
+          amp: seq.pwhite(0.1, 0.2),
+          pan: seq.pwhite(-0.6, 0.6),
+        }));
+        stats = await session.render({ sampleRate: SR, channels: 2, tail: 0.5, path: phrase });
+        log(`phrase.wav: ${stats.events} events, ${stats.frames} frames, ${stats.duration.toFixed(2)} s`);
+        log(`peak ${Math.max(...stats.peak).toFixed(3)}, seed ${stats.seed}`);
+      });
+
+      cell("The score as events", `
+      <p>What was rendered is an OSC score: commands at seconds. <code>fromOscScore</code>
+      reads each synth started and released as a note, with its pitch and its length, and any
+      other command as an event with its message. Here every note goes up a fifth, and
+      <code>toOscScore</code> writes the commands again.</p>`,
+      async () => {
+        const take = seq.EventSequence.fromOscScore(session.server.connection.score);
+        for (const event of take.events) {
+          if (event.get("type") === "note") {
+            const freq = Number(event.get("freq"));
+            log(`${event.at.toFixed(2)} s  ${freq.toFixed(2)} Hz  `
+              + `${Number(event.get("sustain")).toFixed(2)} s`);
+            event.set("freq", freq * 1.5);
+          }
+        }
+        const higher = await render(take.toOscScore().bytes(),
+          { sampleRate: SR, path: "out/phrase_higher.wav" });
+        log(`phrase_higher.wav: ${higher.duration.toFixed(2)} s, a fifth up`);
+        session.close();
+      });
+
+      cell("The file, read back", `
+      <p><code>SoundFile</code> reads it in this page, through the decoder the server uses, and
+      <code>channels</code> takes the channels apart: samples travel interleaved
+      everywhere.</p>`,
+      async () => {
+        const audio = await SoundFile.open(phrase);
+        const [left, right] = channels(await audio.read(), audio.channels);
+        const peaks = [left, right].map((side) => side.reduce((m, s) => Math.max(m, Math.abs(s)), 0));
+        const same = peaks.every((a, i) => Math.abs(a - stats.peak[i]) < 1e-6);
+        log(`${audio.frames} frames of ${audio.channels} channels; the render's peaks: ${same}`);
+      });
+
+      cell("How loud it is", `
+      <p>A peak says how close a signal came to full scale, and nothing about how loud it
+      sounds. <b>Integrated loudness</b> does: the level a listener would say the take has,
+      without its silences. The range is how much it moves, and the <b>true peak</b> is the
+      wave's own between the samples.</p>
+      <p>This take is a quiet verse and a loud chorus. With no <code>path</code> the samples
+      stay here, and the functions that measure them are the ones the meters use. The last
+      line is the gain that takes it to the level of a broadcast, -23 LUFS, and whether the
+      true peak stays under its ceiling, -1 dBTP.</p>`,
+      async () => {
+        const TARGET = -23.0;
+        const CEILING = -1.0;
+
+        session = (await Session.nrt()).activate();
+        session.clock.setTempo(2.0);
+        session.play(seq.pbind({
+          freq: seq.pseq([523.25, 659.25, 783.99, 1046.5, 783.99, 659.25], 22),
+          dur: 0.25,
+          amp: seq.pseq([seq.pn(0.03, 64), seq.pn(0.3, 64)]),
+        }));
+        const verse = await session.render({ sampleRate: SR, channels: 2, tail: 0.5 });
+        session.close();
+
+        const measured = data.loudness(verse.samples, verse.channels, verse.sampleRate);
+        const peak = Math.max(...verse.peak.map((_, c) => data.truePeak(verse.samples, verse.channels, c)));
+        const dbtp = 20.0 * Math.log10(peak);
+        log(`integrated ${measured.integrated.toFixed(1)} LUFS, range ${measured.range.toFixed(1)} LU`);
+        log(`short-term ${measured.shortTermMax.toFixed(1)} LUFS at most, true peak ${dbtp.toFixed(1)} dBTP`);
+        const gain = TARGET - measured.integrated;
+        log(`to ${TARGET.toFixed(0)} LUFS: ${gain.toFixed(1)} dB, a true peak of `
+          + `${(dbtp + gain).toFixed(1)} dBTP, ${dbtp + gain <= CEILING ? "under" : "over"} `
+          + `${CEILING.toFixed(0)}`);
+      });
+
+      cell("In a server that is running", `
+      <p>A file is the way from one world to the other: the server reads it into a buffer, and
+      the buffer plays. <code>play</code> takes its own player for one; the pages of
+      <code>basics/</code> and <code>buffers/buffers.html</code> write theirs.</p>`,
+      async () => {
+        session = (await Session.embed()).activate();
+        const buffer = await Buffer.read(phrase);
+        const info = await buffer.info();
+        log(`buffer ${buffer.bufnum}: ${info.frames} frames, ${info.channels} channels, `
+          + `${info.sampleRate.toFixed(0)} Hz`);
+        play(buffer);
+        await wait(info.frames / info.sampleRate + 0.3);
+        session.close();
+      });
+    </script>
+  </body>
+</html>

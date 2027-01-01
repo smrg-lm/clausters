@@ -302,38 +302,6 @@ in the middle of an example.
 |---|---|---|
 | python | `set` | the script's ending: it closes the gate on whatever voice is still sounding before the session goes. Closing the tab takes the engine with it |
 
-### `spectral/convolution`
-
-| Only in | Call | Why |
-|---|---|---|
-| python | `read` (first) | the impulse response, read from the WAV the script writes with Python's own `wave` module, which no client wraps. The page puts the same samples straight into a buffer |
-| web | `fromSamples` | the other half of the row above |
-| web | `deactivate` | the page's ending: it gives up the ambient session when the render is done, where the script's process exit does it |
-| web | `Server` | the page's `pw-play`. The script renders to a path and prints `listen with: pw-play out.wav`; a page has no shell, so hearing the take is booting an engine, reading the file into a buffer and playing that |
-| web | `boot` | the other half of the row above |
-| web | `read` | the other half of the row above |
-| web | `play` | the other half of the row above |
-
-### `spectral/cross`
-
-| Only in | Call | Why |
-|---|---|---|
-| web | `deactivate` | the page's ending: it gives up the ambient session when the render is done, where the script's process exit does it |
-| web | `Server` | the page's `pw-play`. The script renders to a path and prints `listen with: pw-play out.wav`; a page has no shell, so hearing the take is booting an engine, reading the file into a buffer and playing that |
-| web | `boot` | the other half of the row above |
-| web | `read` | the other half of the row above |
-| web | `play` | the other half of the row above |
-
-### `spectral/kernel`
-
-| Only in | Call | Why |
-|---|---|---|
-| web | `deactivate` | the page's ending: it gives up the ambient session when the render is done, where the script's process exit does it |
-| web | `Server` | the page's `pw-play`. The script renders to a path and prints `listen with: pw-play out.wav`; a page has no shell, so hearing the take is booting an engine, reading the file into a buffer and playing that |
-| web | `boot` | the other half of the row above |
-| web | `read` | the other half of the row above |
-| web | `play` | the other half of the row above |
-
 ### `transport/freeze`
 
 | Only in | Call | Why |
@@ -345,22 +313,6 @@ in the middle of an example.
 | Only in | Call | Why |
 |---|---|---|
 | python | `gui_is_up` | the launcher's probe: it asks whether a host **process** is still answering on a port after the guest handle let go. A page has neither a process nor a port -- its host is the tab, and the two windows on screen are the same answer |
-
-### `buffers/offline_render`
-
-| Only in | Call | Why |
-|---|---|---|
-| web | `deactivate` | the page's ending: it gives up the ambient session when the render is done, where the script's process exit does it |
-| web | `Server` | the page's `pw-play`. The script renders to a path and prints `listen with: pw-play out.wav`; a page has no shell, so hearing the take is booting an engine, reading the file into a buffer and playing that |
-| web | `boot` | the other half of the row above |
-| web | `read` | the other half of the row above |
-| web | `play` | the other half of the row above |
-
-### `buffers/loudness`
-
-| Only in | Call | Why |
-|---|---|---|
-| web | `deactivate` | the page's ending: it gives up the ambient session when the render is done, where the script's process exit does it |
 
 ### `views/loudness`
 
@@ -387,16 +339,6 @@ in the middle of an example.
 | Only in | Call | Why |
 |---|---|---|
 | web | `onClosed` | the script's ramp loop asks `win.closed` on every turn, which is a property and no call at all; a page's interval has to be told when to stop |
-
-### `spectral/chain`
-
-| Only in | Call | Why |
-|---|---|---|
-| web | `deactivate` | the page's ending: it gives up the ambient session when the render is done, where the script's process exit does it |
-| web | `Server` | the page's `pw-play`. The script renders to a path and prints `listen with: pw-play out.wav`; a page has no shell, so hearing the take is booting an engine, reading the file into a buffer and playing that |
-| web | `boot` | the other half of the row above |
-| web | `read` | the other half of the row above |
-| web | `play` | the other half of the row above |
 
 ### `io/osc_responder`
 
@@ -461,3 +403,9 @@ in the middle of an example.
 |---|---|---|
 | python | `embed` | audit false positive: the global `Session.live`/`Session.embed` idiom normalizes the script's live call; this pair explicitly attaches the page to a native server, so both actually call `Session.live` |
 | web | `live` | the other half of the row above: the page explicitly names the native server WebSocket URL |
+
+### `buffers/render`
+
+| Only in | Call | Why |
+|---|---|---|
+| web | `set` | an event is a dict in Python, so a key of it is written by subscript, and a `Map` in TypeScript, which writes one with `set` |
