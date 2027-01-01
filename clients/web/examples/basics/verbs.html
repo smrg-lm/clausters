@@ -3,208 +3,166 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>clausters: a Session, and the ambient verbs</title>
+    <title>clausters: the ambient verbs</title>
     <link rel="icon" href="data:," />
-    <style>
-      html, body { margin: 0; min-height: 100%; background: #0d0d12;
-                   color: #dddddd; font-family: system-ui, sans-serif; }
-      main { padding: 16px; display: flex; flex-direction: column; gap: 12px;
-             align-items: flex-start; max-width: 46rem; }
-      #note { font-size: 13px; line-height: 1.5; }
-      button { font: inherit; padding: 4px 10px; }
-      pre { background: #1a1a22; padding: 8px 12px; font-size: 12px;
-            white-space: pre-wrap; align-self: stretch; }
-      .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-    </style>
   </head>
   <body>
-    <main>
-      <div id="note">A <b>Session</b> bundles a server, a clock and (if you ask
-for one) a GUI host into the handle a session is written against. Adopt one as
-the page's default and the <b>ambient verbs</b> work with nothing wired:
-<code>play</code> sounds whatever you hand it -- an event, a plain object of
-event keys, a generator, a pattern, a def, an event that carries its curves, a
-channel's curve, a timeline, a sequence, a buffer -- and a bare
-<code>new Synth(...)</code> reaches the session's server without naming it.
-
-The carrier is the one line that knows about one. This page opens the session
-on the in-page engine; <code>Session.live(url)</code> would open the same
-session on a <code>clausters --ws</code> server and
-<code>Session.nrt()</code> one that never sounds -- and nothing below would
-change. The tour ends on all three.
-</div>
-
-      <div class="row">
-        <button id="open">open a session</button>
-        <button id="tour" disabled>run the tour</button>
-        <button id="close" disabled>close</button>
-      </div>
-
-      <pre id="log"></pre>
-    </main>
-
     <!--
-      The web sibling of clients/python/examples/basics/verbs.py, and it mirrors that
-      example's shape: open an environment once, then visit every playable kind
-      audibly, and finish by rendering one of them offline instead of playing
-      it -- the same samples, evaluated rather than sounded.
+      The web twin of clients/python/examples/basics/verbs.py, call for call.
+
+      Build the package (./build.sh), serve clients/web and open
+      /examples/basics/verbs.html.
     -->
     <script type="module">
-      import { Buffer, Event, Session, SynthDef, play, render, seq } from "../../dist/index.js";
+      import { Buffer, Event, Session, SynthDef, Timeline, play, render, seq } from "../../dist/index.js";
       import { Automation } from "../../dist/document.js";
       import { opfs } from "../../dist/page.js";
       import { Env, boxes as box, control, envGen, out, sine } from "../../dist/defs/index.js";
+      import { cell, log, page, wait } from "../cells.js";
 
-      const $ = (id) => document.getElementById(id);
-      const log = (line) => { $("log").textContent += line + "\n"; };
-      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-      const PAUSE = 1200;   // ms between audible steps
+      page("The ambient verbs: one <code>play</code> and one <code>render</code> for everything", `
+      <p><code>play</code> sounds whatever it is handed: an event or a plain object, a
+      generator, an expression of UGens or a Faust box, a named def, an event that carries its
+      curves, a curve over a channel, a timeline, a sequence, a buffer. <code>render</code>
+      takes an expression or a pattern and gives samples, or a file.</p>
+      <p>Everything is played in the <b>active</b> session, which is why no line below names a
+      server or a clock.</p>`);
 
-      let session = null;
+      const PAUSE = 1.2;                          // seconds between steps that are heard
 
-      // ---- the instrument the tour plays through ----
-      //
-      // `Event` looks for an `instrument` and defaults to "default"; this def
-      // takes that name, so every event below sounds without naming one. Its
-      // envelope frees the synth, which is what makes a note a note.
-      async function open() {
-        session = (await Session.embed()).activate();
+      cell("The session", `
+      <p>A session starts its own clock when it is told: a generator played on a clock that
+      does not run is queued and never wakes.</p>`, async () => {
+        const session = (await Session.embed()).activate();
         session.start();
-        log(`session open: tempo ${session.clock.tempo}, `
-          + `${session.server.sizing.audioBuses} audio buses`);
-        log("adopted as the page's default -- nothing below names a server");
-        $("tour").disabled = false;
-        $("close").disabled = false;
-        $("open").disabled = true;
-      }
+      });
 
-      async function tour() {
-        $("tour").disabled = true;
-
-        log("an Event, then the same note as a bare object");
+      cell("An event, and a plain object", "<p>The object becomes an event.</p>", async () => {
         play(new Event({ degree: 0, dur: 0.5 }));
         await wait(PAUSE);
         play({ degree: 4, dur: 0.5, amp: 0.15 });
         await wait(PAUSE);
+      });
 
-        log("a generator, three notes up the scale");
-        play(function* arpeggio() {
+      cell("A generator", `
+      <p>Made a routine on the session's clock. Each <code>yield</code> is the beats to the
+      next wake.</p>`, async () => {
+        function* arpeggio() {
           for (const degree of [0, 2, 4]) {
             play(new Event({ degree, dur: 0.3 }));
             yield 0.35;
           }
-        });
-        await wait(PAUSE + 1000);
+        }
+        play(arpeggio);
+        await wait(PAUSE + 1.0);
+      });
 
-        log("a bare UGen expression, sounding until freed");
-        let node = await play(sine(330.0).mul(0.15));
+      cell("A bare expression", `
+      <p>The verb wraps it in a def (with its <code>out</code>), sends it and instances it.
+      What <code>play</code> answers knows how to end what it started.</p>`, async () => {
+        const node = await play(sine(330.0).mul(0.15));
         await wait(PAUSE);
         node.free();
+      });
 
-        log("a Faust box expression (os.osc from the Faust library)");
-        node = await play(box.faust("os.osc")
-          .call(box.hslider("freq", 440.0, 20.0, 2000.0, 0.01)).mul(0.15));
+      cell("A Faust box", "<p>The other family of defs takes the same door.</p>", async () => {
+        const freq = box.hslider("freq", 440.0, 20.0, 2000.0, 0.01);
+        const node = await play(box.faust("os.osc").call(freq).mul(0.15));
         await wait(PAUSE);
         node.free();
+      });
 
-        log("a named def with controls; a long note, released early");
-        const beep = new SynthDef("verbs_beep",
-          out(0.0, sine(control("freq", 440.0)).mul(0.15)));
-        node = await play(beep, { controls: { freq: 660.0 } });
+      cell("A named def, and a note that is cut", `
+      <p>A def is instanced with controls. A played event can be acted on too:
+      <code>free</code> cuts it and <code>release</code> ends it as its envelope does, before
+      its time.</p>`, async () => {
+        const beep = new SynthDef("verbs_beep", out(0.0, sine(control("freq", 440.0)).mul(0.15)));
+        const node = await play(beep, { controls: { freq: 660.0 } });
         await wait(PAUSE);
         node.free();
-        const longNote = play(new Event({ degree: 0, dur: 30.0 }));  // would sustain ~24 s...
+        const longNote = play(new Event({ degree: 0, dur: 30.0 }));   // would sustain ~24 s...
         await wait(PAUSE);
-        longNote.free();                                             // ...cut now
+        longNote.free();                                              // ...cut now
+      });
 
-        log("a curve sweeping a node's freq from inside it, cut mid-sweep");
-        node = await play(sine(envGen(new Env([440.0, 1760.0, 440.0], [1.5, 1.5]))).mul(0.15));
-        await wait(1500);
-        node.free();           // cut at the top of the sweep
-        await wait(500);
+      cell("A curve inside an expression", `
+      <p>An <code>Env</code> played by <code>envGen</code> sweeps the frequency from within the
+      node. Its segments are in seconds, whatever any clock is doing. Freeing the node cuts it
+      wherever it is.</p>`, async () => {
+        const node = await play(sine(envGen(new Env([440.0, 1760.0, 440.0], [1.5, 1.5]))).mul(0.15));
+        await wait(1.5);
+        node.free();                              // cut at the top of the sweep
+        await wait(0.5);
+      });
 
-        // A curve on an event: `automation` is a list of curves, each over
-        // one control of the note, its points in beats from the note's start.
-        // Nothing is built for it on the server -- the note is the synth it
-        // always was, and the client sets the control, one value a block, from
-        // the note's start to its off. A control with no curve is the plain
-        // value it always was.
-        log("an event that carries its curves: a swell, and a bend up a tone");
+      cell("A curve on an event", `
+      <p><code>automation</code> is a list of curves, each over one control of the note, its
+      points in beats from the note's start: a swell here, and a bend up a tone. The note is
+      the synth it always was, and the client sets the control, one value a block, from its
+      start to its off.</p>`, async () => {
         play(new Event({ degree: 0, dur: 2.0, legato: 1.0, automation: [
           new Automation({ target: { control: "amp" }, points: [[0.0, 0.0], [1.0, 0.3], [2.0, 0.0]] }),
           new Automation({ target: { bend: true }, points: [[0.0, 0.0], [2.0, 2.0]] }),
         ] }));
-        await wait(2000 + PAUSE);
+        await wait(2.0 + PAUSE);
+      });
 
-        // A channel's curve is a playable of its own: it sets its control on
-        // every note of its channel -- those sounding and those to come -- on
-        // the clock it is played on, and holds its last value past its end.
-        // The phrase's notes say nothing about their level; the curve fades
-        // the channel in across them.
-        log("a channel's curve over a phrase: a fade in across four notes");
+      cell("A curve on a channel", `
+      <p>A playable of its own: it sets its control on every note of its channel, those
+      sounding and those to come, and holds its last value past its end. The phrase says
+      nothing of its level; the curve fades it in.</p>`, async () => {
         const fade = play(new Automation({
           target: { control: "amp", channel: 0 }, points: [[0.0, 0.02], [1.6, 0.3]],
         }));
         play(seq.pbind({ instrument: "default", degree: seq.pseq([0, 2, 4, 7]), dur: 0.4 }));
-        await wait(PAUSE + 1000);
+        await wait(PAUSE + 1.0);
         fade.stop();
+      });
 
-        log("a timeline, two placed notes");
-        const tl = new seq.Timeline();
+      cell("A timeline, and a sequence", `
+      <p>A timeline plays itself on a clock of its own. <code>renderEvents</code> gives its
+      events as data, and that sequence is played on the server's transport: an edit while it
+      plays is heard where it lands.</p>`, async () => {
+        const tl = new Timeline();
         tl.add(0.0, new Event({ degree: 0, dur: 0.5 }));
         tl.add(0.5, new Event({ degree: 7, dur: 0.5 }));
         play(tl);
-        await wait(PAUSE + 1000);
+        await wait(PAUSE + 1.0);
 
-        log("the same timeline as a sequence, played on the server's transport");
-        const notes = await tl.renderEvents();     // its events, as data
-        const transport = await play(notes);       // a lane on the server's transport, and that Transport
-        notes.events.item(1).set("degree", 4);     // an edit while it plays is heard where it lands
-        await transport.wait();                    // back when the last note ends
+        const notes = await tl.renderEvents();    // its events, as data
+        const transport = await play(notes);      // a lane on the server's transport, and that Transport
+        notes.events.item(1).set("degree", 4);    // an edit while it plays is heard where it lands
+        await transport.wait();                   // back when the last note ends
+      });
 
-        // A pattern bounces offline to samples -- and with `path`, to a WAV
-        // in the page's own storage -- with no engine involved.
-        log("rendering a phrase to a WAV (offline, no audio device)");
-        // a write goes into a directory that is there, as on a disk
+      const wav = "out/verbs.wav";
+
+      cell("Render", `
+      <p>The change of state: a pattern into samples, or into a file with <code>path</code>,
+      with no server and no audio device.</p>`, async () => {
         await opfs.makeDirectory("out");
-        const wav = "out/verbs.wav";
-        await render(seq.pbind({
-          instrument: "default",
-          degree: seq.pseq([0, 4, 7, 12]),
-          dur: 0.25,
-        }), { tail: 1.0, path: wav });
+        await render(seq.pbind({ instrument: "default", degree: seq.pseq([0, 4, 7, 12]), dur: 0.25 }),
+                     { tail: 1.0, path: wav });
+      });
 
-        log("a session that never sounds: the same verbs, rendered");
+      cell("A session that never sounds", `
+      <p><code>Session.nrt</code> is the same change of state as an <b>environment</b>: several
+      things played into one score and rendered together, by the same verbs.</p>`, async () => {
         const offline = await Session.nrt();
         offline.clock.setTempo(2.0);
-        offline.play(seq.pbind({
-          instrument: "default",
-          degree: seq.pseq([0, 4, 7]),
-          dur: 0.25,
-        }));
+        offline.play(seq.pbind({ instrument: "default", degree: seq.pseq([0, 4, 7]), dur: 0.25 }));
         const stats = await offline.render({ channels: 1 });
-        log(`  offline session -> ${stats.frames} frames, `
-          + `${stats.duration.toFixed(2)} s, peak ${stats.peak[0].toFixed(3)}`);
+        log(`  offline session -> ${stats.frames} frames, ${stats.duration.toFixed(2)} s, `
+          + `peak ${Math.max(...stats.peak).toFixed(3)}`);
+      });
 
-        // ...and the circle closes: the rendered file, loaded as a buffer and
-        // played through the stock playbuf instrument.
-        log("playing the rendered take back as a buffer");
+      cell("And back", `
+      <p>The rendered file, read into a buffer and played by an instrument the client has for
+      it.</p>`, async () => {
         const take = await Buffer.read(wav);
         await play(take, { controls: { amp: 0.8 } });
-        await wait(2000);
-        log("done");
-        $("tour").disabled = false;
-      }
-
-      $("open").onclick = () => open().catch((e) => log(`error: ${e}`));
-      $("tour").onclick = () => tour().catch((e) => log(`error: ${e}`));
-      $("close").onclick = () => {
-        session?.close();
-        session = null;
-        log("closed: the server client, the clock and this session's engine");
-        $("tour").disabled = true;
-        $("close").disabled = true;
-      };
+        await wait(2.0);
+      });
     </script>
   </body>
 </html>

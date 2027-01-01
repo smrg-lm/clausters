@@ -526,7 +526,7 @@ def demo_demand(client: Client):
     on the `Dseq` marks it demand-rate; the compiler then only lets it feed
     something that *pulls* it -- a driver, or another demand ugen nesting it.
     `repeats` 0 is the endless stream. This is the smallest member of a family
-    of fourteen (`Duty`, `Dwhite`, `Dstutter`, ...); `examples/demand.py` shows
+    of fourteen (`Duty`, `Dwhite`, `Dstutter`, ...); `clients/python/examples/basics/demand.py` shows
     the rest from Python."""
     d = SynthDefBuilder("dseqmelody")
     trig = d.add("Impulse", 4.0)  # 4 steps per second

@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>clausters: writing a SynthDef</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <!--
+      The web twin of clients/python/examples/basics/synthdefs.py, call for call.
+      The takes go to out/ in the page's own storage, and the last cell plays
+      them, which a script leaves to a player.
+
+      Build the package (./build.sh), serve clients/web and open
+      /examples/basics/synthdefs.html.
+    -->
+    <script type="module">
+      import {
+        Buffer, Routine, Session, Synth, SynthDef, builtins, exprand, rand2, render, scramble, seed,
+        seq, wchoose,
+      } from "../../dist/index.js";
+      import { opfs } from "../../dist/page.js";
+      import { midicps } from "../../dist/base/builtins.js";
+      import {
+        DoneAction, Env, chans, control, dup, envGen, mix, out, rand, shaper, sine, vosc,
+      } from "../../dist/defs/index.js";
+      import {
+        freeSelf, freeSelfWhenDone, lfSaw, line, lpf, saw, xLine,
+      } from "../../dist/defs/ugens/index.js";
+      import { cell, hear, log, page } from "../cells.js";
+
+      page("Writing a SynthDef: envelopes, maths, controls, channels, ramps and tables", `
+<p>A <code>SynthDef</code> is a graph of UGens with named controls, and this goes
+through what one is written with, a sound for each part. Everything is rendered
+<b>offline</b>; the last cell plays the takes.</p>`);
+
+      const takes = [];
+
+      // Render `what` with the defs it names, to out/<name>.wav. The `tail` is
+      // the seconds that go on after its last event: a release.
+      async function bounce(name, what, defs, tail = 0.0) {
+        await opfs.makeDirectory("out");
+        const path = `out/${name}.wav`;
+        const stats = await render(what, { defs, tail, path });
+        log(`${name}.wav: ${stats.duration.toFixed(2)} s, peak ${Math.max(...stats.peak).toFixed(3)}`);
+        if (!takes.includes(path)) takes.push(path);
+        return stats;
+      }
+
+      cell("An envelope that frees its synth", `
+<p>The envelope's <code>gate</code> is a control: held at 1 it sustains at half
+level, and at 0 it releases. Its done action frees the synth when the release
+ends, so nothing has to free it from here. <code>hasGate</code> is what closes
+the gate: each note sends <code>gate 0</code> after its <code>sustain</code>
+instead of freeing the node.</p>`, async () => {
+        const gate = control("gate", 1.0);
+        const env = envGen(Env.adsr(0.02, 0.15, 0.5, 0.5),
+                           { gate, doneAction: DoneAction.FREE_SELF });
+        const sig = sine(control("freq", 440.0)).mul(env).mul(control("amp", 0.2));
+        const adsrPad = new SynthDef("adsr_pad", out(0.0, dup(sig)));
+
+        const phrase = seq.pbind({
+          instrument: "adsr_pad", hasGate: true,
+          degree: seq.pseq([0, 2, 4, 7], 2), dur: 0.25, sustain: 0.18, amp: 0.2,
+        });
+        await bounce("synthdefs-envelope", phrase, [adsrPad], 0.5);
+      });
+
+      cell("Maths on a graph", `
+<p>A signal takes the operators and the functions a number takes, with
+SuperCollider's names and meanings: <code>midicps</code> turns a note into Hz
+inside the def, <code>linexp</code> maps an LFO onto a range whose ends are
+signals too, a power keeps the sign (a sine squares off instead of turning into
+NaN), <code>fold</code> bends back what goes past its bounds and
+<code>hanwindow</code> reads a ramp as a window.</p>
+<p>The same vocabulary draws the phrase: seeded, it is the same draw every time.
+One synth plays it, and each <code>/node_set</code> goes out in a bundle stamped
+with the routine's beat, which is what places it in time.</p>`, async () => {
+        const freq = control("note", 69.0).midicps();
+        // a vibrato of 1% as a ratio: the same interval at every pitch
+        const tone = sine(sine(5.0).linexp(-1.0, 1.0, freq.mul(0.99), freq.mul(1.01)));
+        const drive = sine(0.25).linlin(-1.0, 1.0, 1.0, 3.0);
+        const bright = tone.pow(0.35).mul(drive).fold(-0.6, 0.6);
+        const pulses = lfSaw(4.0).linlin(-1.0, 1.0, 0.0, 1.0).hanwindow();
+        const fade = envGen(Env.asr(0.02, 1.0, 0.3),
+                            { gate: control("gate", 1.0), doneAction: DoneAction.FREE_SELF });
+        const sig = bright.mul(pulses).mul(control("amp", 0.2)).mul(fade);
+        const folded = new SynthDef("folded", out(0.0, dup(sig)));
+
+        const MAJOR = [0, 2, 4, 5, 7, 9, 11];
+        seed(2026);
+        const degrees = scramble([0, 2, 4, 5, 7, 9]);
+        const notes = degrees.map((d) => 69.0 + Number(builtins.degkey(d, MAJOR)));
+        const lengths = notes.map(() => exprand(0.25, 1.0));
+        const levels = notes.map(() => wchoose([0.12, 0.2, 0.28], [1.0, 2.0, 1.0]) + rand2(0.02));
+        log("drawn:", ...notes);
+
+        function* drawn() {
+          const lead = new Synth("folded", { note: notes[0], amp: levels[0] });
+          for (const [i, note] of notes.entries()) {
+            lead.server.sendBundle([["/node_set", lead.id, "note", note, "amp", levels[i]]]);
+            yield lengths[i];
+          }
+          lead.server.sendBundle([["/node_set", lead.id, "gate", 0.0]]);
+        }
+
+        await bounce("synthdefs-maths", drawn, [folded], 0.4);
+      });
+
+      cell("A control has a type", `
+<p><code>freq</code> has a <b>lag</b>, so a new note glides to its pitch.
+<code>gate</code> is a <b>trigger</b> (<code>rate: "tr"</code>): a set holds for
+one block and the server puts it back, so every set plucks again.
+<code>detune</code> is read <b>once</b>, when the synth is made
+(<code>rate: "ir"</code>): the set sent halfway through does nothing.</p>`, async () => {
+        const freq = control("freq", 220.0, { lag: 0.12 });
+        const gate = control("gate", 0.0, { rate: "tr" });
+        const detune = control("detune", 0.0, { rate: "ir" });
+        const env = envGen(Env.perc(0.005, 0.2), { gate });
+        const sig = sine(freq.add(detune)).mul(env).mul(control("amp", 0.2));
+        const glideLead = new SynthDef("glide_lead", out(0.0, dup(sig)));
+
+        function* glides() {
+          const lead = new Synth("glide_lead", { detune: 8.0 * Math.random() - 4.0 });
+          for (const [i, midi] of [60, 67, 72, 75, 72, 67, 63, 60].entries()) {
+            lead.server.sendBundle([["/node_set", lead.id, "freq", midicps(midi), "gate", 1.0]]);
+            if (i === 3) lead.server.sendBundle([["/node_set", lead.id, "detune", 200.0]]);
+            yield 0.25;
+          }
+          lead.server.sendBundle([["/node_free", lead.id]], { delayBeats: 0.25 });
+        }
+
+        await bounce("synthdefs-controls", glides, [glideLead]);
+      });
+
+      cell("Channels", `
+<p>A list of channels is a list: <code>dup</code> makes one by calling a
+function, once a channel, so each of the twelve voices draws its own detuning,
+and <code>mix</code> adds them. <code>out</code> lays a list on the buses from
+the one it names. A list is an expression, so it is rendered with no def at
+all.</p>`, async () => {
+        const VOICES = 12;
+        const freq = control("freq", 220.0);
+        const env = envGen(Env.asr(0.2, 1.0, 0.6),
+                           { gate: control("gate", 1.0), doneAction: DoneAction.FREE_SELF });
+        const bank = dup(() => sine(freq.add(rand(-3.0, 3.0))), VOICES);
+        const sig = mix(bank).mul(env).mul(control("amp", 0.1)).div(VOICES);
+        const unison = new SynthDef("unison", out(0.0, dup(sig)));
+
+        const chords = seq.pbind({
+          instrument: "unison", hasGate: true, midinote: seq.pseq([57, 64, 62]),
+          dur: 1.2, sustain: 1.0, amp: 0.4,
+        });
+        await bounce("synthdefs-channels", chords, [unison], 0.6);
+
+        const pair = await render(chans(sine(440.0).mul(0.2), sine(660.0).mul(0.2)), { dur: 0.5 });
+        log(`a list of channels by itself: ${pair.channels} channels, peaks`,
+            [...pair.peak].map((p) => p.toFixed(2)).join(" and "));
+      });
+
+      cell("Ramps, and the ways a synth ends", `
+<p><code>xLine</code> moves in equal ratios, as a pitch does. In
+<code>zap</code> the envelope is not in charge of the end:
+<code>freeSelfWhenDone</code> reads the pitch ramp's <b>done flag</b>. In
+<code>sweep</code> the ramp frees the synth itself, and runs at control rate: one
+value a block, for the same second. In <code>cut</code> an ordinary signal ends
+it: <code>freeSelf</code> frees the node while its input is above zero, and is a
+root of the def beside the <code>out</code>, since nothing else reads it.</p>`, async () => {
+        const falling = xLine(3520.0, 440.0, 0.35);
+        let sig = saw(freeSelfWhenDone(falling)).mul(envGen(Env.perc(0.005, 0.4))).mul(0.2);
+        const zap = new SynthDef("zap", out(0.0, dup(sig)));
+
+        const cutoff = line(400.0, 6000.0, 1.2, DoneAction.FREE_SELF).atRate("kr");
+        const fade = envGen(new Env([0.0, 1.0, 1.0, 0.0], [0.05, 1.05, 0.1]));
+        sig = lpf(saw(220.0), cutoff).mul(fade).mul(0.15);
+        const opening = new SynthDef("sweep", out(0.0, dup(sig)));
+
+        const ends = freeSelf(line(0.0, 1.0, 0.8).sub(0.75));      // above zero from 0.6 s on
+        sig = saw(330.0).mul(envGen(new Env([0.0, 1.0, 1.0], [0.05, 2.0]))).mul(0.15);
+        const cut = new SynthDef("cut", out(0.0, dup(sig)), ends);
+
+        const endings = seq.pbind({
+          instrument: seq.pseq(["zap", "zap", "zap", "sweep", "cut"]),
+          dur: seq.pseq([0.4, 0.4, 0.6, 1.4, 0.8]),
+        });
+        await bounce("synthdefs-ramps", endings, [zap, opening, cut]);
+      });
+
+      cell("Wavetables", `
+<p><code>/buffer_gen</code> fills a buffer on the server: here a sine, eight
+partials of a saw, and a Chebyshev curve. <code>vosc</code> reads between two
+tables that stand side by side, so its position is the timbre, and
+<code>shaper</code> passes a signal through one: the louder the sine goes in, the
+more harmonics come out.</p>
+<p><code>render</code> makes an offline session of its own. Made by hand, what is
+sent before the clock starts (the buffers, the defs) is at the front of the
+score.</p>`, async () => {
+        const WAVETABLE = 7;      // /buffer_gen flags: normalize (1), wavetable (2), clear (4)
+        const env = envGen(Env.asr(0.05, 1.0, 0.5),
+                           { gate: control("gate", 1.0), doneAction: DoneAction.FREE_SELF });
+        let sig = vosc(control("pos", 0.0, { lag: 1.0 }), control("freq", 220.0)).mul(env).mul(0.1);
+        const morph = new SynthDef("morph", out(0.0, dup(sig)));
+
+        const driven = sine(control("freq", 330.0)).mul(control("drive", 0.1, { lag: 0.75 }));
+        sig = shaper(control("table"), driven).mul(env).mul(0.1);
+        const shaped = new SynthDef("shaped", out(0.0, dup(sig)));
+
+        const session = (await Session.nrt()).activate();
+        // 2048 frames hold a table of 1024 points; `vosc` reads `pos` and `pos + 1`
+        const round = await Buffer.alloc(2048, 1);
+        const bright = await Buffer.alloc(2048, 1);
+        const curve = await Buffer.alloc(2048, 1);
+        await round.gen("sine1", [WAVETABLE, 1.0]);
+        await bright.gen("sine1", [WAVETABLE, ...Array.from({ length: 8 }, (_, k) => 1.0 / (k + 1))]);
+        await curve.gen("cheby", [WAVETABLE, 1.0, 0.0, 0.6, 0.0, 0.3]);
+        await morph.send();
+        await shaped.send();
+
+        function* tables() {
+          const server = session.server;
+          const voice = new Synth("morph", { pos: round.bufnum });
+          yield 0.5;
+          server.sendBundle([["/node_set", voice.id, "pos", bright.bufnum]]);
+          yield 1.5;
+          server.sendBundle([["/node_set", voice.id, "gate", 0.0]]);
+          yield 0.25;
+          const answer = new Synth("shaped", { table: curve.bufnum });
+          server.sendBundle([["/node_set", answer.id, "drive", 0.9]]);
+          yield 1.0;
+          server.sendBundle([["/node_set", answer.id, "gate", 0.0]]);
+        }
+
+        new Routine(tables).play();
+        const stats = await session.render({ tail: 0.6, path: "out/synthdefs-tables.wav" });
+        log(`synthdefs-tables.wav: ${stats.duration.toFixed(2)} s, `
+          + `peak ${Math.max(...stats.peak).toFixed(3)}`);
+        takes.push("out/synthdefs-tables.wav");
+        session.close();
+      });
+
+      cell("Hear them", "<p>Each take, read into the page's engine and played.</p>",
+           () => hear(...takes));
+    </script>
+  </body>
+</html>

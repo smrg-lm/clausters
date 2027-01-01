@@ -1,69 +1,65 @@
 #!/usr/bin/env python3
-"""The ambient verbs, end to end: one ``play`` and one ``render`` for
-everything.
+"""The ambient verbs: one ``play`` and one ``render`` for everything.
 
-``play`` sounds whatever you hand it against the ambient context -- an event or
-a plain dict, a generator, a bare signal expression (a UGen graph or a Faust
-box), a named def, an event that carries its curves, a channel's curve, a
-timeline, a sequence, a buffer -- and ``render``
-performs the change of state offline: an expression or a pattern in, samples
-(and here a WAV) out. This tour visits every playable kind audibly, and closes
-the circle by rendering a phrase to a file, loading it back as a buffer and
-playing the take.
+``play`` sounds whatever it is handed: an event or a plain dict, a generator, an
+expression of UGens or a Faust box, a named def, an event that carries its
+curves, a curve over a channel, a timeline, a sequence, a buffer. ``render`` takes
+an expression or a pattern and gives samples, or a file. This goes through every
+kind, heard, and ends by rendering a phrase to a file, reading it back as a
+buffer and playing it.
 
-The visual sibling has its own tour (``views/plotting.py``); the arrangement, being
-*rendered* rather than played, has its walkthrough in the composing chapters
-(see the book's "The ambient verbs" for why the split).
+Everything is played in the **active** session, which is why no line below names
+a server or a clock. The verbs that draw are in ``views/plots.py``.
 
-A `clausters.Session` bundles a server, a clock and (if you ask for one) a GUI
-host into the handle a session is written against. `activate` makes it the
-ambient session -- server, clock and random root -- which is what lets every verb
-below run with nothing wired.
+It needs an audio device. Run it cell by cell (``# %%``) or whole::
 
-Run it as a script (``python verbs.py``) or cell by cell (``# %%``). Needs an
-audio device; the install bundles the server.
+    python clients/python/examples/basics/verbs.py
 """
 
-# %% Setup: open one session and activate it. The carrier is the one line that
-# knows about one -- ``Session.embed()`` runs the server in this process, and
-# ``Session.live(...)`` would open the same session on a server it talks to,
-# with nothing below changed.
-import tempfile
+# %%
+import pathlib
+import sys
 import time
 
-from clausters import Event, play, render
-from clausters.defs import SynthDef, boxes as box, control, out, sine
-from clausters.defs.ugens import Env, env_gen
-from clausters.seq import pbind, pseq
-from clausters.seq.timeline import Timeline
-
-from clausters import Session
-from clausters.defs import Buffer
+from clausters import Event, Session, play, render
+from clausters.defs import Buffer, Env, SynthDef, boxes as box, control, env_gen, out, sine
 from clausters.document import Automation
+from clausters.seq import Timeline, pbind, pseq
 
+#: Where a run leaves its files: ``examples/out/``, which git ignores.
+OUT = pathlib.Path(__file__).resolve().parents[1] / "out"
+OUT.mkdir(exist_ok=True)
+
+# %% [markdown]
+# ## The session
+# `Session.embed` runs the server in this process; `Session.live` would open the
+# same session on a server it talks to, with nothing below changed. A session
+# starts its own clock when it is told: a generator played on a clock that does not
+# run is queued and never wakes.
+
+# %%
 session = Session.embed().activate()
-# The session's clock is *this* session's, and an ambient `play` resolves it --
-# so it has to be running, or a generator below is queued on a clock that never
-# wakes. The default session starts its own clock on first use; a session you
-# hold is yours to start.
 session.start()
 
-#: Seconds between audible steps.
+#: Seconds between steps that are heard.
 PAUSE = 1.2
 
+# %% [markdown]
+# ## An event, and a plain dict
+# The dict becomes an event.
 
-# %% An Event -- and a plain dict, which coerces to one.
-print("an Event, then the same note as a bare dict")
+# %%
 play(Event(degree=0, dur=0.5))
 time.sleep(PAUSE)
 play({"degree": 4, "dur": 0.5, "amp": 0.15})
 time.sleep(PAUSE)
 
-# %% A generator -- coerced to a Routine on the default clock. Each yield is
-# the gap in beats to the next wake.
-print("a generator, three notes up the scale")
+# %% [markdown]
+# ## A generator
+# Made a routine on the session's clock. Each ``yield`` is the beats to the next
+# wake.
 
-
+# %%
 def arpeggio():
     for degree in (0, 2, 4):
         play(Event(degree=degree, dur=0.3))
@@ -73,25 +69,32 @@ def arpeggio():
 play(arpeggio)
 time.sleep(PAUSE + 1.0)
 
-# %% A bare expression: the verb wraps it in an ephemeral def (adding the
-# `out`), sends it and instances it. Everything play returns knows how to end
-# what it started -- a Synth handle frees itself.
-print("a bare UGen expression, sounding until freed")
+# %% [markdown]
+# ## A bare expression
+# The verb wraps it in a def (with its `out`), sends it and instances it. What
+# `play` answers knows how to end what it started.
+
+# %%
 node = play(sine(330.0) * 0.15)
 time.sleep(PAUSE)
 node.free()
 
-# %% The Faust family is a peer: a box expression takes the same door.
-print("a Faust box expression (os.osc from the Faust library)")
-node = play(box.faust("os.osc")(box.hslider("freq", 440.0, 20.0, 2000.0, 0.01)) * 0.15)
+# %% [markdown]
+# ## A Faust box
+# The other family of defs takes the same door.
+
+# %%
+freq = box.hslider("freq", 440.0, 20.0, 2000.0, 0.01)
+node = play(box.faust("os.osc")(freq) * 0.15)
 time.sleep(PAUSE)
 node.free()
 
-# %% A named def, instanced with controls. A played event is also actionable
-# after the fact: play returns it completed (node/server/derived keys filled),
-# so a note with an extreme sustain can be cut (.free()) or ended musically
-# (.release()) before its time.
-print("a named def with controls; a long note, released early")
+# %% [markdown]
+# ## A named def, and a note that is cut
+# A def is instanced with controls. A played event can be acted on too: `free`
+# cuts it and `release` ends it as its envelope does, before its time.
+
+# %%
 beep = SynthDef("verbs_beep", out(0.0, sine(control("freq", 440.0)) * 0.15))
 node = play(beep, controls={"freq": 660.0})
 time.sleep(PAUSE)
@@ -100,66 +103,78 @@ long_note = play(Event(degree=0, dur=30.0))   # would sustain ~24 s...
 time.sleep(PAUSE)
 long_note.free()                              # ...cut now
 
-# %% A curve inside the expression: an `Env` played by `env_gen` sweeps the
-# frequency from within the node, so there is one node and nothing to map. A
-# curve's segment times are seconds, so three of them here means three seconds
-# of sweep whatever any clock is doing. Freeing the node cuts it wherever it is.
-print("a curve sweeping a node's freq from inside it, cut mid-sweep")
+# %% [markdown]
+# ## A curve inside an expression
+# An `Env` played by `env_gen` sweeps the frequency from within the node. Its
+# segments are in seconds, whatever any clock is doing. Freeing the node cuts it
+# wherever it is.
+
+# %%
 node = play(sine(env_gen(Env([440.0, 1760.0, 440.0], [1.5, 1.5]))) * 0.15)
 time.sleep(1.5)
 node.free()                 # cut at the top of the sweep
 time.sleep(0.5)
 
-# %% A curve on an event: `automation` is a list of curves, each over one
-# control of the note, its points in beats from the note's start. Nothing is
-# built for it on the server -- the note is the synth it always was, and the
-# client sets the control, one value a block, from the note's start to its
-# off. A control with no curve is the plain value it always was.
-print("an event that carries its curves: a swell, and a bend up a tone")
+# %% [markdown]
+# ## A curve on an event
+# `automation` is a list of curves, each over one control of the note, its points
+# in beats from the note's start: a swell here, and a bend up a tone. The note is
+# the synth it always was, and the client sets the control, one value a block, from
+# its start to its off.
+
+# %%
 play(Event(degree=0, dur=2.0, legato=1.0, automation=[
     Automation({"control": "amp"}, [(0.0, 0.0), (1.0, 0.3), (2.0, 0.0)]),
     Automation({"bend": True}, [(0.0, 0.0), (2.0, 2.0)]),
 ]))
 time.sleep(2.0 + PAUSE)
 
-# %% A channel's curve is a playable of its own: it sets its control on every
-# note of its channel -- those sounding and those to come -- on the clock it is
-# played on, and holds its last value past its end. The phrase's notes say
-# nothing about their level; the curve fades the channel in across them.
-print("a channel's curve over a phrase: a fade in across four notes")
+# %% [markdown]
+# ## A curve on a channel
+# A playable of its own: it sets its control on every note of its channel, those
+# sounding and those to come, and holds its last value past its end. The phrase
+# says nothing of its level; the curve fades it in.
+
+# %%
 fade = play(Automation({"control": "amp", "channel": 0}, [(0.0, 0.02), (1.6, 0.3)]))
 play(pbind(instrument="default", degree=pseq([0, 2, 4, 7]), dur=0.4))
 time.sleep(PAUSE + 1.0)
 fade.stop()
 
-# %% A timeline: already-generated placement, playing itself on a clock of its
-# own.
-print("a timeline, two placed notes")
+# %% [markdown]
+# ## A timeline, and a sequence
+# A timeline plays itself on a clock of its own. `render_events` gives its events
+# as data, and that sequence is played on the server's transport: an edit while it
+# plays is heard where it lands.
+
+# %%
 tl = Timeline()
 tl.add(0.0, Event(degree=0, dur=0.5))
 tl.add(0.5, Event(degree=7, dur=0.5))
 play(tl)
 time.sleep(PAUSE + 1.0)
 
-print("the same timeline as a sequence, played on the server's transport")
 notes = tl.render_events()      # its events, as data
 transport = play(notes)         # a lane on the server's transport, and that Transport
 notes.events[1]["degree"] = 4   # an edit while it plays is heard where it lands
 transport.wait()                # back when the last note ends
 
-# %% render: the change of state. A pattern bounces offline to samples -- and
-# with path=, to a WAV -- with no server involved (an ephemeral one renders).
-print("rendering a phrase to a WAV (offline, no audio device)")
-wav = tempfile.NamedTemporaryFile(suffix=".wav", delete=False).name
+# %% [markdown]
+# ## Render
+# The change of state: a pattern into samples, or into a file with ``path``, with
+# no server and no audio device.
+
+# %%
+wav = OUT / "verbs.wav"
 render(pbind(instrument="default", degree=pseq([0, 4, 7, 12]), dur=0.25),
        tail=1.0, path=wav)
 
-# %% A session can be offline, too. The `render` above bounces *one* playable
-# through a server nobody holds; `Session.nrt()` is the same change of state as
-# an **environment** -- several things played into one score and rendered
-# together, with no audio device anywhere. The verbs inside it are the verbs
-# above, which is the whole point: only the carrier differs.
-print("a session that never sounds: the same verbs, rendered")
+# %% [markdown]
+# ## A session that never sounds
+# `Session.nrt` is the same change of state as an **environment**: several things
+# played into one score and rendered together, by the same verbs.
+
+# %%
 offline = Session.nrt()
 offline.clock.set_tempo(2.0)
 offline.play(pbind(instrument="default", degree=pseq([0, 4, 7]), dur=0.25))
@@ -167,12 +182,18 @@ stats = offline.render(channels=1)
 print(f"  offline session -> {stats.frames} frames, {stats.duration:.2f} s, "
       f"peak {max(stats.peak, default=0.0):.3f}")
 
-# %% ...and the circle closes: the rendered file, loaded as a buffer and
-# played through the stock playbuf instrument (freed when the take ends).
-print("playing the rendered take back as a buffer")
+# %% [markdown]
+# ## And back
+# The rendered file, read into a buffer and played by an instrument the client
+# has for it.
+
+# %%
 take = Buffer.read(wav)
 play(take, controls={"amp": 0.8})
 time.sleep(2.0)
 
-session.close()
-print("done")
+# %%
+if __name__ == "__main__" and not hasattr(sys, "ps1"):
+    session.close()
+else:
+    print("up - play(anything) to hear it, session.close() to end")

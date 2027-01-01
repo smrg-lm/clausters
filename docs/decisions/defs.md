@@ -1505,7 +1505,7 @@ pushed the voice out of range.
 - **The graph is `crates/clausters-server/src/synthdef/default.json`**, the wire format verbatim,
   rather than a hand-indexed `UGenSpec` list: at 35 UGens the indices were
   unreadable either way, and JSON is the form a client-sent def has. The
-  Python twins (`crates/clausters-server/examples/synthdef.py`, `tests/test_synthdef.py`) render it
+  Python twin (`clients/python/tests/test_synthdef.py`) renders it
   byte-identically, which is what keeps the file and the client builder in
   step.
 - **Tests that listen for a sine have their own.** The engine, mapping and

@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>clausters: a tour of the UGens</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <!--
+      The web twin of clients/python/examples/basics/ugens.py, call for call. The
+      takes go to out/ in the page's own storage, and the last cell plays them.
+
+      Build the package (./build.sh), serve clients/web and open
+      /examples/basics/ugens.html.
+    -->
+    <script type="module">
+      import { AddAction, Synth, SynthDef, render, seq } from "../../dist/index.js";
+      import { opfs } from "../../dist/page.js";
+      import {
+        DoneAction, Env, control, dup, envGen, out, sine,
+      } from "../../dist/defs/index.js";
+      import {
+        allpassC, balance2, brownNoise, clipNoise, combC, crackle, decay2, dust, hpf, impulse, in_,
+        leakDc, lfNoise1, lfTri, linPan2, lpf, midSide, pan2, panAz, pinkNoise, pulse, rlpf, saw,
+        selectX, splay, stereoWidth, svf, svfMorph, whiteNoise, xfade2,
+      } from "../../dist/defs/ugens/index.js";
+      import { cell, hear, log, page } from "../cells.js";
+
+      page("A tour of the UGens a sound is made with", `
+      <ul>
+        <li><b>Subtractive</b>: a band-limited saw through a resonant filter whose
+          cutoff has an envelope, and a filter whose response is a signal.</li>
+        <li><b>Noise</b>: white, pink and brown, noise as an instrument, and the two
+          sources that look like noise and are not.</li>
+        <li><b>Delays</b>: a comb and a chain of allpasses, which is a small room.</li>
+        <li><b>The field</b>: where a source is, how wide the image is, a crossfade
+          between sources, a ring of six channels folded into two; and what each pan
+          law does to the level, measured.</li>
+      </ul>
+      <p>Rendered <b>offline</b>; the last cell plays the takes.</p>`);
+
+      const takes = [];
+
+      // Render `what` with the defs it names, to out/<name>.wav.
+      async function bounce(name, what, defs, tail = 0.0) {
+        await opfs.makeDirectory("out");
+        const path = `out/${name}.wav`;
+        const stats = await render(what, { defs, tail, path });
+        log(`${name}.wav: ${stats.duration.toFixed(2)} s, peak ${Math.max(...stats.peak).toFixed(3)}`);
+        if (!takes.includes(path)) takes.push(path);
+        return stats;
+      }
+
+      // A def that sounds `sig` for a while and frees itself.
+      function held(name, sig, seconds = 1.6) {
+        const env = envGen(new Env([0.0, 1.0, 1.0, 0.0], [0.05, seconds - 0.2, 0.15]),
+                           { doneAction: DoneAction.FREE_SELF });
+        return new SynthDef(name, out(0.0, sig.mul(env)));
+      }
+
+      // The defs one after another: `instrument` is a pattern as any key is.
+      function inTurn(defs, dur = 1.6) {
+        return seq.pbind({ instrument: seq.pseq(defs.map((d) => d.name)), dur });
+      }
+
+      cell("Subtractive, and delays", `
+      <p>A saw has every harmonic, and the filter decides which are heard. Its cutoff
+      opens on the attack and closes over the tail, so a note is bright and then dark.
+      <code>svf</code> gives the three responses of one filter as three gains, and
+      <code>svfMorph</code> makes them of one position: lowpass, bandpass, highpass and
+      every mix between, which is a signal here.</p>
+      <p>A comb is an echo train that takes <code>decaytime</code> to fall 60 dB. An
+      allpass scatters the phase and leaves the level of every frequency alone, so a
+      chain of them, at delays with no common measure, is heard as a space. That synth
+      reads the outputs and writes on them again, so it runs after the voices: at the
+      tail of the root group.</p>`, async () => {
+        function pluck() {
+          const freq = control("freq", 220.0);
+          const opening = envGen(new Env([8.0, 1.0], [0.6], "exp"));
+          const env = envGen(Env.perc(0.01, 0.9), { doneAction: DoneAction.FREE_SELF });
+          const sig = rlpf(saw(freq), freq.mul(opening), { q: 6.0 }).mul(env).mul(control("amp", 0.2));
+          return new SynthDef("pluck", out(0.0, dup(sig)));
+        }
+
+        function morphing() {
+          const position = lfTri(0.7).add(1.0);                 // 0..2: low, band, high
+          const env = envGen(Env.perc(0.05, 1.2), { doneAction: DoneAction.FREE_SELF });
+          const sig = svf(pulse(control("freq", 220.0), 0.35), 900.0, { rq: 0.3 }, ...svfMorph(position));
+          return new SynthDef("morphing", out(0.0, dup(sig.mul(env).mul(control("amp", 0.15)))));
+        }
+
+        function room() {
+          let wet = combC(in_(0.0), 0.093, 2.5);
+          for (const delay of [0.0043, 0.0071, 0.0113]) wet = allpassC(wet, delay, 1.6);
+          return new SynthDef("room", out(0.0, dup(lpf(wet, 4500.0).mul(0.3))));
+        }
+
+        const line = [0, 3, 5, 7, 10, 12, 10, 7].map((d) => 220.0 * 2 ** (d / 12));
+        const voices = seq.ppar([
+          seq.pbind({ instrument: "pluck", freq: seq.pseq(line), dur: 0.25, amp: 0.18 }),
+          seq.pbind({ instrument: "morphing", freq: seq.pseq([165.0, 220.0]), dur: 1.0, amp: 0.12 }),
+        ]);
+
+        function* subtractive() {
+          new Synth("room", {}, { action: AddAction.TAIL });
+          voices.play();
+          yield 2.0;
+        }
+
+        await bounce("ugens-subtractive", subtractive, [pluck(), morphing(), room()], 2.5);
+      });
+
+      cell("Noise", `
+      <p>White is flat, pink falls 3 dB an octave and brown 6, at the same nominal
+      level. A hi-hat is <code>clipNoise</code> through a highpass with a
+      <code>decay2</code> for its shape: the impulse is the note. The wind under it is
+      brown noise through a filter that an <code>lfNoise1</code> moves: the LF noises
+      are modulation.</p>
+      <p><code>dust</code> is random in <b>time</b>: a mean density, with clusters and
+      gaps. <code>crackle</code> has no random generator at all, and gives the same
+      signal each time; it is one-sided, so <code>leakDc</code> takes its offset
+      away.</p>`, async () => {
+        function kit() {
+          const hat = hpf(clipNoise(), 7000.0).mul(decay2(impulse(8.0), 0.001, 0.06)).mul(0.25);
+          const wind = rlpf(brownNoise(), lfNoise1(0.4).mul(500.0).add(800.0), { q: 3.0 }).mul(0.6);
+          return dup(hat.add(wind).mul(0.4));
+        }
+
+        function grit() {
+          const sparks = dust(12.0).mul(decay2(dust(12.0), 0.001, 0.09));
+          return dup(sparks.add(leakDc(crackle(1.7)).mul(0.6)).mul(0.4));
+        }
+
+        const noises = [
+          held("white", dup(whiteNoise().mul(0.25))), held("pink", dup(pinkNoise().mul(0.25))),
+          held("brown", dup(brownNoise().mul(0.25))), held("grit", grit()), held("kit", kit()),
+        ];
+        await bounce("ugens-noise", inTurn(noises), noises, 0.1);
+      });
+
+      cell("The stereo field", `
+      <p><code>pan2</code> gives two channels, a list, and its position is a signal read
+      at every sample. <code>splay</code> spreads a bank across the field.
+      <code>stereoWidth</code> moves nothing: it scales what differs between the
+      channels, 0 mono and 2 wide, and <code>midSide</code> is its matrix, to do
+      something between the two halves (here, dull the centre and leave the sides).
+      <code>selectX</code> crossfades along a list of sources and <code>xfade2</code>
+      between two. <code>panAz</code> places a source on a ring of any size, six
+      channels here, each then panned by hand into two.</p>`, async () => {
+        function crossing() {
+          const voice = rlpf(saw(220.0), lfNoise1(0.5).mul(400.0).add(1200.0), { q: 2.0 }).mul(0.25);
+          return pan2(voice, lfTri(1.5));
+        }
+
+        function bank() {
+          const pulses = Array.from({ length: 6 }, (_, k) =>
+            pulse(330.0 * (1 + 0.01 * k), 0.3 + 0.05 * k));
+          return splay(pulses, 1.0, 0.1);
+        }
+
+        function sides() {
+          return [220.0, 222.0].map((freq) => rlpf(saw(freq), 1600.0, { q: 1.5 }).mul(0.2));
+        }
+
+        function dulled() {
+          const [left, right] = sides();
+          const [mid, side] = midSide(left, right.add(pinkNoise().mul(0.3)));
+          return midSide(rlpf(mid, 700.0, { q: 0.9 }), side);
+        }
+
+        function sources() {
+          const voice = selectX(lfTri(0.35).add(1.0), [sine(330.0), pulse(330.0, 0.25), saw(330.0)]);
+          return pan2(xfade2(voice, rlpf(voice, 2600.0, { q: 4.0 }), lfTri(0.6)).mul(0.25), -0.4);
+        }
+
+        function ring() {
+          const source = rlpf(pulse(440.0, 0.2), 2400.0, { q: 3.0 }).mul(0.4);
+          const speakers = panAz(6, source, lfTri(0.4), 0.5, 2.0, 0.0);
+          const placed = [...speakers].map((channel, k) => pan2(channel, -1.0 + (2.0 * k) / 5.0));
+          return placed.slice(1).reduce((sum, pair) => sum.add(pair), placed[0]);
+        }
+
+        const [near, far] = sides();
+        const places = [
+          held("crossing", crossing()), held("bank", bank()),
+          held("width", stereoWidth(near, far, lfTri(0.5).add(1.0))),
+          held("dulled", dulled()), held("sources", sources()), held("ring", ring()),
+        ];
+        await bounce("ugens-field", inTurn(places), places, 0.1);
+      });
+
+      cell("What a pan law does to the level", `
+      <p>One steady tone, and what is left of it in each channel and in their sum over
+      two, against the tone with no panner. Equal power (<code>pan2</code>) keeps the
+      loudness across the field and makes the centre 3 dB louder in mono; constant
+      amplitude (<code>linPan2</code>) is exact in mono and dips at the centre;
+      <code>balance2</code> takes 3 dB from a pair that is already where it should be.
+      The width changes the channels and never the mono.</p>`, async () => {
+        const tone = sine(440.0).mul(0.4);
+        const [near, far] = pan2(tone, -0.3);
+        const laws = {
+          "no panner": dup(tone),
+          "pan2, centre": pan2(tone, 0.0),
+          "pan2, left": pan2(tone, -1.0),
+          "linPan2, centre": linPan2(tone, 0.0),
+          "linPan2, left": linPan2(tone, -1.0),
+          "balance2, centre": balance2(tone, tone, 0.0),
+          "width 1": stereoWidth(near, far, 1.0),
+          "width 2": stereoWidth(near, far, 2.0),
+          "width 0": stereoWidth(near, far, 0.0),
+        };
+
+        const reference = 0.4 / 2 ** 0.5;
+        const rms = (samples) =>
+          (Math.sqrt(samples.reduce((sum, s) => sum + s * s, 0) / samples.length) / reference).toFixed(2);
+        log(`${"".padEnd(18)} left  right   mono`);
+        for (const [law, pair] of Object.entries(laws)) {
+          const take = (await render(pair, { dur: 0.1 })).samples;
+          const left = take.filter((_, i) => i % 2 === 0);
+          const right = take.filter((_, i) => i % 2 === 1);
+          const mono = left.map((a, i) => (a + right[i]) / 2);
+          log(`${law.padEnd(18)} ${rms(left)}   ${rms(right)}   ${rms(mono)}`);
+        }
+      });
+
+      cell("Hear them", "<p>Each take, read into the page's engine and played.</p>",
+           () => hear(...takes));
+    </script>
+  </body>
+</html>

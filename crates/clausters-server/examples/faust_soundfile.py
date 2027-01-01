@@ -57,7 +57,7 @@ BIN = os.environ.get("CLAUSTERS_BIN", os.path.join(REPO, "target", "release", "c
 
 
 # --------------------------------------------------------------------------
-# Server lifecycle (same pattern as examples/live_patch.py).
+# Server lifecycle.
 # --------------------------------------------------------------------------
 
 

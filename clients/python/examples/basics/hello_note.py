@@ -1,15 +1,12 @@
 #!/usr/bin/env python3
 """The simplest possible sound: boot a server, play a note.
 
-No `Session`, no clock wiring. ``Server().boot()`` launches a server and adopts it
-as the **default session**, so ``Event().play()`` and the free-standing
-``play`` find it on their own. A bare event outside any clock plays immediately
-and frees itself after its sustain.
+No `Session`, no clock. ``Server().boot()`` launches a server and makes it the
+**default session**'s, so ``play`` finds it on its own. An event outside any
+clock plays at once and frees itself after its sustain.
 
-This file is organized as ``# %%`` cells (the VS Code / Jupyter convention) --
-which is the point here more than anywhere: each cell is one line you could have
-typed at a prompt. Step through it with Shift+Enter, or run it as a plain script
-from a venv where the client is installed (``pip install ./clients/python``)::
+It needs an audio device. Run it cell by cell (``# %%``), each one a line for a
+prompt, or whole::
 
     python clients/python/examples/basics/hello_note.py
 """
@@ -23,8 +20,7 @@ from clausters.seq import pbind, pseq
 
 # %% [markdown]
 # ## Boot
-# Launches a clausters process and becomes the default session's server. Closed
-# (and the process stopped) on interpreter exit.
+# Launches a process, which ends with the interpreter.
 
 # %%
 server = Server().boot()

@@ -29,7 +29,7 @@ read against each other.
 
 | Folder | What is in it |
 |---|---|
-| `basics/` | the language: a note, an envelope, control types, channels, graph maths, wavetables, the ambient verbs |
+| `basics/` | the language: a note, the ambient verbs, defs, the node tree, patterns, tempo, what a server says of itself |
 | `spectral/` | the frequency domain: the FFT chain, cross-synthesis, bin expressions, convolution |
 | `buffers/` | samples the client reads, writes and bounces |
 | `transport/` | time: a timeline, a conductor, and the shared transport across clients |
@@ -53,7 +53,7 @@ rendered WAVs, the MIDI files, the session an editor example hands to the host
 and reads back. It is git-ignored, so there is one place to look in and one to
 delete (`rm -rf clients/python/examples/out`), and a render lands there however
 you ran the example rather than in whatever directory you happened to be in. A
-path argument still overrides it: `python basics/envelope.py /tmp/mine.wav`.
+path argument still overrides it where an example takes one.
 
 The lower-level demos — the transports, the raw OSC helpers, the audible tours
 of the UGen families — live in the server's

@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>clausters: the node tree</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <!--
+      The web twin of clients/python/examples/basics/nodes.py, call for call. The
+      engine of a page has no threads of its own for a parallel group, so its
+      members run one after another there, with the same result.
+
+      Build the package (./build.sh), serve clients/web and open
+      /examples/basics/nodes.html.
+    -->
+    <script type="module">
+      import {
+        AddAction, Bus, Event, Group, OscFunc, Routine, Session, Synth, SynthDef, Voices,
+        panic, play, seq,
+      } from "../../dist/index.js";
+      import {
+        control, formatNodeInfo, formatNodeMap, in_, out, sine,
+      } from "../../dist/defs/index.js";
+      import { cell, log, page, wait } from "../cells.js";
+
+      page("The node tree: what sounds, in what order, and how to act on it", `
+      <p>A server runs a <b>tree of nodes</b>: synths, and the groups that hold them. It is
+      walked front to back, so order has a meaning, and a group is a handle on all it
+      holds.</p>`);
+
+      let session = null;
+      let server = null;
+
+      cell("A session", `
+      <p>The session's clock is started, so what is played on it sounds at once.</p>`, async () => {
+        session = (await Session.embed()).activate();
+        session.start();
+        server = session.server;
+
+        await new SynthDef("tone", out(control("bus", 0.0), sine(control("freq", 440.0))
+          .mul(control("amp", 0.08, { lag: 0.05 })))).send();
+      });
+
+      cell("The tree, read; a group, and a pause", `
+      <p>Printing a tree draws it, and it is data: every entry is a <code>NodeInfo</code>,
+      so a walk finds the node whose control follows a bus without asking again. The
+      second tone's <code>freq</code> is mapped to a control bus, so writing the bus is
+      what tunes it, with no message to the node.</p>
+      <p>A control set on a group is set on every node under it, however many they
+      are.</p>
+      <p>A paused node keeps everything, its phase too, and goes on from there. It is not
+      freed: the tree still has it.</p>`, async () => {
+        const pair = new Group();
+        const low = new Synth("tone", { freq: 440.0 }, { target: pair, action: AddAction.TAIL });
+        const high = new Synth("tone", { freq: 660.0 }, { target: pair, action: AddAction.TAIL });
+        const pitch = Bus.control();
+        pitch.set(660.0);
+        high.map("freq", pitch);
+        await server.sync();
+
+        const tree = await server.queryTree();
+        log(tree);
+        for (const node of tree.walk()) {
+          if (node.maps.length > 0) log(`node ${node.id} follows a bus:`, ...node.maps.map(formatNodeMap));
+        }
+        await wait(0.6);
+        pitch.set(880.0);
+        await wait(0.6);
+
+        for (const amp of [0.02, 0.05, 0.08]) {
+          pair.set({ amp });
+          await wait(0.4);
+        }
+
+        low.pause();
+        await server.sync();
+        log("paused:", formatNodeInfo(await low.info()));
+        await wait(0.6);
+        low.resume();
+        await wait(0.6);
+        pair.free();
+        pitch.free();
+      });
+
+      cell("Order", `
+      <p>Four voices each write a bus, and a mixer reads the four. Added first, the mixer
+      runs before anything has written them: silence. <code>order</code> puts the voices
+      before it, in one message; <code>autoOrder</code> has the server do it, from the
+      buses each def reads and writes, and keep it so whatever is added later.
+      <code>parallel</code> runs the members that share no bus at the same time.</p>
+      <p>The mixer has a control for each bus. One control and a sum would be a signal,
+      which the server cannot read as a bus: that node would stay where it is.</p>`, async () => {
+        const CHORD = [440.0, 554.0, 660.0, 880.0];
+        const taps = CHORD.map((_, n) => in_(control(`b${n}`)));
+        const together = taps.slice(1).reduce((a, b) => a.add(b), taps[0]);
+        await new SynthDef("mixer", out(0.0, [together, together])).send();
+
+        const bank = new Group().parallel();
+        const buses = CHORD.map(() => Bus.audio());
+        const ports = Object.fromEntries(buses.map((bus, n) => [`b${n}`, bus.index]));
+        const mixer = new Synth("mixer", ports, { target: bank });
+        const voices = buses.map((bus, n) => new Synth(
+          "tone", { bus: bus.index, freq: CHORD[n] }, { target: bank, action: AddAction.TAIL }));
+
+        async function hear(what) {
+          await server.sync();
+          log(`${what}\n${await server.queryTree(bank)}\n`);
+          await wait(1.0);
+        }
+
+        await hear("the mixer first: silence");
+        mixer.order(voices, { action: AddAction.BEFORE });
+        await hear("the voices put before it by hand: the chord");
+        mixer.before(voices[0]);
+        await hear("the mixer first again: silence");
+        bank.autoOrder();
+        await hear("the group orders itself: the chord");
+        log(await server.dumpGraph(bank));
+
+        bank.free();
+        for (const bus of buses) bus.free();
+      });
+
+      cell("Names", `
+      <p>A group is made with a name, and its path finds it from any program. The name is a
+      label: renamed, it is the same node and its whole branch has another path.</p>`, async () => {
+        const desk = new Group({ name: "mixer" });
+        for (const [name, freq] of Object.entries({ left: 440.0, right: 660.0 })) {
+          const channel = new Group({ name, target: desk, action: AddAction.TAIL });
+          new Synth("tone", { freq, bus: name === "left" ? 0.0 : 1.0 }, { target: channel });
+        }
+        await server.sync();
+        const right = await server.groupAt("/mixer/right");
+        for (const amp of [0.15, 0.02, 0.08]) {
+          right.set({ amp });
+          await wait(0.5);
+        }
+        desk.rename("board");
+        log("/board/right is node", (await server.groupAt("/board/right")).id,
+            "and /mixer/right is", await server.groupAt("/mixer/right"));
+        desk.free();
+      });
+
+      cell("One instrument, one node", `
+      <p>A <code>Voices</code> node makes its own voices from the events on a bus, so a
+      note never makes a node. Three writers play it: the MIDI input (here, the messages a
+      keyboard would send), a pattern, and notes written on the bus one by one.</p>`, async () => {
+        const notes = server.eventBuses.alloc();
+        const keys = new Voices("default", 8, { notes });
+        server.midiBind(0, notes);
+        await server.sync();
+
+        for (const key of [69, 73, 76]) server.midiUmp(0x4090_0000 | (key << 8), 0x2000_0000); // note on, MIDI 2.0
+        await wait(1.0);
+        for (const key of [69, 73, 76]) server.midiUmp(0x4080_0000 | (key << 8), 0);           // note off
+        await wait(0.5);
+
+        seq.pbind({ instrument: keys, midinote: seq.pseq([72, 76, 79, 84, 79, 76]), dur: 0.2, amp: 0.15 })
+          .play();
+        await wait(1.5);
+        // one voice that moves through its notes
+        seq.pvoice(keys, { midinote: seq.pseq([72, 74, 76, 77, 79]), dur: 0.3, amp: 0.15 }).play();
+        await wait(1.8);
+
+        function* byHand() {
+          for (const [i, key] of [81, 76, 72].entries()) {
+            server.busEvent(notes, { kind: "note_on", key, velocity: 0.15, note_id: i + 1 });
+            yield 0.3;
+          }
+          server.busEvent(notes, ...[1, 2, 3].map((id) => ({ kind: "note_off", note_id: id })));
+        }
+
+        new Routine(byHand).play();
+        await wait(1.5);
+        log("synths on the server:", (await server.status()).synths);
+        server.midiUnbind(0);
+        keys.free();
+        server.eventBuses.free(notes);
+      });
+
+      cell("Panic", `
+      <p>A drone is a node, an arpeggio is a routine that makes notes, and two responders
+      wait for messages. <code>panic</code> frees the nodes and takes the routines off
+      their clocks, so nothing comes back; it frees the responders that are not
+      <code>permanent</code>. The server and the session are as they were: the next note
+      sounds.</p>`, async () => {
+        await play(sine(660).mul(0.04));
+
+        function* arpeggio() {
+          while (true) {
+            for (const freq of [880.0, 1100.0, 1320.0, 1760.0]) {
+              new Event({ freq, legato: 0.4, amp: 0.05 }).play();
+              yield 0.2;
+            }
+          }
+        }
+
+        new Routine(arpeggio).play();
+        const ping = new OscFunc((msg) => log("ping", msg), "/ping");
+        const fader = new OscFunc((msg) => log("fader", msg), "/fader", { permanent: true });
+        await wait(2.0);
+
+        panic();
+        await wait(0.3);
+        log(`after the panic: ${(await server.status()).synths} synths, ${session.clock.queued} routines, `
+          + `/ping is answered: ${ping.enabled}, /fader is answered: ${fader.enabled}`);
+        fader.free();
+        new Event({ freq: 1320.0, sustain: 0.6, amp: 0.08 }).play();
+        await wait(1.0);
+      });
+    </script>
+  </body>
+</html>

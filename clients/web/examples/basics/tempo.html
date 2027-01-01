@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>clausters: tempo</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <!--
+      The web twin of clients/python/examples/basics/tempo.py, call for call.
+
+      Build the package (./build.sh), serve clients/web and open
+      /examples/basics/tempo.html.
+    -->
+    <script type="module">
+      import {
+        Event, Routine, Session, TempoClock, TempoMap, Timeline, rrand, tempoEnv,
+      } from "../../dist/index.js";
+      import { loadCore } from "../../dist/page.js";
+      import { cell, log, page, wait } from "../cells.js";
+
+      page("Tempo: the map that turns beats into seconds, and clocks that share a second", `
+      <p>A beat is a place, not a length of time. What turns it into a second is every
+      tempo before it, and that is a function, a <code>TempoMap</code>: with no clock and
+      no server, played by a <code>Timeline</code>, and then in a <b>tempo canon</b>, ten
+      clocks that start at ten tempos, accelerate to ten others and arrive at the same
+      instant, which only a width in <b>seconds</b> gives.</p>`);
+
+      let tempo = null;
+
+      cell("A map", `
+      <p><code>push</code> writes a step at a beat, and <code>ramp</code> a stretch
+      between two. Both are kept, so a beat before a change is still converted by the
+      tempo it had.</p>`, async () => {
+        await loadCore();                        // the client's arithmetic, which a page fetches
+        tempo = new TempoMap(1.0);               // beats per second
+        tempo.push(2.0, 2.0);                    // twice as fast from beat 2 on
+        tempo.ramp(8.0, 16.0, 2.0, 4.0);         // and faster still over beats 8 to 16
+        for (const beat of [2.0, 8.0, 16.0]) log(`beat ${beat} falls at ${tempo.secsAt(beat).toFixed(3)} s`);
+        log(`second 5 is beat ${tempo.beatsAt(5.0).toFixed(0)}`);
+      });
+
+      cell("A length in beats has no duration of its own", `
+      <p>The same eight beats last what the tempo says where they are, so seconds come
+      from <b>two positions</b>. The accelerando is a logarithm: the mean of its two
+      tempos is a tenth of a second out.</p>`, () => {
+        log(`beats 0 to 8 last  ${tempo.spanSecs(0.0, 8.0).toFixed(3)} s`);
+        log(`beats 8 to 16 last ${tempo.spanSecs(8.0, 16.0).toFixed(3)} s, `
+          + `which is ln(4/2) / (2/8) = ${(Math.log(2.0) / 0.25).toFixed(3)}, and not ${(8.0 / 3.0).toFixed(3)}`);
+      });
+
+      let session = null;
+
+      cell("A timeline played by it", `
+      <p>A note a beat, a pitch for every four. The map is the timeline's own data, as its
+      notes are: assigned, it is what the timeline is played by.</p>`, async () => {
+        session ??= (await Session.embed()).activate();
+
+        const line = new Timeline();
+        for (let beat = 0; beat < 16; beat++) {
+          const pitch = [440.0, 554.4, 660.0, 880.0][Math.trunc(beat / 4)];
+          line.add(beat, new Event({ freq: pitch, dur: 1.0, legato: 0.5, amp: 0.1 }));
+        }
+        line.map = tempo;
+
+        line.play({ at: 0.0 });
+        for (let n = 0; n < 4; n++) {
+          await wait(2.0);
+          const beat = line.position();
+          log(`beat ${beat.toFixed(2)} at ${line.map.tempoAt(beat).toFixed(2)} beats a second`);
+        }
+        line.stop();
+      });
+
+      const SPREAD = 8.0;                                                      // seconds of accelerando
+      const PITCHES = Array.from({ length: 10 }, (_, i) => 220.0 * (i + 2));   // one partial each
+      let starts = [];
+      let targets = [];
+
+      cell("A canon: ten tempos, one arrival", `
+      <p>A clock with no timeline writes on its own map, from the beat it is on, with
+      <code>setTempo</code>: a step, or a change <code>over</code> some beats or some
+      seconds. Beats would not do here: eight beats of a fast voice are shorter than
+      eight of a slow one, and the ten would arrive at ten moments. The seconds are all
+      they have in common, as the two columns say.</p>`, () => {
+        starts = Array.from({ length: 10 }, () => rrand(0.5, 2.0));            // drawn on each run
+        targets = Array.from({ length: 10 }, () => rrand(6.0, 9.0));
+        log("  from     to   over 8 seconds     over 8 beats");
+        for (const [i, start] of starts.entries()) {
+          const target = targets[i];
+          const [seconds, beats] = [new TempoMap(start), new TempoMap(start)];
+          tempoEnv(seconds, 0.0, [start, target], [SPREAD], "linear", "seconds");
+          beats.ramp(0.0, 8.0, start, target);
+          const end = seconds.segment(1)[0];
+          log(`${start.toFixed(2).padStart(6)} ${target.toFixed(2).padStart(6)}   `
+            + `${seconds.secsAt(end).toFixed(2)} s, beat ${end.toFixed(1)}   `
+            + `${beats.secsAt(8.0).toFixed(2)} s, beat 8`);
+        }
+      });
+
+      cell("The ten clocks", `
+      <p>A clock made while a session is active is on that session's time and is kept in
+      it, so <code>start</code> starts the ten together. The line is a note a beat and
+      knows nothing of the tempo. With no <code>sustain</code> of its own, a note lasts a
+      part of its beat, and shortens with it.</p>`, async () => {
+        function* pulse(pitch) {
+          while (true) {
+            new Event({ freq: pitch, legato: 0.1, amp: 0.03 }).play();
+            yield 1.0;
+          }
+        }
+
+        const clocks = [];
+        for (const [i, start] of starts.entries()) {
+          const clock = new TempoClock(start);
+          clock.setTempo(targets[i], { over: SPREAD, unit: "seconds" });
+          new Routine(() => pulse(PITCHES[i])).play(clock);
+          clocks.push(clock);
+        }
+
+        session.start();
+        for (let n = 0; n < 5; n++) {
+          await wait(2.0);
+          log("beats", ...clocks.map((clock) => clock.beats().toFixed(1).padStart(5)));
+        }
+        session.stop();
+        log("arrived", ...clocks.map((clock) => clock.tempo.toFixed(2)));
+      });
+    </script>
+  </body>
+</html>

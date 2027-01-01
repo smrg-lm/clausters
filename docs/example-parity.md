@@ -52,8 +52,7 @@ one. Each row says which.
 
 | Example | Why |
 |---|---|
-| `basics/server_load` | reads `/server_load`, whose whole content is time the server measured on itself -- and an engine in a page cannot: it runs in an AudioWorklet, whose scope has no clock fine enough to time a block. So the engine a page boots reports no seconds at all (`busy` is `null`, and so are `/server_status`'s CPU figures), and what it still counts is how many times each role ran. The *surface* is ported (`Server.load`, `formatLoad`, `loadName`, covered in `tests/server.test.ts` against a native server and in `tests/info.test.ts` and `tests/defs.html` for the untimed reading); what a page cannot do is have a load to look at. Decided in `clients/web/PLAN.md`, Future directions: an engine in a page has no clock |
-| `basics/server_profile` | reads `/server_profile`, the detail of `/server_load` and timed the same way, so it has no page twin for the same reason: the engine a page boots reports every `busy` as `null` and only its counts are real. The *surface* is ported (`Server.profile`, `formatProfile`, covered in `tests/info.test.ts`) |
+| `basics/server_info` | half of it reads `/server_load` and `/server_profile`, whose whole content is time the server measured on itself, and an engine in a page cannot: it runs in an AudioWorklet, whose scope has no clock fine enough to time a block, so every `busy` is `null` there |
 | `editors/multitrack_file` | drives the GUI host as a **separate process** over the session's transport, which is what a page has instead of, not as well as: its host is a canvas in the same page |
 | `io/embedded` | the in-process embedded server through the bundled native library — the page's engine is that same server compiled to wasm, so every page is this example |
 | `io/live_udp` | a UDP socket to a server process; a tab has no UDP, and `io/servers.html` shows the same two-server split over its own carriers |
@@ -61,7 +60,6 @@ one. Each row says which.
 | `panels/files` | a delete that goes to the desktop's trash, which a page's storage does not have; the same element over that storage is the **OPFS** entry of every application's File menu |
 | `views/recording` | the stress-test form of the first of `views/recording.html`'s three pictures: a take count and a follow-block off the command line, so the same file is a demonstration and a load test. The picture itself is in the pair above |
 | `views/bulk` | maps a multi-gigabyte take through the bulk cache with an mmap; a page fetches ranges instead |
-| `basics/demand.html` | demand-rate UGens, written page-first while the def DSL was being ported; the script twin is named in `clients/python/PLAN.md` |
 | `basics/engine.html` | booting the wasm engine in an AudioWorklet — the page's half of `io/embedded.py`, with no script counterpart for the same reason |
 | `basics/worker.html` | a session in a Worker on the page's engine, and ending one that hangs. A script is a process of its own already: the same separation is any script attached with `Session.live` to a server something else booted |
 | `basics/synth.html` | the smallest page there is: one def, one node, one slider. It is the web book's opening example and has no script twin by design |
@@ -75,7 +73,7 @@ one. Each row says which.
 | `panels/host.html` | the GUI host on a canvas in this page — what `editors/multitrack_file.py` is on the other side |
 | `panels/standalone.html` | a standalone bundle booted with no server; `panels/standalone.py` authors one, and the two are a pair the audit reads through `panels/standalone.mjs` |
 | `panels/two-hosts.html` | two hosts in one page, which is a page's shape of the two-window example |
-| `transport/sequencing.html` | the sequencing overview page of the web book; the script side is spread over `transport/timeline.py` and `basics/tempo_canon.py` |
+| `transport/sequencing.html` | the sequencing overview page of the web book; the script side is spread over `transport/timeline.py` and `basics/tempo.py` |
 | `views/window.html` | opening a host window from a page, the page's half of `panels/shell.py` |
 
 ## The idiom table
@@ -98,6 +96,8 @@ to.
 | `wait` | — | `n/a` — the script's ending. A script *blocks* on the window so the process does not exit while it is on screen; a page is already alive, and where it awaits the same verb it is a promise, not a stop. Dropped on **both** sides, for the same reason `close` is |
 | — | `wait` | `n/a` — the other half of the row above |
 | — | `formatWidgetInfo` | `idiom` — a `WidgetInfo`'s readable line. Python's is the record's own `__str__`, reached by printing it, which is no call; TypeScript has no `__str__`, so the same text is the free function `gui.formatWidgetInfo` |
+| — | `formatNodeInfo` | `idiom` — the same, for a node |
+| — | `formatNodeMap` | `idiom` — the same, for a control that follows a bus |
 | — | `makeDirectory` | `idiom` — a directory for a file a server writes. A script makes it with the standard library (`os.makedirs`, `Path.mkdir`), which is no client call; a page's storage has no standard library, so the page spells the same step as `opfs.makeDirectory`. No write makes one -- the server's (`/buffer_write`, a save) or the client's (`SoundFile.write`, `render({ path })`), on a disk or in a tab |
 | — | `loadCore` | `n/a` — the shared core's wasm module, which has to be loaded before the first call into it. A script needs no such line: ctypes opens its library on first use |
 | `Score` | `open` | `idiom` — a score is engraved when it is built, and libverovio in a page is fetched asynchronously; a TypeScript constructor cannot await, so the same act is the static factory `Score.open` |
@@ -302,16 +302,6 @@ in the middle of an example.
 |---|---|---|
 | python | `set` | the script's ending: it closes the gate on whatever voice is still sounding before the session goes. Closing the tab takes the engine with it |
 
-### `basics/envelope`
-
-| Only in | Call | Why |
-|---|---|---|
-| web | `deactivate` | the page's ending: it gives up the ambient session when the render is done, where the script's process exit does it |
-| web | `Server` | the page's `pw-play`. The script renders to a path and prints `listen with: pw-play out.wav`; a page has no shell, so hearing the take is booting an engine, reading the file into a buffer and playing that |
-| web | `boot` | the other half of the row above |
-| web | `read` | the other half of the row above |
-| web | `play` | the other half of the row above |
-
 ### `spectral/convolution`
 
 | Only in | Call | Why |
@@ -349,76 +339,6 @@ in the middle of an example.
 | Only in | Call | Why |
 |---|---|---|
 | web | `stop` (first) | the page's stop button ends the routine that drives the sound; the script's process exit ends it |
-
-### `basics/typed_controls`
-
-| Only in | Call | Why |
-|---|---|---|
-| web | `deactivate` | the page's ending: it gives up the ambient session when the render is done, where the script's process exit does it |
-| web | `Server` | the page's `pw-play`. The script renders to a path and prints `listen with: pw-play out.wav`; a page has no shell, so hearing the take is booting an engine, reading the file into a buffer and playing that |
-| web | `boot` | the other half of the row above |
-| web | `read` | the other half of the row above |
-| web | `play` | the other half of the row above |
-
-### `basics/graph_maths`
-
-| Only in | Call | Why |
-|---|---|---|
-| web | `deactivate` | the page's ending: it gives up the ambient session when the render is done, where the script's process exit does it |
-| web | `Server` | the page's `pw-play`. The script renders to a path and prints `listen with: pw-play out.wav`; a page has no shell, so hearing the take is booting an engine, reading the file into a buffer and playing that |
-| web | `boot` | the other half of the row above |
-| web | `read` | the other half of the row above |
-| web | `play` | the other half of the row above |
-
-### `basics/sc_vocabulary`
-
-| Only in | Call | Why |
-|---|---|---|
-| web | `deactivate` | the page's ending: it gives up the ambient session when the render is done, where the script's process exit does it |
-| web | `Server` | the page's `pw-play`. The script renders to a path and prints `listen with: pw-play out.wav`; a page has no shell, so hearing the take is booting an engine, reading the file into a buffer and playing that |
-| web | `boot` | the other half of the row above |
-| web | `read` | the other half of the row above |
-| web | `play` | the other half of the row above |
-
-### `basics/patterns`
-
-| Only in | Call | Why |
-|---|---|---|
-| web | `deactivate` | the page's ending: it gives up the ambient session when the render is done, where the script's process exit does it |
-| web | `Server` | the page's `pw-play`. The script renders to a path and prints `listen with: pw-play out.wav`; a page has no shell, so hearing the take is booting an engine, reading the file into a buffer and playing that |
-| web | `boot` | the other half of the row above |
-| web | `read` | the other half of the row above |
-| web | `play` | the other half of the row above |
-
-### `basics/multichannel`
-
-| Only in | Call | Why |
-|---|---|---|
-| web | `deactivate` | the page's ending: it gives up the ambient session when the render is done, where the script's process exit does it |
-| web | `Server` | the page's `pw-play`. The script renders to a path and prints `listen with: pw-play out.wav`; a page has no shell, so hearing the take is booting an engine, reading the file into a buffer and playing that |
-| web | `boot` | the other half of the row above |
-| web | `read` | the other half of the row above |
-| web | `play` | the other half of the row above |
-
-### `basics/wavetables`
-
-| Only in | Call | Why |
-|---|---|---|
-| web | `deactivate` | the page's ending: it gives up the ambient session when the render is done, where the script's process exit does it |
-| web | `Server` | the page's `pw-play`. The script renders to a path and prints `listen with: pw-play out.wav`; a page has no shell, so hearing the take is booting an engine, reading the file into a buffer and playing that |
-| web | `boot` | the other half of the row above |
-| web | `read` | the other half of the row above |
-| web | `play` | the other half of the row above |
-
-### `basics/pause_resume`
-
-| Only in | Call | Why |
-|---|---|---|
-| web | `deactivate` | the page's ending: it gives up the ambient session when the render is done, where the script's process exit does it |
-| web | `Server` | the page's `pw-play`. The script renders to a path and prints `listen with: pw-play out.wav`; a page has no shell, so hearing the take is booting an engine, reading the file into a buffer and playing that |
-| web | `boot` | the other half of the row above |
-| web | `read` | the other half of the row above |
-| web | `play` | the other half of the row above |
 
 ### `panels/attach`
 
@@ -521,7 +441,6 @@ in the middle of an example.
 |---|---|---|
 | web | `set` | a key of an event, written while it plays: the script assigns it (`notes.events[1]["degree"] = 4`), which is no call; TypeScript has no `__setitem__`, so the page writes `.set("degree", 4)`, which the audit reads as a node's `set` |
 
-
 ### `panels/applications`
 
 | Only in | Call | Why |
@@ -529,14 +448,12 @@ in the middle of an example.
 | python | `embed` | audit false positive: the global `Session.live`/`Session.embed` idiom normalizes the script's live call; the twin runs in the editor page's session, a worker, where `Session.live` attaches to the page's engine, so both actually call `Session.live` |
 | web | `live` | the other half of the row above |
 
-
 ### `plugins/editor`
 
 | Only in | Call | Why |
 |---|---|---|
 | python | `embed` | audit false positive: the global `Session.live`/`Session.embed` idiom normalizes the script's live call; this pair explicitly attaches the page to a native server, so both actually call `Session.live` |
 | web | `live` | the other half of the row above: the page explicitly names the native server WebSocket URL |
-
 
 ### `plugins/persistent`
 

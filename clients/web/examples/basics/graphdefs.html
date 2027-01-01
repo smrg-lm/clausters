@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>clausters: several defs as one</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <!--
+      The web twin of clients/python/examples/basics/graphdefs.py, call for call.
+      The project is a folder of the page's own storage.
+
+      Build the package (./build.sh), serve clients/web and open
+      /examples/basics/graphdefs.html.
+    -->
+    <script type="module">
+      import {
+        AddAction, Buffer, Bus, FaustDef, GraphDef, Group, Project, Session, SoundFile, Synth, SynthDef,
+        render,
+      } from "../../dist/index.js";
+      import { opfs } from "../../dist/page.js";
+      import { control, in_, out, playBuf, signals as sig, sine } from "../../dist/defs/index.js";
+      import { cell, hear, log, page, wait } from "../cells.js";
+
+      page("A GraphDef: several defs wired together, stored and played as one", `
+      <p>A <code>SynthDef</code> is one node. A <code>GraphDef</code> is a <b>patch</b> of
+      them: its members, the private buses between them, and a surface of named ports,
+      which is all that is seen from outside. The server keeps it, and each instance has
+      buses of its own.</p>`);
+
+      let tone = null;
+      let gain = null;
+
+      cell("One port, two tones", `
+      <p>Two tones write a private bus, and a gain reads it. The port <code>freq</code>
+      moves both, the second a fifth up. Set on the instance, a port is found on the
+      surface: the nodes inside are nobody's business.</p>`, async () => {
+        tone = new SynthDef("tone", out(control("out"),
+          sine(control("freq", 440.0)).mul(control("level", 0.15))));
+        const read = in_(control("in")).mul(control("gain", 0.4));
+        gain = new SynthDef("gain", out(0.0, [read, read]));
+
+        const duo = new GraphDef("duo");
+        const mix = duo.bus("mix");
+        const first = duo.add("tone", { out: mix });
+        const second = duo.add("tone", { out: mix });
+        const level = duo.add("gain", { in: mix });
+        duo.port("freq", [first.control("freq"), second.control("freq").scaled(1.5)], 440.0);
+        duo.port("gain", [level.control("gain")], 0.4);
+        log(JSON.stringify(duo.spec(), null, 2));
+
+        function* duet() {
+          const patch = Group.graph("duo");
+          for (const freq of [440.0, 494.0, 392.0, 440.0]) {
+            patch.server.sendBundle([["/node_set", patch.id, "freq", freq]]);
+            yield 0.5;
+          }
+          patch.server.sendBundle([["/node_free", patch.id]]);
+        }
+
+        await opfs.makeDirectory("out");
+        const stats = await render(duet, { defs: [tone, gain, duo], path: "out/graphdefs-ports.wav" });
+        log(`graphdefs-ports.wav: ${stats.duration.toFixed(2)} s, peak ${Math.max(...stats.peak).toFixed(3)}`);
+      });
+
+      cell("A part for each note", `
+      <p>A member with <code>voice: true</code> is not in the instance: each
+      <code>/graph_newVoice</code> adds one, onto the instance's own bus. The gain is there
+      once, whatever number of notes overlap.</p>`, async () => {
+        const poly = new GraphDef("poly");
+        const mix = poly.bus("mix");
+        const level = poly.add("gain", { in: mix });
+        const voice = poly.add("tone", { out: mix }, { voice: true });
+        poly.port("gain", [level.control("gain")], 0.3);
+        poly.port("freq", [voice.control("freq")], 440.0);
+        poly.port("amp", [voice.control("level")], 0.2);
+
+        function* notes() {
+          const patch = Group.graph("poly");
+          const server = patch.server;
+          for (const freq of [440.0, 554.0, 660.0, 880.0]) {
+            const note = server.nodes.alloc();
+            server.sendBundle([["/graph_newVoice", patch.id, note, "freq", freq, "amp", 0.2]]);
+            server.sendBundle([["/node_free", note]], { delayBeats: 0.6 });
+            yield 0.3;
+          }
+          yield 0.6;
+          server.sendBundle([["/node_free", patch.id]]);
+        }
+
+        const stats = await render(notes, { defs: [tone, gain, poly], path: "out/graphdefs-voices.wav" });
+        log(`graphdefs-voices.wav: ${stats.duration.toFixed(2)} s, peak ${Math.max(...stats.peak).toFixed(3)}`);
+      });
+
+      let project = null;
+      let session = null;
+      let take = null;
+
+      cell("By hand", `
+      <p>A Faust sine and a player of a buffer, each on a bus of its own, and a mixer that
+      reads both. The two groups fix the order: what is in <code>sources</code> runs before
+      what is in <code>output</code>. The sine's pitch follows a control bus.</p>
+      <p>The session is in a project, a folder where the server keeps the defs it is
+      sent.</p>`, async () => {
+        project = await Project.create("/out/graphdefs");
+        session = (await Session.embed({ project })).activate();
+        const server = session.server;
+        const rate = (await server.queryInfo()).nominalSampleRate;
+
+        const freq = sig.hslider("freq", 440.0, 20.0, 20000.0, 0.01);
+        const phasor = sig.rec((s) => s.add(freq.div(sig.sr())).mod(1.0));
+        await FaustDef.fromSignals("fsine", sig.sin(phasor.mul(sig.TAU)).mul(0.1)).send();
+        await new SynthDef("player", out(control("out"), playBuf(control("bufnum"), 0.0,
+          control("rate", 1.0), 1.0).mul(control("amp", 0.4)))).send();
+        const both = in_(control("a")).add(in_(control("b")));
+        await new SynthDef("mixer", out(0.0, [both, both])).send();
+
+        const pluck = Float32Array.from({ length: Math.trunc(0.7 * rate) }, (_, i) =>
+          0.6 * Math.exp((-4.0 * i) / rate) * Math.sin((2 * Math.PI * 660.0 * i) / rate));
+        await SoundFile.write(project.path("pluck.wav"), pluck, 1, rate);
+        take = await Buffer.read(project.path("pluck.wav"));
+
+        const [sources, output] = [new Group(), new Group({ action: AddAction.TAIL })];
+        const [ofVoice, ofTake, pitch] = [Bus.audio(), Bus.audio(), Bus.control()];
+        pitch.set(440.0);
+        new Synth("fsine", { out: ofVoice.index }, { target: sources }).map("freq", pitch);
+        const player = new Synth("player", { bufnum: take.bufnum, out: ofTake.index }, { target: sources });
+        new Synth("mixer", { a: ofVoice.index, b: ofTake.index }, { target: output });
+        for (const [hz, rate] of [[440.0, 1.0], [554.0, 0.75], [660.0, 1.5]]) {
+          pitch.set(hz);
+          player.set({ rate });
+          await wait(0.6);
+        }
+        sources.free();
+        output.free();
+      });
+
+      async function drive() {
+        const instance = Group.graph("patch");
+        for (const [freq, rate] of [[440.0, 1.0], [554.0, 0.75], [660.0, 1.5]]) {
+          instance.set({ freq, rate });
+          await wait(0.6);
+        }
+        instance.free();
+      }
+
+      cell("The same, as one def", `
+      <p>What was four handles and three buses is a name with two ports. The buffer is
+      named by its number: it is the server's memory, and not part of the def.</p>`, async () => {
+        const patch = new GraphDef("patch");
+        const [ofVoice, ofTake] = [patch.bus("voice"), patch.bus("take")];
+        const voice = patch.add("fsine", { out: ofVoice });
+        const player = patch.add("player", { out: ofTake, bufnum: take.bufnum });
+        patch.add("mixer", { a: ofVoice, b: ofTake });
+        patch.port("freq", [voice.control("freq")], 440.0);
+        patch.port("rate", [player.control("rate")], 1.0);
+        await patch.send();
+
+        await drive();
+        await session.close();
+      });
+
+      cell("Another server", `
+      <p>In the same project. Nothing is sent but the buffer, and the patch plays: its def,
+      and the ones of its members, are read when the server boots.</p>`, async () => {
+        session = (await Session.embed({ project })).activate();
+        const server = session.server;
+        take = await Buffer.read(project.path("pluck.wav"));
+        log("the server has:", ...(await server.queryDefs()).map((d) => d.name));
+        await drive();
+      });
+
+      cell("Hear the first two", "<p>Each take, read into the page's engine and played.</p>",
+           () => hear("out/graphdefs-ports.wav", "out/graphdefs-voices.wav"));
+    </script>
+  </body>
+</html>

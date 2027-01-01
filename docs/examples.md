@@ -27,7 +27,7 @@ How to run each family:
 
 ```sh
 cargo run --release --example bench          # Rust: cargo run --example <name>
-python3 crates/clausters-server/examples/sequencing.py   # the server's Python: from a checkout, no install
+python3 crates/clausters-server/examples/json_client.py   # the server's Python: from a checkout, no install
 
 pip install ./clients/python                 # installed-package scripts:
 python clients/python/examples/basics/hello_note.py #   ...run from anywhere

@@ -213,7 +213,7 @@ const keys = new Voices("default", 8);            // eight voices, one node
 pbind({ instrument: keys, midinote: pseq([72, 76, 79]), dur: 0.25 }).play();
 ```
 
-Every other number the event holds is a control of the note's own voice. A node reads its notes from an **event bus** too — its `notes` control names one, as `in` names an audio bus — so the same instrument plays from MIDI (`{{api Server.midi_bind}}` routes a channel to a bus) and from `{{api Server.bus_event}}` alike. A note on a node carries no curves. {{alt `basics/voices` || `basics/voices.html`}} in the client's examples plays one `Voices` node from MIDI, a pattern, a `pvoice` line and the client.
+Every other number the event holds is a control of the note's own voice. A node reads its notes from an **event bus** too — its `notes` control names one, as `in` names an audio bus — so the same instrument plays from MIDI (`{{api Server.midi_bind}}` routes a channel to a bus) and from `{{api Server.bus_event}}` alike. A note on a node carries no curves. {{alt `basics/nodes.py` || `basics/nodes.html`}} in the client's examples plays one `Voices` node from MIDI, a pattern, a `pvoice` line and the client.
 
 ## Writing a pattern
 

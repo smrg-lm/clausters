@@ -61,23 +61,25 @@ $("power").onclick = async () => {
 
 let sineOn = false;
 const SINE_ID = 1000;
+// Which of the page's clients speaks: the engine answers each by its number.
+const PEER = 0;
 $("sine").onclick = () => {
     sineOn = !sineOn;
     if (sineOn) {
         server.send(encodeMessage("/synth_new", [
             ["s", "default"], ["i", SINE_ID], ["i", 0], ["i", 0],
             ["s", "freq"], ["f", 440], ["s", "amp"], ["f", 0.2],
-        ]));
+        ]), PEER);
         log(`-> /synth_new default ${SINE_ID} (440 Hz)`);
     } else {
-        server.send(encodeMessage("/node_free", [["i", SINE_ID]]));
+        server.send(encodeMessage("/node_free", [["i", SINE_ID]]), PEER);
         log(`-> /node_free ${SINE_ID}`);
     }
     $("sine").textContent = sineOn ? "Sine off" : "Sine";
 };
 
 $("status").onclick = () => {
-    server.send(encodeMessage("/server_status"));
+    server.send(encodeMessage("/server_status"), PEER);
     log("-> /server_status");
 };
 

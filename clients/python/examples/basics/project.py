@@ -1,22 +1,18 @@
 #!/usr/bin/env python3
 """A project: a folder with what one work uses in it, its defs included.
 
-`Project.create` makes the folder a project by writing one file in it, a
-``clausters-project.json``. What a server booted in the project is sent is kept
-in the project's ``defs/`` and nowhere else, so the folder holds everything the
-work needs to sound: a sequence saved beside them names its instrument, and the
-next program that opens the project plays it without sending anything.
+`Project.create` makes a folder a project by writing one file in it. What a
+server booted in the project is sent is kept in the project's ``defs/`` and
+nowhere else, so the folder holds all the work needs to sound: a sequence saved
+beside them names its instrument, and the next program that opens the project
+plays it without sending anything.
 
-The example is two programs in one file. The first makes the project, sends it a
-def and saves a sequence that names it. The second boots another server in the
+The example is two programs in one file: the first makes the project, sends it a
+def and saves a sequence that names it; the second boots another server in the
 same project, opens the sequence by its path in it, and plays.
 
-It needs an audio device. The project is written to ``examples/out/project``:
-look in it, open it with ``clausters-editor``, or move it somewhere else and
-change the first line. This file is organized as ``# %%`` cells (the VS Code /
-Jupyter convention): step through it with Shift+Enter, or run it as a plain
-script from a venv where the client is installed
-(``pip install ./clients/python``)::
+It needs an audio device, and writes ``examples/out/project``: look in it, or
+open it with ``clausters-editor``. Run it cell by cell (``# %%``) or whole::
 
     python clients/python/examples/basics/project.py
 """
@@ -27,7 +23,7 @@ import sys
 import time
 
 from clausters import Project, Session, play
-from clausters.defs import DoneAction, Env, SynthDef, control, env_gen, out, sine
+from clausters.defs import DoneAction, Env, SynthDef, control, dup, env_gen, out, sine
 from clausters.seq import Event, EventSequence
 
 OUT = pathlib.Path(__file__).resolve().parents[1] / "out"
@@ -53,7 +49,7 @@ session = Session.live(project=project).activate()
 gate = control("gate", 1.0)
 env = env_gen(Env.asr(0.01, 1.0, 0.3), gate=gate, done_action=DoneAction.FREE_SELF)
 sig = sine(control("freq", 660.0)) * env * control("amp", 0.1)
-SynthDef("project_chime", out(0.0, sig), out(1.0, sig)).send()
+SynthDef("project_chime", out(0.0, dup(sig))).send()
 
 # %% [markdown]
 # The sequence says its instrument by name, and its file says no more: the def
@@ -78,10 +74,10 @@ session = Session.live(project=project).activate()
 print(chime.name, "is there" if chime.exists else "is not there")
 opened = EventSequence.open(project.path("melody.clseq"))
 play(opened)
+time.sleep(4.0)
 
 # %%
 if __name__ == "__main__" and not hasattr(sys, "ps1"):
-    time.sleep(4.0)
     session.close()
 else:
     print("playing - play(opened) for the melody again, session.close() to end")
