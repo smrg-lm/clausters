@@ -526,6 +526,9 @@ impl ControlBuses {
 #[derive(Clone, Default, Debug, PartialEq, Eq)]
 pub struct BusUsage {
     reads: Vec<u64>,
+    /// Those of the read ones it hears only in the block they are written in:
+    /// every read but an `InFeedback`'s, which hears the block before's.
+    due: Vec<u64>,
     writes: Vec<u64>,
     /// Those of the written ones whose content the node replaces and does not
     /// sum into (`ReplaceOut`).
@@ -591,6 +594,9 @@ impl BusUsage {
         };
         let last = count.max(1) - 1;
         for bus in self.reads() {
+            usage.mark_feedback(bus.min(last));
+        }
+        for bus in bits_list(&self.due) {
             usage.mark_bus(bus.min(last), true, false);
         }
         for bus in self.writes() {
@@ -629,6 +635,13 @@ impl BusUsage {
             || bits_overlap(&self.control_writes, &other.control_reads)
     }
 
+    /// Whether `other` reads what `self` writes and hears it only after it:
+    /// an audio read that is not a feedback one. A control bus keeps its
+    /// value, so reading one early is the last block's.
+    pub fn feeds_now(&self, other: &Self) -> bool {
+        bits_overlap(&self.writes, &other.due)
+    }
+
     /// Whether it reads some bus and writes some: what a node on a cycle does.
     pub fn reads_and_writes(&self) -> bool {
         (self.reads().next().is_some() || self.control_reads().next().is_some())
@@ -638,6 +651,7 @@ impl BusUsage {
     /// Everything both of them touch: a group's usage is its children's.
     pub fn union_with(&mut self, other: &Self) {
         bits_union(&mut self.reads, &other.reads);
+        bits_union(&mut self.due, &other.due);
         bits_union(&mut self.writes, &other.writes);
         bits_union(&mut self.replaces, &other.replaces);
         bits_union(&mut self.control_reads, &other.control_reads);
@@ -675,10 +689,17 @@ impl BusUsage {
         self.mark_bus(value.max(0.0) as usize, read, write);
     }
 
+    /// Marks one bus as read whatever wrote it last, this block or the one
+    /// before (`InFeedback`).
+    pub fn mark_feedback(&mut self, bus: usize) {
+        bit_set(&mut self.reads, bus);
+    }
+
     /// Marks one bus by index.
     pub fn mark_bus(&mut self, bus: usize, read: bool, write: bool) {
         if read {
             bit_set(&mut self.reads, bus);
+            bit_set(&mut self.due, bus);
         }
         if write {
             bit_set(&mut self.writes, bus);

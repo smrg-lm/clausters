@@ -667,14 +667,50 @@ impl CmdTranslator {
         if id != -1 && id <= 0 {
             return Err("group ID must be positive or -1".into());
         }
-        let plan = self.plan_instance(name, id, None, &HashMap::new(), 0)?;
+        let given = self.given_buses(name, ports)?;
+        let plan = self.plan_instance(name, id, None, &given, 0)?;
         let group_id = self.build_plan(plan, target, action, None, cmds);
         // The def's own defaults were applied as it was built; these are the
         // caller's overrides on top of them.
-        for (port, value) in ports {
+        for (port, value) in ports.iter().filter(|(port, _)| !given.contains_key(port)) {
             self.apply_surface(group_id, port, *value, cmds);
         }
         Ok(group_id)
+    }
+
+    /// **The buses a caller gives graph `name` among its `ports`**: each one
+    /// named as an external bus of the def, and as no port of it, with the
+    /// first index of the run it is.
+    fn given_buses(
+        &self,
+        name: &str,
+        ports: &[(String, f32)],
+    ) -> Result<HashMap<String, usize>, String> {
+        let mut given = HashMap::new();
+        let Some(def) = self.graph_defs.get(name) else {
+            return Ok(given); // the instantiation says which def is missing
+        };
+        for (port, value) in ports {
+            let Some(bus) = (def.buses.iter())
+                .find(|bus| bus.external && bus.name == *port && !def.surface.contains_key(port))
+            else {
+                continue;
+            };
+            let count = match bus.rate {
+                BusRate::Audio => self.audio_bus_count,
+                BusRate::Control => self.control_bus_count,
+            };
+            let last = *value + bus.channels.max(1) as f32;
+            if !(*value >= 0.0 && last <= count as f32) {
+                return Err(format!(
+                    "bus '{port}' of '{name}' is given {value}, and its {} channels are past \
+                     the {count} buses there are",
+                    bus.channels.max(1)
+                ));
+            }
+            given.insert(port.clone(), *value as usize);
+        }
+        Ok(given)
     }
 
     /// **A node ended**: when it was a member marked `ends`, the group its graph

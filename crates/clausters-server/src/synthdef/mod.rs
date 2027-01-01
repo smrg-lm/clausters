@@ -373,7 +373,12 @@ impl SynthDef {
             match ugen.desc.bus {
                 crate::dsp::registry::BusRole::WriteControl if on(bus) => ports.2 += 1,
                 _ if ugen.rate != Rate::Ar => {}
-                crate::dsp::registry::BusRole::Read if on(bus) => ports.0 += 1,
+                crate::dsp::registry::BusRole::Read
+                | crate::dsp::registry::BusRole::ReadFeedback
+                    if on(bus) =>
+                {
+                    ports.0 += 1
+                }
                 crate::dsp::registry::BusRole::Write
                 | crate::dsp::registry::BusRole::Replace
                 | crate::dsp::registry::BusRole::ReadWrite

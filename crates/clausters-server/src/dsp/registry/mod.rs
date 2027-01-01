@@ -460,6 +460,9 @@ pub enum BusRole {
     None,
     /// Reads the bus (`In`).
     Read,
+    /// Reads the bus whatever the order of the nodes: what was written this
+    /// block, or the block before's where nothing has been (`InFeedback`).
+    ReadFeedback,
     /// Writes the bus (`Out`).
     Write,
     /// Overwrites the bus: nothing of what it held is left (`ReplaceOut`).

@@ -385,6 +385,39 @@ fn a_slot_of_one_member_has_no_group_around_it() {
     assert!(!t.graph_instances[&700].voices.contains(&720));
 }
 
+/// **A graph is given its external buses by whoever makes it**: named among
+/// the ports, the bus is the caller's, so the instance takes none for it and
+/// gives none back, and one past the buses there are refuses the graph.
+#[test]
+fn a_graph_made_is_given_its_external_bus() {
+    let mut t = CmdTranslator::new(SR);
+    load_poly(&mut t);
+    let pair = r#"{"name": "pair",
+        "buses": [{"name": "mix", "rate": "audio", "channels": 2, "external": true},
+                  {"name": "own", "rate": "audio"}],
+        "members": [{"def": "vtone", "controls": {"out": "mix:1"}}],
+        "surface": {"freq": [{"member": 0, "control": "freq"}]}}"#;
+    t.d_graph(&[OscType::String(pair.into())]).unwrap();
+    let mut cmds = Vec::new();
+    let ports = [("mix".to_string(), 40.0), ("freq".to_string(), 330.0)];
+    t.new_graph("pair", 700, AddAction::Tail, 0, &ports, &mut cmds)
+        .unwrap();
+    let inst = &t.graph_instances[&700];
+    let (tone, taken) = (inst.shared_nodes[&0], inst.audio_buses.len());
+    assert_eq!((control(&t, tone, 0), control(&t, tone, 1)), (41.0, 330.0));
+    assert_eq!(taken, 1, "its own bus and not the one given");
+    // given none, it takes one as any other
+    t.new_graph("pair", 701, AddAction::Tail, 0, &[], &mut cmds)
+        .unwrap();
+    assert_eq!(t.graph_instances[&701].audio_buses.len(), 2);
+    for past in [-1.0, NUM_AUDIO_BUSES as f32 - 1.0, f32::NAN] {
+        let ports = [("mix".to_string(), past)];
+        let refused = t.new_graph("pair", 702, AddAction::Tail, 0, &ports, &mut cmds);
+        assert!(refused.unwrap_err().contains("bus 'mix'"), "{past}");
+        assert!(t.mirror.get(702).is_none());
+    }
+}
+
 #[test]
 fn graph_new_only_instantiates_shared_members() {
     let mut t = CmdTranslator::new(SR);

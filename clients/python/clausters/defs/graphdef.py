@@ -138,8 +138,9 @@ class GraphDef:
         ``external=True`` declares a bus **whoever instantiates the graph
         provides** -- how a nested graph says it does not decide where it goes.
         The parent names which of its own buses that is when it adds the member
-        (`add`, ``kind="graph"``). A graph instantiated on its own is handed
-        nothing and allocates everything, so one def works standalone and
+        (`add`, ``kind="graph"``). A graph made on its own is given
+        the bus among its ports, by the bus's name and as the first index of
+        the run it is, or allocates one: one def works standalone and
         nested."""
         if rate not in ("audio", "control"):
             raise ValueError("bus rate must be 'audio' or 'control'")

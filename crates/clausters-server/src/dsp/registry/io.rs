@@ -70,7 +70,7 @@ pub(super) static UGENS: &[UGenDescriptor] = &[
         Ar,
         R_AR,
         Normal,
-        Read,
+        BusRole::ReadFeedback,
         false,
         |_, _| Box::new(InFeedback),
     ),

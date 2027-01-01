@@ -1187,7 +1187,7 @@ fn ugen_info(d: &crate::dsp::registry::UGenDescriptor) -> Vec<OscType> {
         OscType::String(
             match d.bus {
                 BusRole::None => "",
-                BusRole::Read => "read",
+                BusRole::Read | BusRole::ReadFeedback => "read",
                 BusRole::Write => "write",
                 BusRole::Replace | BusRole::ReadWrite => "read_write",
                 BusRole::ReadControl => "read_control",

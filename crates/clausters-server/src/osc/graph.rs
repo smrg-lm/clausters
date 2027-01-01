@@ -31,8 +31,11 @@
 //! - `ReplaceOut` counts as read+write (it consumes what is on the bus), so
 //!   it orders after the summing writers it replaces and before the readers.
 //! - **Cycles** (legitimate read-before-write feedback) are not "solved":
-//!   the nodes involved keep their current relative order -- one block of
-//!   delay, exactly like a return send in a multitrack editor.
+//!   one is broken at a read that hears the block before (`InFeedback`, a
+//!   control bus), where there is one, since any other read of a bus that is
+//!   written later is silence; past that the nodes involved keep their
+//!   current relative order -- one block of delay, exactly like a return send
+//!   in a multitrack editor.
 
 use std::collections::HashMap;
 
@@ -72,7 +75,7 @@ fn ugen_usage_impl(def: &SynthDef, controls: &[f32], replace_reads: bool) -> (Bu
     let mut bus_controls = Vec::new();
     for ugen in &def.ugens {
         let (read, write, control) = match ugen.desc.bus {
-            BusRole::Read => (true, false, false),
+            BusRole::Read | BusRole::ReadFeedback => (true, false, false),
             BusRole::Write => (false, true, false),
             BusRole::Replace => (replace_reads, true, false),
             BusRole::ReadWrite => (true, true, false),
@@ -108,6 +111,8 @@ fn ugen_usage_impl(def: &SynthDef, controls: &[f32], replace_reads: bool) -> (Bu
             }
         } else if control {
             usage.mark_control(value.max(0.0) as usize, read, write);
+        } else if ugen.desc.bus == BusRole::ReadFeedback {
+            usage.mark_feedback(value.max(0.0) as usize);
         } else {
             usage.mark(value, read, write);
             if matches!(ugen.desc.bus, BusRole::Replace | BusRole::ReadWrite) {
@@ -231,14 +236,46 @@ pub fn faust_usage(def: &FaustDef, controls: &[f32]) -> (BusUsage, Vec<u32>) {
     (usage, routing)
 }
 
+/// **The units of a cycle nothing outside it is waited for by**, ascending,
+/// where every unplaced one waits for another: the one the first of them waits
+/// on. `before` is the edges as a square, unit `i` before `j` at `i * n + j`.
+fn on_cycle(before: &[bool], placed: &[bool]) -> Option<Vec<usize>> {
+    let n = placed.len();
+    // everything `of` waits for, through others too
+    let waited = |of: usize| {
+        let mut on = vec![false; n];
+        let mut open = vec![of];
+        while let Some(j) = open.pop() {
+            for i in 0..n {
+                if before[i * n + j] && !placed[i] && !on[i] {
+                    on[i] = true;
+                    open.push(i);
+                }
+            }
+        }
+        on
+    };
+    let mut from = (0..n).find(|&i| !placed[i])?;
+    loop {
+        let on = waited(from);
+        // one that does not wait for this unit in turn is further back
+        match (0..n).find(|&i| on[i] && !waited(i)[from]) {
+            Some(back) => from = back,
+            None => return Some((0..n).filter(|&i| on[i] || i == from).collect()),
+        }
+    }
+}
+
 /// Stable topological sort of a group's children by bus dependencies.
 ///
 /// `units` is (node ID, usage) in the **current** order. Edge: `a` before
 /// `b` when `a` writes a bus `b` reads. Dynamic units are barriers (ordered
 /// against everything by current position). Kahn's algorithm picking the
-/// earliest ready unit keeps the sort stable; on a cycle, the earliest
-/// remaining unit is released -- cycle members keep their current relative
-/// order.
+/// earliest ready unit keeps the sort stable. On a cycle ([`on_cycle`]) the
+/// earliest of its units that waits only for what it can hear a block late is
+/// released, or the earliest of them all where every one waits for more: its
+/// units keep their current relative order, and what comes after a cycle
+/// stays after it.
 pub fn stable_topo_sort(units: &[(i32, BusUsage)]) -> Vec<i32> {
     let n = units.len();
     let mut before = vec![false; n * n];
@@ -268,13 +305,23 @@ pub fn stable_topo_sort(units: &[(i32, BusUsage)]) -> Vec<i32> {
             }
         }
     }
+    // Whether unit `i` waits for what it would not hear if it ran now.
+    let due = |placed: &[bool], i: usize| {
+        (0..n).any(|j| {
+            let barrier = units[i].1.dynamic || units[j].1.dynamic;
+            !placed[j] && before[edge(j, i)] && (barrier || units[j].1.feeds_now(&units[i].1))
+        })
+    };
     let mut placed = vec![false; n];
     let mut out = Vec::with_capacity(n);
     for _ in 0..n {
         let pick = (0..n)
             .find(|&i| !placed[i] && indegree[i] == 0)
-            // Deadlock = cycle: release the earliest remaining unit.
-            .or_else(|| (0..n).find(|&i| !placed[i]))
+            .or_else(|| {
+                let cycle = on_cycle(&before, &placed)?;
+                let late = cycle.iter().find(|&&i| !due(&placed, i));
+                late.or(cycle.first()).copied()
+            })
             .expect("n unplaced units remain");
         placed[pick] = true;
         out.push(units[pick].0);
@@ -350,7 +397,7 @@ pub enum MirrorBody {
         def_name: String,
         /// Current control values (defaults, then `/synth_new` and `/node_set`).
         controls: Vec<f32>,
-        usage: BusUsage,
+        usage: Box<BusUsage>,
         /// Control indices used as bus indexes; `/node_set` on these re-sorts.
         bus_controls: Vec<u32>,
         /// Active `/node_map`/`/node_mapAudio` bindings as `(control, bus, audio)`.
@@ -912,7 +959,7 @@ impl TreeMirror {
     /// A node's bus usage; for groups, the union over the whole subtree.
     pub fn usage_of(&self, id: i32) -> BusUsage {
         match self.nodes.get(&id).map(|n| &n.body) {
-            Some(MirrorBody::Synth { usage, .. }) => usage.clone(),
+            Some(MirrorBody::Synth { usage, .. }) => (**usage).clone(),
             Some(MirrorBody::Group { children, .. }) => {
                 children
                     .clone()
@@ -994,7 +1041,7 @@ impl TreeMirror {
         self.revision += 1;
         if let Some(MirrorBody::Synth { usage, .. }) = self.nodes.get_mut(&id).map(|n| &mut n.body)
         {
-            *usage = new;
+            **usage = new;
         }
     }
 
@@ -1055,6 +1102,51 @@ mod tests {
     /// its input 0: the analysis marks the run, and a count a control sets
     /// is one it re-runs on.
     #[cfg(feature = "synth")]
+    /// A unit reading and writing these buses, `late` of them by a read that
+    /// hears the block before's.
+    fn unit(id: i32, reads: &[usize], late: &[usize], writes: &[usize]) -> (i32, BusUsage) {
+        let mut usage = BusUsage::default();
+        for &bus in reads {
+            usage.mark_bus(bus, true, false);
+        }
+        for &bus in late {
+            usage.mark_feedback(bus);
+        }
+        for &bus in writes {
+            usage.mark_bus(bus, false, true);
+        }
+        (id, usage)
+    }
+
+    /// **A loop is opened where it is heard a block late**, whichever unit of
+    /// it came first: the others read what is written in this block. What
+    /// comes after the loop stays after it, and the order found is kept.
+    #[test]
+    fn a_cycle_opens_at_the_read_that_hears_the_last_block() {
+        // 1 sums bus 10 onto 20, 2 hears 20 late and writes 30, 3 sums it
+        // onto 40, 4 hears that late and writes 10; 5 reads what 2 makes
+        let units = [
+            unit(5, &[30], &[], &[50]),
+            unit(1, &[10], &[], &[20]),
+            unit(2, &[], &[20], &[30]),
+            unit(3, &[30], &[], &[40]),
+            unit(4, &[], &[40], &[10]),
+        ];
+        let order = stable_topo_sort(&units);
+        assert_eq!(order, [2, 5, 3, 4, 1]);
+        let again: Vec<(i32, BusUsage)> = (order.iter())
+            .map(|id| units.iter().find(|u| u.0 == *id).unwrap().clone())
+            .collect();
+        assert_eq!(stable_topo_sort(&again), order);
+        // where no read hears it late, the units keep their order
+        let inserts = [
+            unit(7, &[1], &[], &[2]),
+            unit(8, &[1], &[], &[1]),
+            unit(9, &[1], &[], &[1]),
+        ];
+        assert_eq!(stable_topo_sort(&inserts), [8, 9, 7]);
+    }
+
     #[test]
     fn a_run_of_control_buses_is_read_whole() {
         let spec: crate::synthdef::SynthDefSpec = serde_json::from_value(serde_json::json!({
@@ -1097,7 +1189,7 @@ mod tests {
             MirrorBody::Synth {
                 def_name: "default".into(),
                 controls: vec![0.0],
-                usage: BusUsage::default(),
+                usage: Box::default(),
                 bus_controls: Vec::new(),
                 maps: Vec::new(),
             },
@@ -1226,7 +1318,7 @@ mod tests {
             MirrorBody::Synth {
                 def_name: "default".into(),
                 controls: Vec::new(),
-                usage: BusUsage::default(),
+                usage: Box::default(),
                 bus_controls: Vec::new(),
                 maps: Vec::new(),
             },

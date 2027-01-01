@@ -775,7 +775,7 @@ impl CmdTranslator {
         let body = MirrorBody::Synth {
             def_name: def_name.to_string(),
             controls,
-            usage,
+            usage: Box::new(usage),
             bus_controls,
             maps: Vec::new(),
         };
