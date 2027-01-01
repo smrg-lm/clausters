@@ -9,7 +9,7 @@ polyphonic, without a message through here.
 - a pattern written as a MIDI file, and the file read and played;
 - a channel bound to an instrument, played and recorded;
 - an MPE zone: a chord whose notes bend apart;
-- the ports of this machine, for a keyboard and for another program.
+- the ports of this machine: one a keyboard plays into, one a pattern plays out of.
 
 With no keyboard at hand, the third part sends the server what one would. It
 boots its own server and needs an audio device. Run it cell by cell (``# %%``)
@@ -24,7 +24,7 @@ import sys
 import time
 
 from clausters import Session
-from clausters.base import MidiReceiver, MidiServer
+from clausters.base import MidiReceiver, MidiRtInterface, MidiServer
 from clausters.defs import Group, Synth
 from clausters.responders import MidiFunc
 from clausters.seq import EventSequence, pbind, pseq, pwhite
@@ -170,8 +170,30 @@ else:
     MidiFunc(note_off, "note_off", recv=keyboard)
     print('listening on the port "clausters-in"')
 
+# %% [markdown]
+# ## A pattern out of a port
+# The pattern written as a file plays live as well: a `MidiServer` over a
+# `MidiRtInterface` sends each message at its beat, out of a port of this script.
+# It makes no sound of its own. Join the port to a synthesizer, or to the port
+# above and each note plays its fifth, and run the second cell again.
+
+# %%
+try:
+    outside = MidiServer(interface=MidiRtInterface(port="clausters-out"))
+except (OSError, RuntimeError) as e:
+    outside = None
+    print(f"no MIDI ports on this machine: {e}")
+
+# %%
+if outside is not None:
+    phrase.play(server=outside)
+    print('playing out of the port "clausters-out"')
+    time.sleep(2.0)
+
 # %%
 if __name__ == "__main__" and not hasattr(sys, "ps1"):
+    if outside is not None:
+        outside.interface.close()
     keyboard.stop()
     session.close()
 else:

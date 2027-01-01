@@ -162,7 +162,9 @@ in the middle of an example.
 | Only in | Call | Why |
 |---|---|---|
 | web | `set` (first) | a key of an event, which Python writes by subscript |
-| web | `requestMidiPorts` | a browser lets a page make no port: the script opens one named `clausters-in`, and the page asks for the ports there are |
+| web | `requestMidiPorts` ×2 | a browser lets a page make no port: the script opens `clausters-in` and `clausters-out`, and the page asks for the ports there are |
+| python | `MidiRtInterface` | a port the script makes, which is a constructor |
+| web | `open` | the other half of the row above: a port the page is given is waited for, which a constructor cannot do |
 | python | `stop` | the script closes the port it opened; a page's goes with the page |
 
 ### `io/osc`

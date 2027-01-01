@@ -103,6 +103,8 @@ governed.free()
 # ## An event lane
 # A lane is a list of notes at samples of the position. The engine plays them, so
 # a locate or a loop plays them again with nothing sent from here.
+# `lane_set` replaces them all and `lane_amend` the ones it names, by their ids: a
+# note given none has its place in the list.
 #
 # Its notes are made in a group the transport does **not** govern: a stop
 # releases them, and the releases are heard.
@@ -133,6 +135,10 @@ transport.locate(0.0)
 time.sleep(2.0)
 print("new notes in the middle of the loop: a fifth up from the next one on")
 server.lane_set(LANE, figure(1.5))
+time.sleep(2.0)
+print("one note changed, and the other left as it was: the second, an octave up")
+start, end, name, controls, ending = figure(3.0)["notes"][1]
+server.lane_amend(LANE, {"notes": [[start, end, name, controls, ending, None, 1]]})
 time.sleep(2.0)
 transport.unloop()
 transport.pause()

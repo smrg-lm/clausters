@@ -50,7 +50,8 @@ SR = server.query_info().nominal_sample_rate
 #
 # `gen` has the server compute the table, `get_samples` brings it here and
 # `set_samples` writes it back. A fade carved into one period leaves a step where
-# it wraps, and a step is harmonics.
+# it wraps, and a step is harmonics. `set_sample` writes a single one: put at the
+# crest of the sine, far from its neighbours, it is a click in every period.
 
 # %%
 FRAMES = 512
@@ -68,6 +69,8 @@ time.sleep(1.0)
 table.set_samples([s * (1.0 - i / FRAMES) for i, s in enumerate(samples)])
 time.sleep(1.0)
 table.set_samples(samples)               # the sine again
+time.sleep(1.0)
+table.set_sample(FRAMES // 4, -1.0)
 time.sleep(1.0)
 voice.free()
 

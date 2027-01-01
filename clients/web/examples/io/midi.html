@@ -9,7 +9,7 @@
   <body>
     <!--
       The web twin of clients/python/examples/io/midi.py, call for call. A browser
-      gives a page the ports there are and lets it make none, so the last cell asks
+      gives a page the ports there are and lets it make none, so the last cells ask
       for one where the script opens its own.
 
       Build the package (./build.sh), serve clients/web and open
@@ -19,7 +19,7 @@
       import {
         Group, MidiFunc, Session, Synth, seq,
       } from "../../dist/index.js";
-      import { MidiReceiver, MidiServer } from "../../dist/base/index.js";
+      import { MidiReceiver, MidiRtInterface, MidiServer } from "../../dist/base/index.js";
       import { opfs, requestMidiPorts } from "../../dist/page.js";
       import { cell, log, page, wait } from "../cells.js";
 
@@ -167,6 +167,25 @@
         new MidiFunc(noteOn, "note_on", { recv: keyboard });
         new MidiFunc(noteOff, "note_off", { recv: keyboard });
         log(`listening on the port "${keyboard.port}"`);
+      });
+
+      cell("A pattern out of a port", `
+      <p>The pattern written as a file plays live as well: a <code>MidiServer</code> over a
+      <code>MidiRtInterface</code> sends each message at its beat, out of one of the ports the
+      browser gives the page. What is heard is the synthesizer on that port.</p>`,
+      async () => {
+        let outside = null;
+        try {
+          outside = new MidiServer({
+            interface: await MidiRtInterface.open({ access: await requestMidiPorts() }),
+          });
+        } catch (e) {
+          log(`no MIDI port for this page: ${e.message}`);
+          return;
+        }
+        phrase.play(undefined, outside);
+        log(`playing out of the port "${outside.interface.port}"`);
+        await wait(2.0);
       });
     </script>
   </body>

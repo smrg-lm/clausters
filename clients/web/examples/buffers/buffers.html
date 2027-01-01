@@ -37,7 +37,9 @@
       frames makes an oscillator of them. The def never changes: what is heard is the edit.</p>
       <p><code>gen</code> has the server compute the table, <code>getSamples</code> brings it
       here and <code>setSamples</code> writes it back. A fade carved into one period leaves a
-      step where it wraps, and a step is harmonics.</p>`,
+      step where it wraps, and a step is harmonics. <code>setSample</code> writes a single one:
+      put at the crest of the sine, far from its neighbours, it is a click in every
+      period.</p>`,
       async () => {
         const FRAMES = 512;
         session = (await Session.embed()).activate();
@@ -58,6 +60,8 @@
         await table.setSamples(samples.map((s, i) => s * (1.0 - i / FRAMES)));
         await wait(1.0);
         await table.setSamples(samples);             // the sine again
+        await wait(1.0);
+        await table.setSample(FRAMES / 4, -1.0);
         await wait(1.0);
         voice.free();
       });

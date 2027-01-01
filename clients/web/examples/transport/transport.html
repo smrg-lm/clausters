@@ -99,7 +99,9 @@
 
       cell("An event lane", `
       <p>A lane is a list of notes at samples of the position. The engine plays them, so a
-      locate or a loop plays them again with nothing sent from here.</p>
+      locate or a loop plays them again with nothing sent from here. <code>laneSet</code>
+      replaces them all and <code>laneAmend</code> the ones it names, by their ids: a note given
+      none has its place in the list.</p>
       <p>Its notes are made in a group the transport does <b>not</b> govern: a stop releases
       them, and the releases are heard.</p>`,
       async () => {
@@ -126,6 +128,10 @@
         await wait(2.0);
         log("new notes in the middle of the loop: a fifth up from the next one on");
         await server.laneSet(LANE, figure(1.5));
+        await wait(2.0);
+        log("one note changed, and the other left as it was: the second, an octave up");
+        const [start, end, name, controls, ending] = figure(3.0).notes[1];
+        await server.laneAmend(LANE, { notes: [[start, end, name, controls, ending, null, 1]] });
         await wait(2.0);
         await transport.unloop();
         await transport.pause();
