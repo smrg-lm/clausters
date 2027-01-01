@@ -3716,6 +3716,27 @@ impl Instance {
             .collect()
     }
 
+    /// **Tail `id` fades out**: each of its effects to what it is given, which
+    /// is nothing. Empty once it was told.
+    pub(crate) fn fade_tail(&mut self, id: u64) -> Vec<Op> {
+        let Some(tail) = self.tails.iter_mut().find(|tail| tail.id == id) else {
+            return Vec::new();
+        };
+        let track = (track_handle(id), &mut tail.chain);
+        let clips = (tail.clips.iter_mut()).map(|(clip, _, chain)| (clip_handle(*clip), chain));
+        let mut ops = Vec::new();
+        for (holder, chain) in std::iter::once(track).chain(clips) {
+            for (effect, state) in chain.iter_mut().filter(|(_, state)| !state.bypass) {
+                state.bypass = true;
+                ops.push(Op::Set {
+                    handle: effect_handle(&holder, *effect),
+                    ports: [(mixer::FX_ON.to_string(), Port::Number(0.0))].into(),
+                });
+            }
+        }
+        ops
+    }
+
     /// **Tail `id` is over**: freed.
     pub(crate) fn end_tail(&mut self, id: u64) -> Vec<Op> {
         let mut ops = Vec::new();

@@ -45,10 +45,42 @@ const EFFECT_LEAVES: f64 = 0.1;
 
 /// How long a tail's meter reads under [`TAIL_SILENT`] before it is over, in
 /// seconds: the meter falls slowly, so the repeats of an echo keep it up. And
-/// how long one is kept at the most.
+/// how long one is heard at the most before it fades out.
 const TAIL_QUIET: f64 = 1.0;
 const TAIL_SILENT: f32 = 1e-4;
 const TAIL_MOST: f64 = 30.0;
+
+/// **What does not fall is no tail**: over how many seconds of playing its
+/// loudest is asked to come below this much of what it was over the ones
+/// before, or the effect makes it of nothing, and the track's own makes it too.
+const TAIL_FALLS: f64 = 5.0;
+const TAIL_FALLEN: f32 = 0.9;
+
+/// A tail as its meter tells it, in the engine's clock.
+#[derive(Debug)]
+struct Heard {
+    /// How many stretches of [`TAIL_FALLS`] it has been played for.
+    stretches: u32,
+    /// When it was last over [`TAIL_SILENT`].
+    last: u64,
+    /// When the stretch in progress began, its loudest so
+    /// far and the loudest of the one before.
+    since: u64,
+    loudest: f32,
+    before: f32,
+}
+
+impl Heard {
+    fn new(clock: u64) -> Heard {
+        Heard {
+            stretches: 0,
+            last: clock,
+            since: clock,
+            loudest: 0.0,
+            before: f32::INFINITY,
+        }
+    }
+}
 
 /// **One multitrack member's playback**, and what its tracks' readers were
 /// last handed.
@@ -72,9 +104,8 @@ pub(super) struct Tracks {
     /// The engine's clock when the effects taken out of its chains were told to
     /// fade out, until they are let go of ([`Editing::let_effects_go`]).
     leave_at: Option<u64>,
-    /// **The tails of its tracks made again that are heard yet**, each with the
-    /// engine's clock when it was first seen and when it was last heard.
-    tails: BTreeMap<u64, (u64, u64)>,
+    /// **The tails of its tracks made again that are heard yet**.
+    tails: BTreeMap<u64, Heard>,
     /// **What ran out as it was last made**, in words, while something of it
     /// is not heard for that, and whether the window was told.
     short: Option<String>,
@@ -1949,8 +1980,8 @@ impl Editing {
     }
 
     /// **The tails that are over are freed**: silent for [`TAIL_QUIET`] of
-    /// playing, which an echo's repeats are nearer than, or as old as
-    /// [`TAIL_MOST`], an effect that never ends being one of them.
+    /// playing, which an echo's repeats are nearer than. One that does not
+    /// fall ([`TAIL_FALLS`]), or as old as [`TAIL_MOST`], fades out first.
     fn let_tails_go(&mut self, ids: &mut IdSpaces) {
         let Some(engine) = self.engine.as_ref() else {
             return;
@@ -1964,16 +1995,35 @@ impl Editing {
             // one a pause stopped is heard when it goes on
             let rolls = (tracks.transport()).is_some_and(|transport| engine.rolling(transport));
             let secs = |since: u64| clock.saturating_sub(since) as f64 / tracks.rate;
-            let mut over = Vec::new();
+            let (mut over, mut fade) = (Vec::new(), Vec::new());
             for (id, bus, channels) in ringing {
-                let (began, heard) = tracks.tails.entry(id).or_insert((clock, clock));
-                let level = |channel| engine.control(bus as usize + channel);
-                if !rolls || (0..channels).any(|channel| level(channel) > TAIL_SILENT) {
-                    *heard = clock;
+                let heard = (tracks.tails.entry(id)).or_insert_with(|| Heard::new(clock));
+                let level = (0..channels)
+                    .map(|channel| engine.control(bus as usize + channel))
+                    .fold(0.0, f32::max);
+                if !rolls {
+                    (heard.last, heard.since) = (clock, clock);
+                    continue;
                 }
-                if secs(*heard) >= TAIL_QUIET || secs(*began) >= TAIL_MOST {
+                if level > TAIL_SILENT {
+                    heard.last = clock;
+                }
+                heard.loudest = heard.loudest.max(level);
+                let mut stands = false;
+                if secs(heard.since) >= TAIL_FALLS {
+                    stands = heard.loudest > heard.before * TAIL_FALLEN;
+                    (heard.since, heard.before) = (clock, heard.loudest);
+                    heard.loudest = 0.0;
+                    heard.stretches += 1;
+                }
+                if secs(heard.last) >= TAIL_QUIET {
                     over.push(id);
+                } else if stands || f64::from(heard.stretches) * TAIL_FALLS >= TAIL_MOST {
+                    fade.push(id);
                 }
+            }
+            for id in fade {
+                let _ = tracks.playback.fade_tail(id, ids);
             }
             for id in over {
                 let _ = tracks.playback.end_tail(id, ids);

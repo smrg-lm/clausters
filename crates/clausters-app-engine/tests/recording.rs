@@ -804,6 +804,44 @@ fn a_tail_goes_on_as_its_track_is_made_wider() {
     }
 }
 
+/// **What an effect makes of nothing is no tail**: the track's own makes it
+/// too, so the one that rings out beside it fades out, and is heard once.
+#[test]
+fn what_an_effect_makes_of_nothing_is_no_tail() {
+    const HUM: &str = r#"{
+        "name": "hum",
+        "controls": [{"name": "in", "default": 0.0}, {"name": "out", "default": 0.0}],
+        "ugens": [
+            {"kind": "In", "inputs": [{"control": 0}]},
+            {"kind": "BinaryOpUGen", "op": "add", "inputs": [{"ugen": 0}, {"const": 0.25}]},
+            {"kind": "ReplaceOut", "inputs": [{"control": 1}, {"ugen": 1}]}
+        ]
+    }"#;
+    let mut multitrack = Multitrack::new();
+    (multitrack.tracks).push(Track::new(NodeId(1), NodeId(2)));
+    multitrack.tracks[0].effects = vec![clausters_document::multitrack::Effect::new(1, "hum")];
+    let mut rig = Rig::over("hums", multitrack, &[HUM]);
+    rig.verb("record_inputs", json!({"track": 1, "inputs": [0]}));
+    rig.blocks(blocks_of(1.0));
+    rig.recorded(0.25);
+    rig.stop();
+    rig.act(json!({"verb": "play", "range": [0.0, 40.0], "looping": false}));
+    rig.blocks(blocks_of(0.5));
+    let Some(Member::Multitrack(editor)) = rig.editing.member(rig.member) else {
+        panic!("a multitrack member");
+    };
+    (editor.shared().lock().unwrap()).tracks[0].take_lanes[0].regions[0].pan = 0.5;
+    rig.act(json!({"verb": "sound"}));
+    rig.blocks(1);
+    assert_eq!(rig.ringing(), 1);
+    let twice = rig.blocks(blocks_of(1.0));
+    rig.blocks(blocks_of(19.0));
+    assert_eq!(rig.ringing(), 0, "it faded out");
+    let once = rig.blocks(blocks_of(0.5));
+    assert!(once > 0.1 && twice > once * 1.4, "{once} {twice}");
+    rig.clear();
+}
+
 #[test]
 fn a_punch_over_a_loop_keeps_each_pass() {
     let mut rig = Rig::new("punch");

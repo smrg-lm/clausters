@@ -1874,8 +1874,11 @@ code that keeps it lives.
 - **A track made wider or narrower as it plays loses no tail.** It is another
   graph, and the one it was rings out beside it: nothing plays into it, its
   effects and its sends go on, it follows the track's fader, mute and solo,
-  and it is freed once it is silent, after half a minute at the most. Checked
-  by `a_tail_goes_on_as_its_track_is_made_wider`.
+  and it is freed once it is silent. One that does not fall is no tail: an
+  effect that makes a sound of its own is already heard in the track, so the
+  one that was fades out, and so does any after half a minute. Checked by
+  `a_tail_goes_on_as_its_track_is_made_wider` and
+  `what_an_effect_makes_of_nothing_is_no_tail`.
 - **A track that holds nothing is as wide as what comes into it**, armed or
   monitored: that is how wide its take will make it, so one input is panned
   before it is recorded as it is after. The document's width is left as it is.

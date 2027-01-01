@@ -293,6 +293,12 @@ impl<M: Medium> MultitrackPlayback<M> {
             .collect()
     }
 
+    /// Tail `id` fades out, to be silent and then freed.
+    pub fn fade_tail(&mut self, id: u64, ids: &mut IdSpaces) -> Vec<Step> {
+        let ops = self.instance.fade_tail(id);
+        self.carry(ops, ids)
+    }
+
     /// Tail `id` is silent, and freed.
     pub fn end_tail(&mut self, id: u64, ids: &mut IdSpaces) -> Vec<Step> {
         let ops = self.instance.end_tail(id);
