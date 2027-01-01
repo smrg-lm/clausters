@@ -229,6 +229,16 @@ partial redraw leaves) is said in the report, not taken as checked.
   editor")*. For later, not scheduled. The color first, then the completion;
   who sends an evaluated file is decided before the third part.
 
+- ⬜ **`G81`: the monitors of the server, made again**
+  *(`crates/clausters-gui/PLAN.md`, "G81-G82: what is watched and what is
+  printed")*. The node tree first, then the phase and the correlation meter,
+  as panels `clausters-editor` and the applications show; each replaces the old
+  element and its example.
+
+- ⬜ **`G82`: a value printed in the post window is laid out and folds**
+  *(the same section)*. By its indentation, with nothing asked of the session.
+  Independent of `G81`.
+
 - ⬜ **From a performance to a page, the `Q` track**
   *(`crates/clausters-notate/PLAN.md`)*. A module of its own: beats,
   quantization, meter, voices and spelling as separate operations, today's

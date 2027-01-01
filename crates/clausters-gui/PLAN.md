@@ -1350,6 +1350,80 @@ is not scheduled.
   server, and one that does not compile says where. The editor's manual says
   all of it, and the third-party notices carry what is shipped.
 
+## G81-G82: what is watched and what is printed
+
+Builds on the text of the WS track (the `code`, `post` and `docs` elements and
+the dock they stand in) and on the measured layers of the signal views, both in
+[`docs/history/plans/gui.md`](../../docs/history/plans/gui.md).
+
+- ⬜ **`G81`: the monitors of the server, made again** *(the user,
+  2027-01-01)*. Two elements that watch what sounds, older than what the
+  applications are made of now, are written anew so that `clausters-editor`
+  and the applications can show them in a panel of their dock. Each replaces
+  the old one in the commit that lands it, with its example.
+
+  - ⬜ **`G81.1`: the node tree.** `nodes` (`host/elements/nodes.rs`,
+    `host/graphics/nodetree.rs`) draws the whole tree as indented lines of
+    text, one under the other with almost no room between them, and answers no
+    hand: it has no scroll, no selection, no folding and no copy. It was
+    written before the text of the code editor, and is made again on what that
+    left: rows measured by the font, only the ones seen drawn, the scroll bar
+    and the wheel, a selection that is copied, the keys.
+    To settle:
+    - what a row says: the id, the name, whether it runs, its controls on the
+      same row or under it, folded;
+    - a group folded, and whether the fold is kept while the tree changes
+      under it;
+    - what a hand may do beyond reading. The server's plan has "A node's
+      generic editor carries the node's own verbs", which decides who frees,
+      pauses or sets a node from a view;
+    - how it follows the server. Today the tree is asked for again by period;
+      a settled server should cost nothing, and the node notifications say
+      when something changed.
+  - ⬜ **`G81.2`: the phase and the correlation meter.** They are one element
+    today, `phasescope` (`host/graphics/signal/phasescope.rs`): the stereo
+    field with a strip under it, whose figure is written over the edge of its
+    own bar and reads badly. What an application needs of them is a monitor
+    beside a level meter, at a strip's width as well as in a panel.
+    To settle: whether they part into two elements, the field and the meter,
+    or stay one that drops the field where it has no room; the meter's scale,
+    its figure and its hold, looked up in how such meters are drawn rather
+    than invented; and where the applications show it, the master's strip and
+    the audio editor's monitors among them.
+
+  **Acceptance:** both are panels of `clausters-editor` and of an application,
+  in the window and in the page; a tree of hundreds of nodes scrolls and costs
+  what is seen of it; the meter reads at the width of a strip; the old drawing
+  is gone; and the examples that show them, `views/monitors` and
+  `views/scopes`, are written again or replaced, in both clients.
+
+- ⬜ **`G82`: a value printed in the post window is laid out and folds** *(the
+  user, 2027-01-01)*. An evaluation answers its value as one line of text
+  (`repr` in `crates/clausters-editor/python/driver.py`, `show` in the page's
+  `session-worker.ts`), so a dictionary, a list of events or a def is a
+  paragraph nobody reads. It is shown as a browser's console shows an object:
+  one line with its beginning, which opens to one row for each thing it holds,
+  each of them folded in turn.
+
+  **The implementation is simple, and that binds it.** The session writes the
+  value laid out over lines and indented, by what its language has for it
+  (`pprint`, the page's own `show`), and the `post` element folds a result by
+  its indentation. It learns no object, asks the session nothing when a row is
+  opened, and is the same for both languages; a copy gives the text whole.
+  To settle:
+  - how much of a large value is written, since what is folded has been sent;
+  - what is printed rather than answered: `console.log` is given the object,
+    `print` gives its text, and a `print` left as its program wrote it may be
+    the right answer;
+  - what of a value of the client's own (a def, a pattern, a sequence) is
+    worth laying out, which its `repr` decides and not the post window.
+
+  **Acceptance:** a nested value evaluated in the editor and in the page is
+  one line that opens by a click and by a key, at each level; a short one is
+  one line as today; the lines kept and the cost of a long output do not
+  change; the editor's manual says it, and `panels/code` shows it in both
+  clients.
+
 ## Definition of done (per milestone)
 
 Following the project rule: code + tests, a clear commit message (the record of *what* shipped) and this file's checkbox updated; developer/user docs where the feature touches them; a commented example when the feature is user-facing — the example is also how new human-visible behavior gets checked by eye; and a `docs/decisions.md` note only when a choice has non-obvious context.
