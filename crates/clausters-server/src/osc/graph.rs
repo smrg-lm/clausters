@@ -276,7 +276,14 @@ fn on_cycle(before: &[bool], placed: &[bool]) -> Option<Vec<usize>> {
 /// released, or the earliest of them all where every one waits for more: its
 /// units keep their current relative order, and what comes after a cycle
 /// stays after it.
-pub fn stable_topo_sort(units: &[(i32, BusUsage)]) -> Vec<i32> {
+///
+/// **With `side_by_side`, of the ready units the one the fewest stand before**
+/// is picked, and the earliest of those: everything that waits for nothing,
+/// then all that waits for that alone, and so on. A parallel group cuts its
+/// children into stages where one waits for another, in their order, so this
+/// is the order with the fewest stages: any other ends a stage early and runs
+/// apart what could have run together.
+pub fn stable_topo_sort(units: &[(i32, BusUsage)], side_by_side: bool) -> Vec<i32> {
     let n = units.len();
     let mut before = vec![false; n * n];
     let edge = |i: usize, j: usize| i * n + j;
@@ -313,10 +320,16 @@ pub fn stable_topo_sort(units: &[(i32, BusUsage)]) -> Vec<i32> {
         })
     };
     let mut placed = vec![false; n];
+    // how many stand before each, one waiting for the next
+    let mut depth = vec![0usize; n];
     let mut out = Vec::with_capacity(n);
     for _ in 0..n {
-        let pick = (0..n)
-            .find(|&i| !placed[i] && indegree[i] == 0)
+        let mut ready = (0..n).filter(|&i| !placed[i] && indegree[i] == 0);
+        let pick = match side_by_side {
+            true => ready.min_by_key(|&i| depth[i]),
+            false => ready.next(),
+        };
+        let pick = pick
             .or_else(|| {
                 let cycle = on_cycle(&before, &placed)?;
                 let late = cycle.iter().find(|&&i| !due(&placed, i));
@@ -328,6 +341,7 @@ pub fn stable_topo_sort(units: &[(i32, BusUsage)]) -> Vec<i32> {
         for j in 0..n {
             if before[pick * n + j] && !placed[j] && indegree[j] > 0 {
                 indegree[j] -= 1;
+                depth[j] = depth[j].max(depth[pick] + 1);
             }
         }
     }
@@ -980,7 +994,7 @@ impl TreeMirror {
             return None;
         }
         let units: Vec<(i32, BusUsage)> = children.iter().map(|&c| (c, self.usage_of(c))).collect();
-        let desired = stable_topo_sort(&units);
+        let desired = stable_topo_sort(&units, self.is_parallel_group(group));
         (desired != children).then_some(desired)
     }
 
@@ -1132,19 +1146,42 @@ mod tests {
             unit(3, &[30], &[], &[40]),
             unit(4, &[], &[40], &[10]),
         ];
-        let order = stable_topo_sort(&units);
+        let order = stable_topo_sort(&units, false);
         assert_eq!(order, [2, 5, 3, 4, 1]);
         let again: Vec<(i32, BusUsage)> = (order.iter())
             .map(|id| units.iter().find(|u| u.0 == *id).unwrap().clone())
             .collect();
-        assert_eq!(stable_topo_sort(&again), order);
+        assert_eq!(stable_topo_sort(&again, false), order);
         // where no read hears it late, the units keep their order
         let inserts = [
             unit(7, &[1], &[], &[2]),
             unit(8, &[1], &[], &[1]),
             unit(9, &[1], &[], &[1]),
         ];
-        assert_eq!(stable_topo_sort(&inserts), [8, 9, 7]);
+        assert_eq!(stable_topo_sort(&inserts, false), [8, 9, 7]);
+    }
+
+    /// **A parallel group runs together all that can be**: tracks, the sums
+    /// two groups of them go into, and what each of those goes into, by how
+    /// many wait for how many and not by where each was made.
+    #[test]
+    fn a_parallel_group_is_sorted_by_what_waits() {
+        // two tracks into a group each (11, 12), both into another (20)
+        let units = [
+            unit(1, &[], &[], &[31]),
+            unit(11, &[31], &[], &[41]),
+            unit(2, &[], &[], &[32]),
+            unit(20, &[41, 42], &[], &[50]),
+            unit(12, &[32], &[], &[42]),
+            unit(3, &[], &[], &[33]),
+        ];
+        assert_eq!(stable_topo_sort(&units, false), [1, 11, 2, 12, 20, 3]);
+        let order = stable_topo_sort(&units, true);
+        assert_eq!(order, [1, 2, 3, 11, 12, 20]);
+        let again: Vec<(i32, BusUsage)> = (order.iter())
+            .map(|id| units.iter().find(|u| u.0 == *id).unwrap().clone())
+            .collect();
+        assert_eq!(stable_topo_sort(&again, true), order);
     }
 
     #[test]

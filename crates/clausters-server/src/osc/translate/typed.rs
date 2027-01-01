@@ -144,7 +144,8 @@ impl CmdTranslator {
     }
 
     /// **Runs group `id`'s children side by side**, in stages, or in their
-    /// order: `/group_parallel`, typed.
+    /// order: `/group_parallel`, typed. An auto-sorted group is sorted again,
+    /// into the fewest stages.
     pub fn parallel_group(
         &mut self,
         id: i32,
@@ -153,6 +154,7 @@ impl CmdTranslator {
     ) -> Result<(), String> {
         self.mirror.set_parallel(id, parallel)?;
         cmds.push(Cmd::SetGroupParallel { id, parallel });
+        self.resort_from(Some(id), cmds);
         Ok(())
     }
 
