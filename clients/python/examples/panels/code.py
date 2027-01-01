@@ -1,63 +1,33 @@
 #!/usr/bin/env python3
-"""An editor of code over a post window: the two halves of an editor.
+"""The parts of a code editor: the text, what it prints, and its books.
 
-A ``code`` element holds a text drawn in the monospaced face, with its line
-numbers and the line the caret is on, colored by its syntax (``language``
-names it: keywords, names, strings and comments each in a color of the
-theme, kept as you type), and edits it as a code editor does:
-click to place the caret (two clicks a word, three a line, a press on a line's
-number the whole line), drag or Shift and an arrow to select, Ctrl+X, Ctrl+C
-and Ctrl+V, Ctrl+Z to undo a run of typing at once. **Tab indents** -- a level
-at the caret, or every line selected -- and Shift+Tab takes a level off; Enter
-keeps the line's indentation and adds one after a line that opens a block, as
-``def`` does here. Tab stays in the editor: Ctrl+Tab moves on.
+Three elements, each of use by itself, that together are an editor:
 
-It types code as code is typed: a bracket or a quote brings the one that
-closes it, which you then type over, and Ctrl+/ comments the lines selected
-(again, uncomments them). Put the caret by a bracket to see its pair marked,
-and select a word to see where else it stands. **Ctrl+F** opens a bar along
-the bottom to find and replace: Enter finds the next match, Shift+Enter the
-previous, Tab goes to the replacement, and Escape closes it; F3 goes on
-finding with it closed. **Ctrl+Alt+G** goes to a line.
+- `code` holds a text, and reports what is to be run and what is to be completed;
+- `post` holds lines, of four kinds, as they arrive;
+- `docs` holds a book and opens it where it is told.
 
-**Shift+Enter** evaluates the line (or the selection) and **Ctrl+Enter** the
-block, the whole ``def`` or ``with`` under the caret, moving past it: the
-editor runs nothing, it tells whoever owns it, and here that is this script,
-which writes what it was asked to evaluate to the post window. Ctrl+. asks
-for an interrupt.
+Needs a display. Run it cell by cell (``# %%``) or whole::
 
-**Language help** is asked of the owner too: a name begun (or Ctrl+Space)
-asks for completions, which this script answers with the names the text
-already holds, so typing ``ch`` offers ``chord``; walk them with Up and Down
-and take one with Enter. A session would answer from what it holds, and
-answer ``signature`` and ``inspected`` as well (the parameters of a call,
-what a name is); this one leaves those unanswered.
-
-Under it is a ``post`` window with what a session might have printed; drag the
-divider between the two to give one more room. The editor reports when its
-text stops being the one last saved (``"dirty"``), printed here, and marking
-it saved again is one set.
-
-This file is organized as ``# %%`` cells (the VS Code / Jupyter convention) and
-**runs out of the box**. Install once, from the repo root::
-
-    python -m venv .venv
-    .venv/bin/pip install -e ./clients/python      # bundles the GUI binary
-
-Run it cell by cell (Shift+Enter), or as a plain script --
-``python clients/python/examples/panels/code.py``. No audio server is
-involved, so this boots only the GUI host. Needs a display and a GPU adapter.
+    python clients/python/examples/panels/code.py
 """
 
 # %%
 import re
 import sys
 
-from clausters.gui import GuiHost, code, post, view
+from clausters import Session
+from clausters.gui import code, docs, post, view
+
+session = Session.live().activate()
+session.gui()
 
 # %% [markdown]
-# ## The code, and the post under it
-# A window split in two: the editor takes two thirds.
+# ## A text and what it prints
+# Ctrl+Enter in the text reports the cell or the lines selected, and it is the
+# program that runs them: here it only says them back. What is printed is `set` on
+# the post window by its kind, and is added to what is there: `out`, `result`, `err`
+# and `info`.
 
 # %%
 TEXT = '''from clausters import Session
@@ -74,65 +44,96 @@ with Session() as s:
         s.synth("default", note=note)
 '''
 
-host = GuiHost().boot()
-win = view(
-    code(TEXT, language="python", name="code", weight=2.0),
-    post(name="post", weight=1.0),
-    split=True, title="code", w=720, h=520,
-).open(host=host)
-editor = win["code"]
-out = win["post"]
+main = view(
+    code(TEXT, language="python", name="code", weight=2.0), post(name="post", weight=1.0),
+    split=True, title="Code", w=720, h=480).open()
+editor, output = main["code"], main["post"]
+
+output.set(info="session started\n")
+output.set(out="counting: ")
+output.set(out="1 2 3\n")
+output.set(result="42")
+output.set(err="Traceback (most recent call last):\n  ValueError: not a number\n")
 
 # %% [markdown]
-# ## What a session printed
-# Written to the post window as a session would: a notice, output, a result.
+# ## What it asks
+# `complete` comes as a word is typed, with the text and where the caret is, and is
+# answered with a list. Here it has the names the text already holds. `saved` takes
+# the mark of a changed text away.
 
 # %%
-out.set(info="session started\n")
-out.set(out="[60, 64, 67]\n")
-out.set(result="None")
-
-# %% [markdown]
-# ## Evaluated, completed, edited, and saved
-# The editor asks to evaluate a line or a block; a session would run it, and
-# this writes it to the post. It asks for completions, answered here from the
-# names in the text. It also says when its text is no longer the one saved;
-# type in it to see the event, and mark it saved with one set.
-
-# %%
-def completions(source, line, column):
-    """The names the text holds that start with the word before the caret."""
+def completions(source: str, line: int, column: int) -> list:
+    """The names the text has that begin as the word at the caret does."""
     typed = re.search(r"\w*$", source.split("\n")[line - 1][:column]).group()
     names = sorted(set(re.findall(r"[A-Za-z_]\w*", source)) - {typed})
-    return [{"name": n, "kind": "name", "typed": len(typed)}
-            for n in names if n.startswith(typed)]
+    return [{"name": name, "kind": "name", "typed": len(typed)}
+            for name in names if name.startswith(typed)]
 
 
-def on_code(tag, *payload):
+def on_code(tag, *payload) -> None:
+    """Answer the editor: run what it says, or complete a name."""
     if tag == "evaluate":
         source, line = payload
-        out.set(info=f"evaluate, from line {line}\n")
-        out.set(out=source + "\n")
+        output.set(info=f"to run, from line {line}:\n")
+        output.set(out=source + "\n")
     elif tag == "complete":
         source, line, column, _explicit = payload
         editor.set(completions=completions(source, line, column))
-    else:
-        print("code", tag, *payload)
 
 
 editor.on_event(on_code)
+on_code("evaluate", "chord(60, 4, 3)", 11)
+print([found["name"] for found in completions(TEXT + "no", TEXT.count("\n") + 1, 2)])
 editor.set(saved=1)
 
 # %% [markdown]
-# ## Keep it open
-# Close the window to end the run.
+# ## A book
+# The books are a table of contents and their pages in Markdown. `help` opens the
+# one that has a heading with that name, which is how an editor asks for a word.
+
+# %%
+BOOKS = [{"prefix": "", "title": "A small book", "parts": [{"title": None, "chapters": [
+    {"title": "Getting started", "path": "start.md", "children": [
+        {"title": "Buffers", "path": "buffers.md", "children": []}]}]}]}]
+PAGES = {
+    "start.md": """# Getting started
+
+A **session** boots a server and plays *what you write*. Read about
+[buffers](buffers.md#reading) next.
+
+1. Boot it
+2. Play a note
+
+| Verb | What it does |
+|---|---|
+| `boot` | starts the server |
+| `quit` | stops it |
+
+> A quote reads quieter than the text around it.
+""",
+    "buffers.md": """# Buffers
+
+A buffer holds samples.
+
+## Reading
+
+Read a file into one:
+
+```python
+from clausters import Buffer
+b = Buffer.read("a.wav")  # the whole file
+print(b.frames)
+```
+""",
+}
+
+book = view(docs(books=BOOKS, documents=PAGES, name="docs"), title="Docs", w=560, h=420).open()
+book["docs"].on_event(print)
+book["docs"].set(help={"name": "Reading"})
 
 # %%
 if __name__ == "__main__" and not hasattr(sys, "ps1"):
-    try:
-        win.wait()
-    finally:
-        print(editor.query().props["text"])
-        host.stop()
+    main.wait()
+    session.close()
 else:
-    print("the editor is up - win.wait(10) to hold it, host.stop() to end")
+    print("up - type in the text; session.close() to end")

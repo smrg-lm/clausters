@@ -19,7 +19,10 @@ const pages = readdirSync(join(root, "examples"), { recursive: true })
 
 // What `document.getElementById` answers is any element to the checker, and a
 // page reads the button or the slider it wrote: not what this looks for.
-const DOM = /^TS2339: .* does not exist on type '(HTML)?(Element|EventTarget)'/;
+// Nor is the detail of an event an element of its own sends, or the module of a
+// bundle a page imports, which is written when its authoring script runs.
+const DOM = /^TS2339: .* does not exist on type '(HTML)?(Element|EventTarget|Event)'/;
+const AUTHORED = /^TS(2882|2307): .*'(\.\.\/)+out\//;
 
 // The scripts go to a tree with the shape of examples/, beside it, so that an
 // import by a relative path means what it means in the page, and each keeps the
@@ -49,7 +52,7 @@ try {
         ["--pretty", "false", "-p", tree], { encoding: "utf8", cwd: tree });
     for (const line of stdout.split("\n")) {
         const at = line.match(/^(.*\.html)\.\d+\.js\((\d+),\d+\): error (.*)$/);
-        if (!at || DOM.test(at[3])) continue;
+        if (!at || DOM.test(at[3]) || AUTHORED.test(at[3])) continue;
         faults++;
         console.log(`examples/${at[1]}:${at[2]}: ${at[3]}`);
     }

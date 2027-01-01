@@ -1,6 +1,6 @@
 # GUI rendering and interaction procedure
 
-Use a display/GPU and a reserved machine. Record the measured host binary/hash, GPU/driver/backend, native or browser shell, browser version/flags, font, antialiasing, refresh rate, physical viewport and logical scale. Use the revision's existing view example (for example clients/python/examples/views/window.py) from the isolated source, with explicit native-artifact overrides. Provision any client prerequisites in an independent environment; do not use the maintainer's editable installation.
+Use a display/GPU and a reserved machine. Record the measured host binary/hash, GPU/driver/backend, native or browser shell, browser version/flags, font, antialiasing, refresh rate, physical viewport and logical scale. Use the revision's existing view example (for example clients/python/examples/panels/controls.py) from the isolated source, with explicit native-artifact overrides. Provision any client prerequisites in an independent environment; do not use the maintainer's editable installation.
 
 1. Fix a 1280x720 physical viewport at scale 1 for the initial series when supported; record actual values or a revised profile if unsupported. Use one window and a deterministic waveform fixture. Save screenshots for each series.
 2. Warm up 10 seconds, then collect three 60-second idle trials without interaction. Record process CPU/RSS, redraws and available frame/presentation counters. Report unavailable counters explicitly. A CPU/RSS sampler is supplied in scripts/sample_process.py; it does not measure GPU/frame latency.

@@ -3,399 +3,246 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>clausters: every element of chrome, one window</title>
+    <title>clausters: the window of an application</title>
     <link rel="icon" href="data:," />
-    <style>
-      html, body { margin: 0; min-height: 100%; background: #0d0d12;
-                   color: #dddddd; font-family: system-ui, sans-serif; }
-      main { padding: 16px; display: flex; flex-direction: column; gap: 12px;
-             align-items: flex-start; max-width: 60rem; }
-      #note { font-size: 13px; line-height: 1.5; }
-      button { font: inherit; padding: 4px 10px; }
-      pre { background: #1a1a22; padding: 8px 12px; font-size: 12px;
-            white-space: pre-wrap; align-self: stretch; max-height: 14rem;
-            overflow-y: auto; }
-      #win { width: 900px; max-width: 100%; height: 620px; }
-    </style>
   </head>
   <body>
-    <main>
-      <div id="note">An application's face: every element of chrome, in one
-window.
-
-A work surface is the middle of a window and the rest of it is <b>chrome</b>:
-the menus that name what can be done, the tools that do it, the tabs and
-dividers that say how the room is shared, the dialog that asks before something
-is lost. This window holds one of each, laid out the way an application lays
-them out: a <b>menu bar</b> along the top (the window's own <code>menu</code>,
-with actions, a check, a group where one of several is on, a submenu and a
-disabled entry); a <b>toolbar</b> of flat buttons whose faces are glyphs, split
-into groups, with a spring and a button that opens a menu of its own; a
-<b>split</b> row whose divider you drag; a sidebar of <b>sections</b> that fold
-on their title strips; <b>tabs</b> over five pages -- one choice in each of its
-six views, the controls with their other looks, a plane with <b>scroll
-bars</b>, a <b>pager</b>, and rows of data: a <b>table</b> whose order is the
-page's and a <b>tree</b>; a <b>context menu</b> on the pages (the secondary
-button) and a <b>tip</b> on every tool; and a <b>dialog</b>, opened by
-<code>Info &gt; About</code> and closed by freeing it, and a <b>file dialog</b> in
-another, opened by <code>File &gt; Open</code> and <code>File &gt; Save as</code>: the
-host lists the folders itself -- the page's own storage here, the disk in the
-script -- shows where it is as a bar of folders (Ctrl+L types the path), and a
-save over a file that exists asks before it replaces it; and <b>keys</b>
-for the bar's verbs, shown beside its entries: F1 is <code>About</code>, Ctrl+O
-is <code>Open</code>, and M is a verb no menu names.
-
-It also shows what they share. Every control takes the focus: Tab walks them,
-Space or Enter presses, the arrows step. A text field edits like every text
-field: a double click selects a word, a triple its line, the secondary button
-opens Cut, Copy, Paste, Delete and Select all, and the middle button pastes the
-last selection at the pointer -- which in a page is the host's own clipboard,
-so a copy here does not leave the page. A press on a title of the bar opens
-its list and the arrows walk it; Escape closes it. And nothing here keeps state
-for the page: a folded section, a moved divider and a checked entry are props
-the host reports when a hand changes them -- the lines this prints.</div>
-
-      <button id="run">open the window</button>
-      <div id="win"></div>
-      <pre id="log"></pre>
-    </main>
-
     <!--
-      The web sibling of clients/python/examples/panels/chrome.py, call for
-      call: the same menus, the same toolbar, sidebar, pages and window, the
-      same handlers, and the same dialog defined into the same holder.
+      The web twin of clients/python/examples/panels/chrome.py, call for call.
 
-      Two differences, both the platform's. The script boots a windowed
-      `clausters-gui` process and its window is an OS window; here the host is
-      the wasm one in this tab and the view draws into an element the document
-      places. And nothing is held open: the page already has an event loop, so
-      the script's `win.wait()` has no counterpart, and the handlers simply
-      fire.
-
-      Serve clients/web (the package root) and open /examples/panels/chrome.html.
-      Build it first: ./build.sh
+      Build the package (./build.sh), serve clients/web and open
+      /examples/panels/chrome.html.
     -->
     <script type="module">
-      import { GuiHost, gui } from "../../dist/index.js";
-      import { loadCore } from "../../dist/page.js";
+      import { Session } from "../../dist/index.js";
+      import {
+        ICON, button, choice, dialog, entry, fileDialog, files, knob, label, layout, menu, number, pager,
+        panel, param, progress, row, scroll, separator, slider, table, tabs, text, toggle, toolbar, view,
+      } from "../../dist/gui/index.js";
+      import { opfs } from "../../dist/page.js";
+      import { cell, page, stage } from "../cells.js";
 
-      // The one line the script has no counterpart for: the numeric core is
-      // wasm here and is fetched on demand, so a page that boots a host of
-      // its own -- with no `Session` bringing the core along -- asks for it
-      // first. In Python the same code is already in the process.
-      await loadCore();
+      page("The window of an application: menus, tools, pages, dialogs and a folder", `
+      <p>What is around the work in an application, each made of data:</p>
+      <ul>
+      <li>a menu bar, a toolbar and a menu on the right button, all of them names of verbs;</li>
+      <li>a side panel whose sections fold, behind a divider; pages with tabs;</li>
+      <li>choices, tables, a tree, a list that scrolls, pages turned;</li>
+      <li>dialogs: one that asks, and the ones that open and save a file;</li>
+      <li>a folder, with what can be done to its files.</li>
+      </ul>`, { isolated: true });
 
-      const $ = (id) => document.getElementById(id);
-      const log = (line) => {
-        $("log").textContent += line + "\n";
-        $("log").scrollTop = $("log").scrollHeight;
-      };
+      const TAKES = [["kick", "0.4 s"], ["snare", "0.3 s"], ["pad", "8.0 s"], ["voice", "2.1 s"]];
+      let gui = null, bar = null, tools = null, side = null, pages = null, main = null;
 
-      // The options every view of the one choice is drawn over.
-      const WAVES = ["sine", "saw", "square", "noise"];
+      cell("Menus and tools", `
+      <p>An entry is a label and the name of what it does, its <b>verb</b>. One can have a mark,
+      belong to a group of which one is chosen, or be out of reach. A key is given to a verb,
+      not to an entry, and the menus write it beside each.</p>`,
+      async () => {
+        const session = (await Session.embed()).activate();
+        gui = await session.gui();
 
-      // The rows of the data page's table: a take's name, its length, its rate.
-      const TAKES = [["kick", "0.4 s", "48 kHz"], ["snare", "0.3 s", "48 kHz"],
-                     ["pad", "8.0 s", "44.1 kHz"], ["voice", "2.1 s", "48 kHz"]];
+        bar = menu(
+          entry("File", undefined, { menu: menu(
+            entry("Open", "open"), entry("Save as", "save_as"),
+            entry("Recent", undefined, { menu: menu("take 1.wav", "take 2.wav") }), "-",
+            entry("Export", "export", { enabled: false }), "-", entry("Quit", "quit")) }),
+          entry("View", undefined, { menu: menu(
+            entry("Waveform", "view wave", { group: "view", checked: true }),
+            entry("Spectrogram", "view spectrum", { group: "view" }), "-",
+            entry("Rulers", "rulers", { checked: true })) }),
+          entry("Info", undefined, { menu: menu(entry("About", "about")) }));
+        gui.keys({ open: "Ctrl+O", about: "F1" });
 
-      async function run() {
-        $("run").disabled = true;
-        const host = await new GuiHost().boot();
-        const { ICON } = gui;
+        tools = toolbar({ margin: 2, gap: 2 },
+          button({ name: "play", icon: ICON.play, flat: true, tip: "Play from the cursor" }),
+          button({ name: "stop", icon: ICON.stop, flat: true, tip: "Stop" }),
+          separator(),
+          toggle({ name: "loop", label: "loop", icon: ICON.loop, view: "button", tip: "Loop the selection" }),
+          separator({ weight: 1.0, line: false }),
+          button({ name: "more", label: "tools", icon: ICON.menu, flat: true,
+            menu: menu("Split", "Join", "-", entry("Quantize", "quantize")),
+            tip: "A button that opens a menu" }));
+      });
 
-        // ---- the menus ----
-        // A menu is a **tree of entries** and the value of a prop, not a
-        // widget: it opens over the window, so nothing lays it out.
-        // `entry(label, verb)` is an action; `checked` makes it a check,
-        // `group` one of several, `menu` a submenu, and "-" is a separator.
-        // What a pick reports is the **verb**.
-        const bar = gui.menu(
-          gui.entry("File", undefined, { menu: gui.menu(
-            gui.entry("New", "new"),
-            gui.entry("Open", "open"),
-            gui.entry("Save as", "save_as"),
-            gui.entry("Recent", undefined,
-                      { menu: gui.menu("take 1.wav", "take 2.wav", "take 3.wav") }),
-            "-",
-            gui.entry("Export", "export", { enabled: false }),
-            "-",
-            gui.entry("Quit", "quit")) }),
-          gui.entry("Edit", undefined, { menu: gui.menu(
-            gui.entry("Undo", "undo", { icon: ICON.left }),
-            gui.entry("Redo", "redo", { icon: ICON.right, enabled: false }),
-            "-",
-            gui.entry("Loop", "loop", { checked: false })) }),
-          gui.entry("View", undefined, { menu: gui.menu(
-            gui.entry("Waveform", "view wave", { group: "view", checked: true }),
-            gui.entry("Spectrogram", "view spectrum", { group: "view" }),
-            "-",
-            gui.entry("Rulers", "rulers", { checked: true })) }),
-          gui.entry("Info", undefined, { menu: gui.menu(gui.entry("About", "about")) }));
+      cell("The side and the pages", `
+      <p>A panel with a <code>title</code> folds if it says whether it is
+      <code>collapsed</code>. A choice has several faces over one meaning: a list, tabs, radio
+      buttons, a segmented button. A table asks to be ordered when a title is pressed, and the
+      program orders it. A disabled panel disables what is in it.</p>`,
+      async () => {
+        const WAVES = ["sine", "saw", "square", "noise"];
 
-        // What the secondary button opens over the pages.
-        const onPages = gui.menu(gui.entry("Copy", "copy"), gui.entry("Paste", "paste"),
-                                 "-", gui.entry("Reset the page", "reset"));
+        side = panel({ flow: "col", w: 200.0 },
+          panel({ title: "Filter", collapsed: false, frame: true, hug: true },
+            knob({ label: "cutoff", min: 20.0, max: 20000.0, value: 800.0, curve: 4.0 }),
+            slider({ label: "res", value: 0.3 })),
+          panel({ title: "Output", collapsed: true, frame: true, hug: true },
+            number({ label: "gain", min: -24.0, max: 24.0, value: 0.0, step: 1.0, stepper: true }),
+            toggle({ label: "mute", view: "switch" })));
 
-        // ---- the keys ----
-        // A key performs a **verb**, and which key is the host's key table,
-        // not the window's: a user sets it in `[gui.keys]`, and a page sets
-        // the same table with `keys`. A key bound to a verb an entry of the bar
-        // reports *is* that entry -- it reports the entry's pick, and a
-        // disabled entry's key does nothing -- and the bar shows the key
-        // beside the label (the defaults have put Ctrl+Z beside Undo already).
-        // A verb no menu names is reported bare, from the window: that is how
-        // a window with no menu at all has commands. A field that holds the
-        // focus types the letter instead.
-        host.keys({ open: "Ctrl+O", about: "F1", mark: "M" });
-
-        // ---- the toolbar ----
-        // A row as tall as its tools. The buttons are `flat` -- no box until
-        // the pointer is over one -- and their faces are **glyphs**: there are
-        // no icons in the host and there are fonts, so `icon` is a character,
-        // and `ICON` names the ones the host's own face draws. A `separator`
-        // splits the groups, and one with a `weight` is the spring that sends
-        // what follows to the far edge.
-        const tools = gui.toolbar(
-          { margin: 2, gap: 2 },
-          gui.button({ name: "play", icon: ICON.play, flat: true,
-                       tip: "Play from the cursor" }),
-          gui.button({ name: "pause", icon: ICON.pause, flat: true, tip: "Pause" }),
-          gui.button({ name: "stop", icon: ICON.stop, flat: true, tip: "Stop" }),
-          gui.button({ name: "record", icon: ICON.record, flat: true,
-                       tip: "Record a take" }),
-          gui.separator(),
-          gui.toggle({ name: "loop", label: "loop", icon: ICON.loop, view: "button",
-                       tip: "Loop the selection" }),
-          gui.separator({ weight: 1.0, line: false }),
-          gui.button({ name: "more", label: "tools", icon: ICON.menu, flat: true,
-                       menu: gui.menu("Split", "Join", "-",
-                                      gui.entry("Quantize", "quantize")),
-                       tip: "A button that opens a menu" }));
-
-        // ---- the sidebar: sections that fold ----
-        // A `panel` with a `title` is a group, and one that also says
-        // `collapsed` is a **section**: a press on its title strip folds it to
-        // the strip and unfolds it. The second one starts folded.
-        const sidebar = gui.panel(
-          { flow: "col", w: 220.0, name: "sidebar" },
-          gui.panel(
-            { title: "Filter", collapsed: false, frame: true, hug: true, name: "filter" },
-            gui.knob({ name: "cutoff", label: "cutoff", min: 20.0, max: 20000.0,
-                       value: 800.0, curve: 4.0 }),
-            gui.slider({ name: "res", label: "res", min: 0.0, max: 1.0, value: 0.3 })),
-          gui.panel(
-            { title: "Output", collapsed: true, frame: true, hug: true, name: "output" },
-            gui.number({ name: "gain", label: "gain", min: -24.0, max: 24.0, value: 0.0,
-                         step: 1.0, stepper: true }),
-            gui.toggle({ name: "mute", label: "mute", view: "switch" })),
-          gui.label("drag the divider ->", { weight: 1.0 }));
-
-        // ---- one choice, six views ----
-        // A combobox, a radio group, a segmented control, tabs, a pager and a
-        // list hold the same thing -- some options and which one is current --
-        // so they are **one element** and `view` is the picture. The value is
-        // the index in all of them.
-        const choices = gui.panel(
-          { flow: "row" },
-          gui.panel(
-            { flow: "col" },
-            gui.choice(WAVES, { name: "combo", label: "combo" }),
-            gui.choice(WAVES, { name: "segmented", label: "segmented",
-                                view: "segmented" }),
-            gui.choice(WAVES, { name: "strip", label: "tabs", view: "tabs" }),
-            gui.choice(WAVES, { name: "steps", label: "pager", view: "pager" })),
-          gui.choice(WAVES, { name: "radio", label: "radio", view: "radio" }),
-          gui.choice(WAVES, { name: "rows", label: "list", view: "list" }));
-
-        // ---- the controls, in their other looks ----
-        // A toggle is a box, a switch or a button that stays pressed. A number
-        // grows a **stepper**. A `progress` bar shows a fraction -- here the
-        // slider's, since both name one `param`, with no id and no round trip
-        // through this page -- or, given no value, says "working" without
-        // claiming how far. And `enabled: false` takes a widget, or a
-        // whole container, out of the hand's reach.
-        const amount = gui.param(0.4, { min: 0.0, max: 1.0 });
-        const controls = gui.panel(
-          { flow: "col" },
-          gui.panel(
-            { flow: "row", hug: true },
-            gui.toggle({ name: "check", label: "check", value: true }),
-            gui.toggle({ name: "switch", label: "switch", view: "switch" }),
-            gui.toggle({ name: "held", label: "button", view: "button" })),
-          gui.number({ name: "steps_n", label: "stepper", min: 0.0, max: 16.0,
-                       value: 4.0, step: 1.0, stepper: true }),
-          gui.slider(amount, { name: "amount", label: "amount" }),
-          gui.progress(amount, { name: "done",
-                                 label: "progress (the slider's amount)" }),
-          gui.progress(undefined, { name: "working",
-                                    label: "progress (indeterminate)" }),
-          gui.panel(
-            { flow: "row", enabled: false, title: "A disabled group", frame: true,
-              hug: true },
-            gui.button({ label: "disabled" }), gui.knob({ label: "too" }),
-            gui.toggle({ label: "and this" })),
-          gui.text({ name: "note", label: "a field",
-                     value: "Tab walks every control" }));
-
-        // ---- a plane with scroll bars, and a pager ----
-        // `bars: true` on a `scroll` draws a bar along each axis whose content
-        // is larger than the view. `pager` is `tabs` with the other strip: the
-        // same composition, a choice and a stack over one parameter.
-        const longList = gui.scroll(
-          { axis: "y", zoom: false, bars: true, name: "rows_plane" },
+        const amount = param(0.4, { min: 0.0, max: 1.0 });
+        const faces = /** @type {const} */ (["combo", "segmented", "tabs", "pager"]);
+        const choices = panel({ flow: "row" },
+          panel({ flow: "col" }, ...faces.map((face) => choice(WAVES, { label: face, view: face }))),
+          choice(WAVES, { label: "radio", view: "radio" }), choice(WAVES, { label: "list", view: "list" }));
+        const values = panel({ flow: "col" },
+          slider(amount, { label: "amount" }), progress(amount, { label: "the same, as progress" }),
+          progress(undefined, { label: "nobody knows how much" }),
+          panel({ flow: "row", enabled: false, title: "A disabled group", frame: true, hug: true },
+            button({ label: "disabled" }), toggle({ label: "and this" })),
+          text({ value: "Tab goes through the controls", label: "a field" }));
+        const data = panel({ flow: "row", split: true },
+          table({ rows: TAKES, columns: ["take", { title: "length", w: 80.0 }], sort: [0, "up"],
+            multiple: true, name: "takes" }),
+          table({ rows: [row(["drums"], { depth: 0, open: true }), row(["kick"], { depth: 1 }),
+            row(["snare"], { depth: 1 }), row(["pads"], { depth: 0, open: false }),
+            row(["warm"], { depth: 1 })] }));
+        const longList = scroll({ axis: "y", zoom: false, bars: true },
           ...Array.from({ length: 40 }, (_, n) =>
-            gui.label(`row ${n + 1} of 40`,
-                      { x: 8.0, y: 8.0 + 28.0 * n, w: 240.0, h: 24.0 })));
+            label(`row ${n + 1} of 40`, { x: 8.0, y: 8.0 + 28.0 * n, w: 240.0, h: 24.0 })));
+        const turned = pager({}, ...[1, 2, 3].map((n) => label(`page ${n}`, { align: "center" })));
 
-        const book = gui.pager(
-          {},
-          gui.label("the first page", { align: "center" }),
-          gui.label("the second page", { align: "center" }),
-          gui.label("the third page", { align: "center" }));
+        pages = tabs({ titles: ["data", "choices", "values", "a list", "turned"],
+          context: menu(entry("Copy", "copy"), entry("Paste", "paste")), weight: 1.0 },
+          data, choices, values, longList, turned);
+      });
 
-        // ---- rows of data ----
-        // A `table` is also a list and a tree: rows of cells under named
-        // columns, and a row with a `depth` sits under the less deep one
-        // above it -- a branch, with `open`, folds what is under it. Only the
-        // rows on screen are drawn. Ordering the rows is the page's: a press
-        // on a header moves the mark and asks, and the page sends the rows
-        // back in that order (below).
-        const data = gui.panel(
-          { flow: "row", split: true },
-          gui.table({ rows: TAKES, sort: [0, "up"], multiple: true, name: "takes",
-                      columns: ["take", { title: "length", w: 100.0 },
-                                { title: "rate", w: 120.0 }] }),
-          gui.table({ rows: [gui.row(["drums"], { depth: 0, open: true }),
-                             gui.row(["kick"], { depth: 1 }),
-                             gui.row(["snare"], { depth: 1 }),
-                             gui.row(["pads"], { depth: 0, open: false }),
-                             gui.row(["warm"], { depth: 1 }),
-                             gui.row(["voice"], { depth: 0 })],
-                      name: "tree" }));
-
-        const pages = gui.tabs(
-          { titles: ["choices", "controls", "scroll bars", "pager", "data"],
-            weight: 1.0, context: onPages, name: "pages" },
-          choices, controls, longList, book, data);
-
-        // ---- the window ----
-        // The bar is the window's `menu`. Under it, a `col`: the toolbar, then
-        // a `row` whose gap is a divider (`split: true`), then a holder of no
-        // height where a dialog is defined when it is wanted. The host adds
-        // its own status bar below.
-        const scene = gui.view(
-          { title: "Chrome: every element, one window", w: 900, h: 620, flow: "col",
-            margin: 0, gap: 0, menu: bar },
-          tools,
-          gui.panel({ flow: "row", split: true, weight: 1.0, name: "work" },
-                    sidebar, pages),
-          gui.layout({ h: 0.0, name: "dialogs" }));
-
-        const win = await scene.open($("win"));
-
-        // ---- what the window reports ----
-        // A menu's pick comes from the widget that carries the menu: the
-        // window for its bar, the tabs for their context menu, the tools
-        // button for its own. A folded section says `collapsed`, a divider let
-        // go of says `split` with the size it left each child.
-        const say = (who) => (...payload) => log(`${who}: ${payload}`);
-
-        for (const name of ["pages", "more", "filter", "output", "work", "loop",
-                            "combo", "radio", "segmented", "strip", "steps", "rows",
-                            "switch", "held", "steps_n", "tree"]) {
-          win.widget(name).onEvent(say(name));
-        }
-
-        // The table asks to be ordered by a column: order the rows and send them.
-        const onTakes = (tag, ...payload) => {
-          log(`takes: ${[tag, ...payload]}`);
-          if (tag === "sort") {
-            const [column, direction] = payload;
-            const ordered = [...TAKES].sort((a, b) => a[column].localeCompare(b[column]));
-            if (direction === "down") ordered.reverse();
-            win.widget("takes").set({ rows: ordered });
-          }
-        };
-
-        win.widget("takes").onEvent(onTakes);
-        for (const name of ["play", "pause", "stop", "record"]) {
-          win.widget(name).onClick(() => log(`${name}: clicked`));
-        }
-
-        // ---- the dialogs ----
-        // A dialog is a `layout` that stands over the window: it is
-        // **defined** to open and **freed** to close, and while it exists
-        // nothing behind it can be reached -- not by the pointer and not by
-        // Tab. Here `Info > About` defines one into the holder, and its button
-        // frees it -- as do Escape and the close mark at the end of its title
-        // strip, which ask the dialog to go as `"cancel"`. `File > Open`
-        // defines a `fileDialog` there instead, up from the start: the host
-        // draws it and answers everything in it (where it is, the folders, the
-        // name, the file type, the tools), and the window hears one report,
-        // what was chosen or a cancel. `File > Save as` defines one that
-        // saves: it opens with the name's stem selected, and asks before it
-        // replaces a file. The example writes nothing; it logs what it would
-        // write.
-        const about = () => {
-          const box = host.define(win.widget("dialogs").id, gui.layout(
-            { h: 0.0 },
-            gui.dialog(
-              { title: "About", flow: "col", w: 360.0, name: "box" },
-              gui.label("Every element of chrome, one window.", { align: "center" }),
-              gui.label("Nothing behind this can be reached.", { align: "center" }),
-              gui.panel(
-                { flow: "row", hug: true },
-                gui.separator({ weight: 1.0, line: false }),
-                gui.button({ name: "ok", label: "OK", w: 80.0 })))));
-          box.widget("ok").onClick(() => box.widget("box").free());
-          box.widget("box").onEvent((tag) => { if (tag === "cancel") box.widget("box").free(); });
-        };
-
-        const openFile = () => {
-          const box = host.define(win.widget("dialogs").id, gui.layout(
-            { h: 0.0 },
-            gui.fileDialog(".", { title: "Open a file", open: true, name: "chooser" })));
-
-          box.widget("chooser").onEvent((tag, ...payload) => {
-            if (tag === "chosen") {
-              const [kind, ...paths] = payload;
-              log(`open: ${paths} (${kind})`);
-            }
-            box.widget("chooser").free();
-          });
-        };
-
-        // The same, saving: the kinds it writes, the first chosen.
-        const saveFile = () => {
-          const box = host.define(win.widget("dialogs").id, gui.layout(
-            { h: 0.0 },
-            gui.fileDialog("take.wav", {
-              mode: "save", kinds: [["WAV", ["wav"]], ["FLAC", ["flac"]]],
-              open: true, name: "chooser",
-            })));
-
-          box.widget("chooser").onEvent((tag, ...payload) => {
-            if (tag === "chosen") {
-              const [kind, ...paths] = payload;
-              log(`save: ${paths} (${kind})`);
-            }
-            box.widget("chooser").free();
-          });
-        };
-
-        // The window's own events: a pick in the menu bar is one of them.
-        const onBar = (tag, ...payload) => {
-          log(`window: ${[tag, ...payload]}`);
-          if (tag === "menu" && payload[0] === "about") about();
-          else if (tag === "menu" && payload[0] === "open") openFile();
-          else if (tag === "menu" && payload[0] === "save_as") saveFile();
-          else if (tag === "menu" && payload[0] === "quit") win.close();
-        };
-
-        win.handle().onEvent(onBar);
+      // The line at the foot of the window.
+      function say(line) {
+        main.widget("status").set({ text: line });
       }
 
-      $("run").onclick = () => run().catch((e) => log(`error: ${e}`));
+      cell("The window", `
+      <p>Each part is a child of the view and the menu bar is a property of it.
+      <code>split</code> puts a divider between the children of a row. A verb picked anywhere, a
+      menu, a key or the right button, is an event of the window.</p>`,
+      async () => {
+        main = await view({ title: "An application", w: 820, h: 520, flow: "col", margin: 0, gap: 0, menu: bar },
+          tools, panel({ flow: "row", split: true, weight: 1.0 }, side, pages),
+          label("ready", { name: "status", h: 24.0 }), layout({ h: 0.0, name: "dialogs" }),
+        ).open(stage(820, 520));
+
+        // Order the takes by the column whose title was pressed.
+        function onTakes(tag, ...payload) {
+          if (tag === "sort") {
+            const [column, direction] = payload;
+            const rows = [...TAKES].sort((a, b) => a[column].localeCompare(b[column]));
+            if (direction === "down") rows.reverse();
+            main.widget("takes").set({ rows });
+          }
+        }
+
+        main.widget("takes").onEvent(onTakes);
+        main.widget("play").onClick(() => say("playing"));
+        main.widget("stop").onClick(() => say("stopped"));
+        onTakes("sort", 0, "down");
+      });
+
+      cell("Dialogs", `
+      <p>A dialog is defined into the window, over everything, and freed when it is answered:
+      what it reports is <code>cancel</code>, or the button that was pressed. The ones that open
+      and save answer with the files chosen, and do nothing to the disk.</p>`,
+      async () => {
+        // Put a dialog up, and take it away with its answer.
+        async function shown(element, name, heard) {
+          const held = await gui.define(main.widget("dialogs").id, layout({ h: 0.0 }, element));
+          held.widget(name).onEvent((tag, ...payload) => {
+            heard(tag, ...payload);
+            held.widget(name).free();
+          });
+          return held;
+        }
+
+        // Two lines and a button.
+        async function about() {
+          const held = await shown(dialog({ title: "About", flow: "col", w: 320.0, name: "about" },
+            label("Every part of a window.", { align: "center" }),
+            panel({ flow: "row", hug: true },
+              separator({ weight: 1.0, line: false }), button({ name: "ok", label: "OK", w: 80.0 }))),
+          "about", () => {});
+          held.widget("ok").onClick(() => held.widget("about").free());
+          return held;
+        }
+
+        // The kind of file chosen, and its paths.
+        function chosen(tag, ...payload) {
+          say(tag === "chosen" ? payload.join(" ") : "nothing chosen");
+        }
+
+        // What was picked in a menu, or by its key.
+        function onVerb(tag, ...payload) {
+          if (tag !== "menu") return;
+          if (payload[0] === "about") {
+            about();
+          } else if (payload[0] === "open") {
+            shown(fileDialog("out", { title: "Open a file", open: true, name: "open" }), "open", chosen);
+          } else if (payload[0] === "save_as") {
+            shown(fileDialog("take.wav", { mode: "save", kinds: [["WAV", ["wav"]], ["FLAC", ["flac"]]],
+              open: true, name: "save" }), "save", chosen);
+          } else if (payload[0] === "quit") {
+            main.close();
+          } else {
+            say(payload[0]);
+          }
+        }
+
+        main.handle().onEvent(onVerb);
+        onVerb("menu", "about");
+      });
+
+      cell("A folder", `
+      <p><code>files</code> shows a folder, and its <code>tools</code> are what a hand may do in
+      it. It reports a delete and does not do it: the program asks first, naming the file, and
+      what goes is the file it asked about, to the trash of the desktop.</p>`,
+      async () => {
+        const FOLDER = "out/files";
+        await opfs.makeDirectory(`${FOLDER}/old`);
+        for (const name of ["take 1.wav", "take 2.wav", "notes.txt", "old/kick.wav"]) {
+          await opfs.writeFile(`${FOLDER}/${name}`,
+            new TextEncoder().encode(`${name}, written by an example\n`));
+        }
+
+        const folder = await view({ title: "Files", w: 480, h: 320, flow: "col" },
+          files(FOLDER, { tools: ["new_file", "new_folder", "rename", "delete"], name: "files", weight: 1.0 }),
+          label("", { name: "says", h: 24.0 }),
+          dialog({ alert: true, open: false, flow: "col", name: "ask" },
+            toolbar({}, separator({ weight: 1.0, line: false }),
+              button({ name: "keep", label: "Cancel", variant: "outline", default: true }),
+              button({ name: "trash", label: "Delete", variant: "destructive" }))),
+        ).open(stage(480, 320));
+        let asked = "";
+
+        // Ask about one file, and remember which.
+        function ask(path) {
+          asked = path;
+          folder.widget("ask").set({ title: `Delete "${path.split("/").at(-1)}"?`,
+            description: "It goes to the trash.", open: true });
+        }
+
+        // The file that was asked about goes, or nothing does.
+        function answer(yes) {
+          const path = asked;
+          asked = "";
+          folder.widget("ask").set({ open: false });
+          if (yes && path) folder.widget("files").set({ change: { op: "remove", path } });
+        }
+
+        // What the folder says was done, or could not be.
+        function onFiles(tag, ...payload) {
+          if (tag === "delete") ask(payload[0]);
+          else if (["made", "changed", "refused"].includes(tag)) {
+            folder.widget("says").set({ text: payload.join(" ") || "done" });
+          }
+        }
+
+        folder.widget("files").onEvent(onFiles);
+        folder.widget("keep").onClick(() => answer(false));
+        folder.widget("trash").onClick(() => answer(true));
+        folder.widget("ask").onEvent(() => answer(false));
+        ask(`${FOLDER}/notes.txt`);
+      });
     </script>
   </body>
 </html>

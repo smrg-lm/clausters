@@ -12,10 +12,10 @@
 //                                                  the def frees the node itself)
 //
 // so the keyboard plays the wasm engine in the tab with zero page JS -- the
-// same posture as `examples/panels/graph-controls`, whose knobs bind
+// same posture as `examples/components/graph-controls`, whose knobs bind
 // `/node_set`s. The other mapping path (the widget unbound, the script
 // programming voices from the `"note"` events) is the Python example
-// `clients/python/examples/panels/piano.py`.
+// `clients/python/examples/panels/instrument.py`.
 //
 // **What makes it a component.** The voice publishes its envelope on a control
 // bus, and the bus is *declared* rather than picked:
@@ -60,7 +60,7 @@
 //
 //       cd clients/web && python3 -m http.server
 //
-//   and open `http://localhost:8000/examples/panels/piano/` -- `index.html`
+//   and open `http://localhost:8000/examples/components/piano/` -- `index.html`
 //   here imports the generated module, which registers the `<piano-keys>` tag;
 //   its power button boots the whole instrument in the tab.
 // - **Desktop, self-contained** (the embedded server; from `crates/clausters-gui`):
@@ -158,7 +158,7 @@ console.log("\nserve the PACKAGE ROOT (clients/web) -- not this folder -- and " 
             "open the component page:\n");
 console.log("    cd ../../..   # clients/web");
 console.log("    ./build.sh && python3 -m http.server");
-console.log("    http://localhost:8000/examples/panels/piano/\n");
+console.log("    http://localhost:8000/examples/components/piano/\n");
 console.log("or run the same bundle self-contained on the desktop " +
             "(from crates/clausters-gui):\n");
 console.log(`    cargo run --features standalone --bin clausters-gui -- ` +

@@ -43,7 +43,7 @@
       scripting client -- each instrument is a <em>bundle</em>, a small
       directory of persisted defs and one GuiDef, mounted as a custom element.
       The page loads the audio engine, the GUI host and the mount; the
-      builders that wrote these files ran once, on a laptop, in Python.</p>
+      builders that wrote these files ran once, in node.</p>
 
       <p>Press power on either instrument to start the audio for the whole
       page -- the browser wants one gesture, and one is all it takes. After
@@ -110,37 +110,37 @@
       <h2>What this is made of</h2>
 
       <p>Two directories, written by two node scripts
-      (<code>examples/panels/graph-controls/make_bundle.mjs</code> and
-      <code>examples/panels/piano/make_bundle.mjs</code>), each ending in a generated
+      (<code>examples/components/graph-controls/make_bundle.mjs</code> and
+      <code>examples/components/piano/make_bundle.mjs</code>), each ending in a generated
       <code>index.js</code> that registers its tag. This page imports those two
       modules and writes no other JavaScript at all -- the markup above is the
       whole integration.</p>
     </article>
 
     <!--
-      examples/document -- the milestone's shape: an interactive text with the
+      examples/components/document.html -- an interactive text with the
       instruments interleaved with the prose, which is also the form the
       mdBooks can embed.
 
       It writes no script of its own beyond the two imports below. Both
       bundles are the ones the other two examples author; generate them first:
 
-          node ../../panels/graph-controls/make_bundle.mjs
-          node ../../panels/piano/make_bundle.mjs
+          node ./graph-controls/make_bundle.mjs
+          node ./piano/make_bundle.mjs
 
       then serve the PACKAGE ROOT (clients/web -- never this folder; the
       generated modules import /dist/runtime.js):
 
           cd clients/web && ./build.sh && python3 -m http.server
 
-      and open http://localhost:8000/examples/editors/document/.
+      and open http://localhost:8000/examples/components/document.html.
     -->
     <!-- A generated bundle module imports the run time as the package names
          it, `clausters/runtime`; served from the checkout, that is /dist. -->
     <script type="importmap">{ "imports": { "clausters/runtime": "/dist/runtime.js" } }</script>
     <script type="module">
-      import "/examples/out/graph-controls/index.js";  // <fm-trem>
-      import "/examples/out/piano/index.js";           // <piano-keys>
+      import "../out/graph-controls/index.js";  // <fm-trem>
+      import "../out/piano/index.js";           // <piano-keys>
     </script>
   </body>
 </html>

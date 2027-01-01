@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>clausters: the program that draws</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <!--
+      The web twin of clients/python/examples/panels/hosts.py, call for call.
+
+      Build the package (./build.sh), serve clients/web and open
+      /examples/panels/hosts.html.
+    -->
+    <script type="module">
+      import { GuiHost, knob, label, slider, view } from "../../dist/gui/index.js";
+      import { loadCore, newGuiHost } from "../../dist/page.js";
+      import { cell, log, page, stage } from "../cells.js";
+
+      page("The program that draws: a host with no window, one shared, and two at once", `
+      <p>Windows are drawn by a GUI host, a program of its own that a <code>GuiHost</code> talks
+      to. A session starts one when it is asked for (<code>Session.gui</code>); here they are
+      made by hand:</p>
+      <ul>
+      <li>a host asked what it is showing;</li>
+      <li>a second program's handle on a host already running;</li>
+      <li>two hosts, each with its windows.</li>
+      </ul>`);
+
+      let owner = null, first = null;
+
+      cell("A host, asked", `
+      <p><code>boot</code> starts it. What a window holds is the host's to answer: a control by
+      its name, or the whole window.</p>`,
+      async () => {
+        await loadCore();
+        owner = await new GuiHost({ share: { index: 0, of: 2 } }).boot();
+        first = await view({ title: "The owner's", w: 360, h: 180, layout: "row" },
+          knob({ name: "cutoff", label: "cutoff", min: 20.0, max: 20000.0, value: 800.0 }),
+          slider({ name: "res", label: "res", min: 0.0, max: 1.0, value: 0.2 }),
+        ).open(stage(360, 180), { host: owner });
+        first.widget("cutoff").set({ value: 1200.0 });
+        const asked = await first.widget("cutoff").query();
+        log(asked.type, asked.props.value);
+        log("the window is a", (await owner.query(first.id)).type);
+      });
+
+      cell("The same host, from another program", `
+      <p><code>attach</code> takes a host that is running, here the one of the other handle, and
+      does not own it: <code>stop</code> lets go and leaves it there. Each handle has a share of
+      the ids, so that what one opens is never what the other did.</p>`,
+      async () => {
+        const guest = await new GuiHost({ gui: owner.instanceOf, share: { index: 1, of: 2 } })
+          .attach({ adoptAmbient: false });
+        const second = await view({ title: "The guest's", w: 360, h: 120 },
+          label("opened by the handle that came after")).open(stage(360, 120), { host: guest });
+        log("windows", first.id, "and", second.id);
+        guest.stop();
+        log("still there:", (await owner.query(first.id)).type);
+      });
+
+      cell("Two hosts", `
+      <p>Two hosts in one page, with a window each. Nothing of one is seen in the other, and the
+      ids can be the same.</p>`,
+      async () => {
+        const other = await new GuiHost({ gui: await newGuiHost() }).boot({ adoptAmbient: false });
+        const third = await view({ title: "Another host's", w: 360, h: 120 },
+          label("drawn by another host")).open(stage(360, 120), { host: other });
+        log("another host:", (await other.query(third.id)).type);
+      });
+    </script>
+  </body>
+</html>

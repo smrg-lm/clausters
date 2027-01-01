@@ -637,7 +637,7 @@ widest value. A container's floor is its children's, so a row declared
 the smallest the window can be made. Across a row, and in a grid cell, a
 widget fills the room it is given; `{{api max_w}}`/`{{api max_h}}` keep it smaller and
 `anchor` (`"center"`, `"top_left"`, …) says where it stands, while
-`{{api min_w}}`/`{{api min_h}}` raise its floor. {{alt `panels/palette` || `panels/palette.html`}} shows every standard widget
+`{{api min_w}}`/`{{api min_h}}` raise its floor. {{alt `panels/controls` || `panels/controls.html`}} shows every standard widget
 at its defaults in each layout:
 
 ```python
@@ -911,7 +911,7 @@ A focused `knob`, `slider` or `number` also **copies its value** (Ctrl+C) onto
 the host's clipboard as text and **pastes a number** (Ctrl+V), so a value
 travels between two panels, or to and from another program. Anything else on
 the clipboard is refused, and the status line says what it holds.
-{{alt `examples/panels/undo.py` || `examples/panels/undo.html`}} has two such panels side by side.
+{{alt `examples/panels/instrument.py` || `examples/panels/instrument.html`}} has such a panel beside one with no history.
 
 ## The signal element: every view of a signal
 

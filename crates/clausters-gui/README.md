@@ -32,8 +32,8 @@ cargo build --release -p clausters-gui
 ```
 
 Then drive it from a client over OSC — see
-`clients/python/examples/views/window.py` (windowed) and `skeleton.py`
-(protocol only), or the `clausters.gui` Python submodule, which builds GuiDefs
+`clients/python/examples/panels/controls.py` (its windows) and `hosts.py`
+(the host itself), or the `clausters.gui` Python submodule, which builds GuiDefs
 and launches the host for you (`Session.gui()`).
 
 > Testing through the Python launcher? The editable package's **bundled**

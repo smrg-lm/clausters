@@ -40,9 +40,7 @@ A pair is found by its path: `views/rulers.py` is `views/rulers.html`, with
 
 | Python example | Page | Why |
 |---|---|---|
-| `panels/standalone` | `panels/standalone.mjs` | the page beside it is not this example's other half: `standalone.html` is the counterpart of *running* `clausters-gui --standalone`, in a tab. Authoring a bundle is a node script's job, because a page never writes one |
 | `views/recording_mapped` | `views/recording.html` | the same three pictures, by the two data paths: the script's host **maps** the engine's memory and reads everything locally; the page's is sent the overview instead. That difference is the whole of both files, so they are one example |
-| `panels/applications` | `panels/applications.js` | both are evaluated a cell at a time in an editor, the script in the native editor and its twin in the editor's page, so the twin is a file of the page's session rather than a page of its own |
 
 ## Examples with no twin
 
@@ -52,23 +50,19 @@ one. Each row says which.
 | Example | Why |
 |---|---|
 | `basics/server_info` | half of it reads `/server_load` and `/server_profile`, whose whole content is time the server measured on itself, and an engine in a page cannot: it runs in an AudioWorklet, whose scope has no clock fine enough to time a block, so every `busy` is `null` there |
-| `panels/files` | a delete that goes to the desktop's trash, which a page's storage does not have; the same element over that storage is the **OPFS** entry of every application's File menu |
 | `views/recording` | the stress-test form of the first of `views/recording.html`'s three pictures: a take count and a follow-block off the command line, so the same file is a demonstration and a load test. The picture itself is in the pair above |
 | `views/bulk` | maps a multi-gigabyte take through the bulk cache with an mmap; a page fetches ranges instead |
 | `basics/engine.html` | booting the wasm engine in an AudioWorklet — the page's half of what `Session.embed` does for a script, with no script counterpart |
 | `basics/worker.html` | a session in a Worker on the page's engine, and ending one that hangs. A script is a process of its own already: the same separation is any script attached with `Session.live` to a server something else booted |
 | `basics/synth.html` | the smallest page there is: one def, one node, one slider. It is the web book's opening example and has no script twin by design |
-| `components/authored.html` | the `<clausters-bundle>` custom element over an authored bundle — a browser element, so there is nothing to port |
-| `components/demo.html` | as above |
+| `components/demo.html` | the `<clausters-bundle>` custom element over an authored bundle — a browser element, so there is nothing to port |
 | `components/lifecycle.html` | as above |
-| `editors/document/index.html` | the document host as a page application, with its own bundle |
-| `panels/piano/index.html` | the **other** mapping path: a bundle whose keyboard is bound to a `voice` the host instances, with no script between the key and the sound. `panels/piano.html` is the twin of `panels/piano.py`, which programs the voices from the `note` events |
-| `panels/piano/make_bundle.mjs` | the authoring half of the bundle above, the way `panels/standalone.mjs` authors its own |
-| `panels/graph-controls/index.html` | a bundle page, like `components/*`: the script side is the `make_bundle.mjs` beside it |
-| `panels/host.html` | the GUI host on a canvas in this page |
-| `panels/standalone.html` | a standalone bundle booted with no server; `panels/standalone.py` authors one, and the two are a pair the audit reads through `panels/standalone.mjs` |
-| `panels/two-hosts.html` | two hosts in one page, which is a page's shape of the two-window example |
-| `views/window.html` | opening a host window from a page, the page's half of `panels/shell.py` |
+| `components/document.html` | as above, two of them in one text |
+| `components/standalone.html` | a bundle a server hands out, booted on the package's own functions; `panels/bundle` is the pair that writes one |
+| `components/piano/index.html` | a bundle whose keyboard is bound to a `voice` the host instances, with no script between the key and the sound, and the node script that authors it. `panels/instrument` is the pair where a program makes the voices |
+| `components/graph-controls/index.html` | a bundle of a GraphDef's controls and the node script that authors it |
+| `components/piano/make_bundle.mjs` | the authoring half of its page, as `panels/bundle` is of its own |
+| `components/graph-controls/make_bundle.mjs` | the same |
 
 ## The idiom table
 
@@ -143,61 +137,35 @@ would be tearing down the thing the reader is still looking at. `close` and
 (`free`, `stop`) is named per pair, because those same verbs are ordinary work
 in the middle of an example.
 
-### `panels/oscsend`
-
-| Only in | Call | Why |
-|---|---|---|
-| python | `free` | the script's ending: it frees the synth it made before closing the session |
-
-### `panels/skeleton`
-
-| Only in | Call | Why |
-|---|---|---|
-| python | `stop` | the script's ending: it launched a headless `clausters-gui` process and stops it before exiting. The page's host is the tab |
-
 ### `panels/chrome`
 
 | Only in | Call | Why |
 |---|---|---|
-| python | `stop` | the script's ending, as in `panels/skeleton` |
-
-### `panels/code`
-
-| Only in | Call | Why |
-|---|---|---|
-| python | `query` | the script's ending: it prints the text the editor held when its window was closed. A page's window goes with the tab, and nobody is there to read it |
-| python | `stop` | the script's ending, as in `panels/skeleton` |
-
-### `panels/post`
-
-| Only in | Call | Why |
-|---|---|---|
-| python | `stop` | the script's ending, as in `panels/skeleton` |
-
-### `panels/docs`
-
-| Only in | Call | Why |
-|---|---|---|
-| python | `query` | the script's ending: where the panel was when its window was closed, as in `panels/code` |
-| python | `stop` | the script's ending, as in `panels/skeleton` |
+| python | `files` | the element that shows a folder, which the page calls too: the idiom row for the audio editor's `files` takes the page's away |
 
 ### `panels/dock`
 
 | Only in | Call | Why |
 |---|---|---|
-| python | `stop` | the script's ending, as in `panels/skeleton` |
+| python | `stop` | the script's ending: it started the host and stops it before exiting. The page's host is the tab |
 
-### `panels/stack`
-
-| Only in | Call | Why |
-|---|---|---|
-| python | `stop` | the script's ending, as in `panels/skeleton` |
-
-### `panels/workspace`
+### `panels/hosts`
 
 | Only in | Call | Why |
 |---|---|---|
-| python | `stop` | the script's ending, as in `panels/skeleton` |
+| web | `newGuiHost` | a second host in one page is an instance the page asks for; a script's is another process, which `boot` starts on another port |
+| python | `stop` ×2 | the script's ending, as in `panels/dock` |
+
+### `panels/bundle`
+
+| Only in | Call | Why |
+|---|---|---|
+| python | `files` | read in both: the idiom row for the audio editor's `files` takes the page's away |
+| python | `write` | the folder on the disk, for the program the script starts over it. A page mounts the files it holds |
+| web | `openBundle` ×2 | mounting a bundle is a browser drawing into a document: the script runs `clausters-gui --standalone` instead, a command and no call |
+| web | `startBundle` ×2 | the other half of the row above |
+| web | `freeBundle` | the other half of the row above |
+| web | `pagePools` ×4 | the ids two instances in one page share out, which a program of its own has to itself |
 
 ### `views/nodetree`
 
@@ -209,7 +177,7 @@ in the middle of an example.
 
 | Only in | Call | Why |
 |---|---|---|
-| python | `stop` | the script's ending, as in `panels/skeleton` |
+| python | `stop` | the script's ending, as in `panels/dock` |
 
 ### `views/scope`
 
@@ -221,7 +189,7 @@ in the middle of an example.
 
 | Only in | Call | Why |
 |---|---|---|
-| python | `stop` | the script's ending, as in `panels/skeleton` |
+| python | `stop` | the script's ending, as in `panels/dock` |
 
 ### `io/midi`
 
@@ -256,36 +224,12 @@ in the middle of an example.
 | python | `Server` | the refused second boot: the script boots a handle on a port that is already busy to show that `boot` will not adopt a server it did not start. A tab has no ports and each `boot` is an engine of its own, so there is no busy address to collide with |
 | python | `boot` | the other half of the row above |
 
-### `panels/bind`
-
-| Only in | Call | Why |
-|---|---|---|
-| python | `free` | the script's ending: it frees the synth the panel drove before closing the session |
-
 ### `faust/faust`
 
 | Only in | Call | Why |
 |---|---|---|
 | web | `rsub` (×3) | a number minus a signal: Python's `1.0 - x` is an operator, and TypeScript's is a method of the signal |
 | web | `rdiv` | a number over a signal, the same way |
-
-### `panels/panel`
-
-| Only in | Call | Why |
-|---|---|---|
-| python | `stop` | the script's ending, as in `panels/skeleton` |
-
-### `panels/shell`
-
-| Only in | Call | Why |
-|---|---|---|
-| python | `set` | the script's ending: it closes the gate on whatever voice is still sounding before the session goes. Closing the tab takes the engine with it |
-
-### `panels/attach`
-
-| Only in | Call | Why |
-|---|---|---|
-| python | `gui_is_up` | the launcher's probe: it asks whether a host **process** is still answering on a port after the guest handle let go. A page has neither a process nor a port -- its host is the tab, and the two windows on screen are the same answer |
 
 ### `views/loudness`
 
@@ -350,13 +294,6 @@ in the middle of an example.
 | Only in | Call | Why |
 |---|---|---|
 | web | `set` | a key of an event, written while it plays: the script assigns it (`notes.events[1]["degree"] = 4`), which is no call; TypeScript has no `__setitem__`, so the page writes `.set("degree", 4)`, which the audit reads as a node's `set` |
-
-### `panels/applications`
-
-| Only in | Call | Why |
-|---|---|---|
-| python | `embed` | audit false positive: the global `Session.live`/`Session.embed` idiom normalizes the script's live call; the twin runs in the editor page's session, a worker, where `Session.live` attaches to the page's engine, so both actually call `Session.live` |
-| web | `live` | the other half of the row above |
 
 ### `plugins/plugins`
 

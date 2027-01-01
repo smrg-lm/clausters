@@ -69,7 +69,7 @@ fi
 [ $# -gt 0 ] || exit 0
 
 # A bare name resolves as a Python example, searched through the example
-# folders (shell -> clients/python/examples/panels/shell.py); a path runs as
+# folders (chrome -> clients/python/examples/panels/chrome.py); a path runs as
 # given. The folders are what the `gui_` prefix became, so a name is unique
 # across them and the search needs no order.
 target="$1"
@@ -82,7 +82,7 @@ case "$target" in
     *.py) ;;
     *)
         echo "refresh-bin.sh: '$target' is not a Python script (expected a" >&2
-        echo "  .py path or an example name, e.g. 'shell')" >&2
+        echo "  .py path or an example name, e.g. 'chrome')" >&2
         exit 2
         ;;
 esac

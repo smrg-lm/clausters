@@ -51,20 +51,20 @@
     </main>
 
     <!--
-      examples/lifecycle -- the other half of the mount: what an element gives
+      examples/components/lifecycle.html -- the other half of the mount: what an element gives
       back when it leaves the document.
 
       What it shows: components created and removed from script
       (`document.createElement` / `element.remove()`), the sound and the
       drawing stopping with the element, and the page's id pools (`pagePools`)
       returning to their starting occupancy however many instances come and
-      go. The instrument is the bundle `examples/graph-controls` authors.
+      go. The instrument is the bundle `examples/components/graph-controls` authors.
 
       What it needs: a browser with a WebGL2 or WebGPU adapter, and the
       graph-controls bundle generated first (it lands in examples/out/, which
       is git-ignored -- nothing here is committed):
 
-          node ../panels/graph-controls/make_bundle.mjs
+          node ./graph-controls/make_bundle.mjs
 
       How to run it: serve the PACKAGE ROOT (clients/web -- never this folder;
       the generated module imports /dist/runtime.js):
@@ -75,10 +75,10 @@
     -->
     <!-- A generated bundle module imports the run time as the package names
          it, `clausters/runtime`; served from the checkout, that is /dist. -->
-    <script type="importmap">{ "imports": { "clausters/runtime": "/dist/runtime.js" } }</script>
+    <script type="importmap">{ "imports": { "clausters/runtime": "../../dist/runtime.js" } }</script>
     <script type="module">
-      import "/examples/out/graph-controls/index.js";   // <fm-trem>
-      import { pagePools } from "/dist/runtime.js";
+      import "../out/graph-controls/index.js";   // <fm-trem>
+      import { pagePools } from "../../dist/runtime.js";
 
       const rack = document.getElementById("rack");
       const meter = document.getElementById("meter");

@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>clausters: moving around in a window</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <!--
+      The web twin of clients/python/examples/panels/navigation.py, call for call.
+
+      Build the package (./build.sh), serve clients/web and open
+      /examples/panels/navigation.html.
+    -->
+    <script type="module">
+      import { Session, render } from "../../dist/index.js";
+      import { sine } from "../../dist/defs/index.js";
+      import {
+        button, choice, knob, label, panel, scroll, timeruler, toggle, view, waveform,
+      } from "../../dist/gui/index.js";
+      import { cell, log, page, stage } from "../cells.js";
+
+      page("Moving around in a window: planes that scroll, and what a drag does", `
+      <p>A container can show a part of something larger, and says what the pointer does in
+      it:</p>
+      <ul>
+      <li>a plane panned and zoomed, a list and a strip that only scroll;</li>
+      <li>the gestures of a time axis, and another table of them for the same view.</li>
+      </ul>`);
+
+      cell("Planes", `
+      <p>A <code>scroll</code> is a window onto its contents. On a free plane each child has its
+      place, a drag pans and the wheel zooms; <code>axis</code> and <code>zoom</code> leave it
+      only a direction to go in. Where it is looking is a property like any other, reported when
+      a hand moves it and set from here.</p>`,
+      async () => {
+        const session = (await Session.embed()).activate();
+        await session.gui();
+
+        const plane = scroll({ name: "plane", contentW: 1200.0, contentH: 900.0 },
+          ...Array.from({ length: 9 }, (_, i) => panel(
+            { layout: "col", frame: true, w: 240.0, h: 180.0,
+              x: 60.0 + (i % 3) * 360.0, y: 60.0 + Math.floor(i / 3) * 260.0 },
+            label(`node ${i + 1}`), knob({ label: "amount", value: i / 8 }))));
+        const tracks = scroll({ name: "list", layout: "col", axis: "y", zoom: false, contentH: 900.0 },
+          ...Array.from({ length: 20 }, (_, i) => toggle({ label: `track ${i + 1}` })));
+        const bars = scroll({ name: "strip", axis: "x", zoom: false, contentH: 50.0 },
+          ...Array.from({ length: 24 }, (_, i) =>
+            label(`bar ${i + 1}`, { x: i * 90.0, y: 0.0, w: 80.0, h: 40.0 })));
+
+        const planes = await view({ title: "Planes", w: 900, h: 600, layout: "col" },
+          button({ name: "reset", label: "back to the origin", h: 32.0 }),
+          panel({ layout: "row", weight: 1.0 }, plane, panel({ w: 220.0 }, tracks)),
+          panel({ h: 70.0 }, bars),
+        ).open(stage(900, 600));
+
+        // The plane where it began, at the size its contents have.
+        function reset() {
+          planes.widget("plane").set({ viewX: 0.0, viewY: 0.0, viewZoom: 1.0 });
+        }
+
+        // Where a hand left the plane.
+        function moved(tag, ...payload) {
+          if (tag === "view") log("looking at", ...payload.map((value) => Number(value).toFixed(2)));
+        }
+
+        planes.widget("plane").onEvent(moved);
+        planes.widget("reset").onClick(reset);
+        planes.widget("plane").set({ viewX: 30.0, viewY: 30.0, viewZoom: 1.2 });
+      });
+
+      cell("What a drag does", `
+      <p>It is the container's to say. On a time axis a drag selects, with Shift it pans, and a
+      press on the ruler sets the cursor. <code>gestures</code> is another table: the right
+      column has the first two exchanged, and the choice changes it while the window is open.
+      The ruler and the waveform of a column move together by <code>link</code>.</p>`,
+      async () => {
+        const take = await render(sine(sine(3.0).mul(200.0).add(660.0)).mul(sine(0.5).mul(0.4).add(0.4)),
+          { dur: 4.0, channels: 1 });
+        const TABLES = {
+          "as it comes": {},
+          "a drag pans": { drag: "pan", shift: "select" },
+          "a drag pans, Shift sets the cursor": { drag: "pan", shift: "locate" },
+        };
+
+        // A ruler over a waveform of the take.
+        function column(name, link, gestures) {
+          const common = { link, sampleRate: take.sampleRate, gestures };
+          return panel({ layout: "col" },
+            timeruler({ name: `${name}_ruler`, h: 20.0, ...common }),
+            waveform({ name: `${name}_wave`, data: take.samples, ...common }));
+        }
+
+        const drags = await view({ title: "A drag", w: 900, h: 300, layout: "col" },
+          choice(Object.keys(TABLES), { name: "table", index: 1, view: "segmented", h: 32.0 }),
+          panel({ layout: "row", weight: 1.0 },
+            column("left", 1, {}), column("right", 2, TABLES["a drag pans"])),
+        ).open(stage(900, 300));
+
+        // Give the right column another table.
+        function choose(index) {
+          const table = JSON.stringify(Object.values(TABLES)[index]);
+          for (const part of ["right_ruler", "right_wave"]) drags.widget(part).set({ gestures: table });
+        }
+
+        drags.widget("table").onEvent(choose);
+        drags.widget("left_wave").onEvent(log);
+        drags.widget("right_wave").onEvent(log);
+        choose(2);
+        drags.widget("table").set({ index: 2 });
+      });
+    </script>
+  </body>
+</html>

@@ -29,7 +29,7 @@ power button is the autoplay gesture.</div>
     </main>
 
     <!--
-      The component page of examples/panels/piano. The authoring half is
+      The component page of examples/components/piano. The authoring half is
       make_bundle.mjs beside it, and this page shows nothing until it has been
       run:
 
@@ -48,7 +48,7 @@ power button is the autoplay gesture.</div>
       Serve from clients/web -- the PACKAGE ROOT, never this folder: the
       imports below reach ../../../dist/, which must stay inside the served
       root (serving piano/ itself turns them into 404s/MIME errors). From
-      clients/web:  python3 -m http.server  and open /examples/panels/piano/.
+      clients/web:  python3 -m http.server  and open /examples/components/piano/.
 
       ?smoke=1 asserts the voice chain end to end -- the same /synth_new ... gate 1 a
       key press makes the host send, verified sounding by the envelope the
@@ -102,7 +102,7 @@ power button is the autoplay gesture.</div>
             if (addr === "/fail") failed = JSON.stringify(args);
             if (addr !== "/bus_stream.reply") continue;
             for (let i = 0; i + 1 < args.length; i += 2) {
-              if (args[i] === envBus) latest = args[i + 1];
+              if (args[i] === envBus) latest = Number(args[i + 1]);
             }
           }
         }, ANY_PEER);

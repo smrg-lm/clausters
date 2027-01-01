@@ -34,7 +34,7 @@ python clients/python/examples/basics/hello_note.py #   ...run from anywhere
 
 cd clients/web && npm install && ./build.sh  # web pages: build, then serve
 python3 -m http.server                       #   http://localhost:8000/examples/...
-node examples/panels/piano/make_bundle.mjs   # a page whose bundle is authored
+node examples/components/piano/make_bundle.mjs   # a page whose bundle is authored
 ```
 
 A page that mounts a bundle shows nothing until that bundle has been written;

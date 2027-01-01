@@ -2319,7 +2319,7 @@ The audit named structural risks (whole-editor swapping, premature save
 metadata, split clipboard ownership, duplicated effect policy, a runner that
 is not a transaction manager) without claiming which caused a reported
 symptom. Each scenario it derived is now a test; the paired examples
-`editors/audio_files` and `panels/undo` walk the same contract by hand.
+`editors/audio_files` and `panels/instrument` walk the same contract by hand.
 
 | Scenario | Checked by |
 |---|---|

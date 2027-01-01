@@ -346,7 +346,7 @@ run_pages() {
     # branch any more, because nothing outside this package is needed to write them
     # (they were Python until the TypeScript writer landed, and these two pages
     # quietly skipped themselves on a checkout that could perfectly well run them).
-    for example in panels/graph-controls panels/piano; do
+    for example in components/graph-controls components/piano; do
         (cd "examples/$example" && node make_bundle.mjs >/dev/null)
     done
     run_page components.html  # bundles as components: N canvases in one document

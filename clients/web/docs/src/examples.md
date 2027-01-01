@@ -53,4 +53,4 @@ same folder**, so the two can be read against each other: the same instrument,
 the same point of interest, one written as a script and one as a page. The
 `components/` folder is the exception — a page's custom elements have no script
 counterpart — and a few pages elsewhere are still the platform's own
-(`basics/engine.html`, `panels/two-hosts.html`).
+(`basics/engine.html`, `basics/worker.html`).

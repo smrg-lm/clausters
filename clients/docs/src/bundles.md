@@ -131,7 +131,7 @@ travel.
 `files()` is `write()` without the disk: the same bundle as a mapping of path
 to text, validated the same way. It is what a caller mounting a bundle it has
 just authored takes — a page authors one and mounts it from memory rather than
-serving it{{alt  || : `openBundle({ files })` mounts it with no round trip through disk (`examples/components/authored.html`)}}.
+serving it{{alt  || : `openBundle({ files })` mounts it with no round trip through disk (`examples/panels/bundle.html`)}}.
 
 ```python
 for path, text in b.files().items():
@@ -163,10 +163,10 @@ cargo run --features standalone --bin clausters-gui -- \
     --standalone fm-voice --data-dir <dir>
 ```
 
-How a page mounts one — the two phases, removing one, the slim runtime — is the web book's [Components](https://clausters-web.readthedocs.io/en/latest/components.html) chapter{{alt  || , [here](components.md)}}. Worked examples: `clients/web/examples/panels/piano/make_bundle.mjs` (a keyboard whose
+How a page mounts one — the two phases, removing one, the slim runtime — is the web book's [Components](https://clausters-web.readthedocs.io/en/latest/components.html) chapter{{alt  || , [here](components.md)}}. Worked examples: `clients/web/examples/components/piano/make_bundle.mjs` (a keyboard whose
 keys the host itself turns into voices) and
-`clients/web/examples/panels/graph-controls/make_bundle.mjs` (a GraphDef's control
-surface), with `clients/web/examples/editors/document/` showing both mounted in one
+`clients/web/examples/components/graph-controls/make_bundle.mjs` (a GraphDef's control
+surface), with `clients/web/examples/components/document.html` showing both mounted in one
 interactive text. The format itself — the manifest, the two sigils, the
 two-phase mount — is documented in the server guide's
 [clients chapter](https://clausters.readthedocs.io/en/latest/clients.html).

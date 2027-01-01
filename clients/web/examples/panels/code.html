@@ -3,77 +3,42 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>clausters: an editor of code</title>
+    <title>clausters: the parts of a code editor</title>
     <link rel="icon" href="data:," />
-    <style>
-      html, body { margin: 0; min-height: 100%; background: #0d0d12;
-                   color: #dddddd; font-family: system-ui, sans-serif; }
-      main { padding: 16px; display: flex; flex-direction: column; gap: 12px;
-             max-width: 62rem; }
-      #note { font-size: 13px; line-height: 1.5; max-width: 46rem; }
-      pre { background: #1a1a22; padding: 8px 12px; font-size: 12px;
-            white-space: pre-wrap; }
-    </style>
   </head>
   <body>
-    <main>
-      <div id="note">A <b>code</b> element holds a text drawn in the monospaced
-face, with its line numbers and the line the caret is on, colored by its syntax
-(<code>language</code> names it: keywords, names, strings and comments each in a
-color of the theme, kept as you type), and edits it as a code editor does: click to place the caret (two clicks a word, three a line, a press
-on a line's number the whole line), drag or Shift and an arrow to select, Ctrl+X,
-Ctrl+C and Ctrl+V, Ctrl+Z to undo a run of typing at once. <b>Tab indents</b>
-and Shift+Tab takes a level off; Enter keeps the line's indentation and adds one
-after a line that opens a block. Tab stays in the editor: Ctrl+Tab moves on.
-<br><br>It types code as code is typed: a bracket or a quote brings the one that
-closes it, which you then type over, and Ctrl+/ comments the lines selected
-(again, uncomments them). Put the caret by a bracket to see its pair marked, and
-select a word to see where else it stands. <b>Ctrl+F</b> opens a bar along the
-bottom to find and replace: Enter finds the next match, Shift+Enter the
-previous, Tab goes to the replacement, and Escape closes it; F3 goes on finding
-with it closed. <b>Ctrl+Alt+G</b> goes to a line.
-<br><br><b>Shift+Enter</b> evaluates the line (or the selection) and
-<b>Ctrl+Enter</b> the block, the whole <code>def</code> or <code>with</code>
-under the caret, moving past it: the editor runs nothing, it tells whoever owns
-it, and here that is this page, which writes what it was asked to evaluate to
-the post window. Ctrl+. asks for an interrupt.
-<br><br><b>Language help</b> is asked of the owner too: a name begun (or
-Ctrl+Space) asks for completions, which this page answers with the names the
-text already holds, so typing <code>ch</code> offers <code>chord</code>; walk
-them with Up and Down and take one with Enter. A session would answer from what
-it holds, and answer <code>signature</code> and <code>inspected</code> as well
-(the parameters of a call, what a name is); this one leaves those unanswered.
-<br><br>Under it is a <b>post</b> window with what a session might have printed;
-drag the divider between the two to give one more room.</div>
-      <pre id="log"></pre>
-    </main>
-
     <!--
-      The web sibling of clients/python/examples/panels/code.py, call for call:
-      boot a host, open a window split between a code editor holding a short
-      program and a post window, write a notice, output and a result to the
-      post, write what the editor asks to evaluate to the post, answer its
-      completions from the names in the text, and mark its text saved.
+      The web twin of clients/python/examples/panels/code.py, call for call.
 
-      One difference, the platform's: the script's window is a window of the
-      platform, and the page's is a canvas the host appends to the page; what
-      the script prints, the page writes under the note.
-
-      Serve clients/web (the package root) and open /examples/panels/code.html.
-      Build it first: ./build.sh
+      Build the package (./build.sh), serve clients/web and open
+      /examples/panels/code.html.
     -->
     <script type="module">
-      import { GuiHost, gui } from "../../dist/index.js";
-      import { loadCore } from "../../dist/page.js";
+      import { Session } from "../../dist/index.js";
+      import { code, docs, post, view } from "../../dist/gui/index.js";
+      import { cell, log, page, stage } from "../cells.js";
 
-      // The one line the script has no counterpart for: the numeric core is
-      // wasm here and is fetched on demand.
-      await loadCore();
+      page("The parts of a code editor: the text, what it prints, and its books", `
+      <p>Three elements, each of use by itself, that together are an editor:</p>
+      <ul>
+      <li><code>code</code> holds a text, and reports what is to be run and what is to be
+      completed;</li>
+      <li><code>post</code> holds lines, of four kinds, as they arrive;</li>
+      <li><code>docs</code> holds a book and opens it where it is told.</li>
+      </ul>`);
 
-      const log = (line) => { document.getElementById("log").textContent += line + "\n"; };
+      let TEXT = "", editor = null, output = null;
 
-      // ---- the code, and the post under it ----
-      const TEXT = `from clausters import Session
+      cell("A text and what it prints", `
+      <p>Ctrl+Enter in the text reports the cell or the lines selected, and it is the program
+      that runs them: here it only says them back. What is printed is <code>set</code> on the
+      post window by its kind, and is added to what is there: <code>out</code>,
+      <code>result</code>, <code>err</code> and <code>info</code>.</p>`,
+      async () => {
+        const session = (await Session.embed()).activate();
+        await session.gui();
+
+        TEXT = `from clausters import Session
 
 def chord(root, *steps):
     """The notes of a chord over root."""
@@ -87,45 +52,94 @@ with Session() as s:
         s.synth("default", note=note)
 `;
 
-      const host = await new GuiHost().boot();
-      const win = await gui.view(
-        { split: true, title: "code", w: 720, h: 520 },
-        gui.code(TEXT, { language: "python", name: "code", weight: 2.0 }),
-        gui.post({ name: "post", weight: 1.0 }),
-      ).open(null, { host });
-      const editor = win.widget("code");
-      const out = win.widget("post");
+        const main = await view({ split: true, title: "Code", w: 720, h: 480 },
+          code(TEXT, { language: "python", name: "code", weight: 2.0 }), post({ name: "post", weight: 1.0 }),
+        ).open(stage(720, 480));
+        editor = main.widget("code");
+        output = main.widget("post");
 
-      // ---- what a session printed ----
-      out.set({ info: "session started\n" });
-      out.set({ out: "[60, 64, 67]\n" });
-      out.set({ result: "None" });
+        output.set({ info: "session started\n" });
+        output.set({ out: "counting: " });
+        output.set({ out: "1 2 3\n" });
+        output.set({ result: "42" });
+        output.set({ err: "Traceback (most recent call last):\n  ValueError: not a number\n" });
+      });
 
-      // ---- evaluated, completed, edited, and saved ----
-      // The names the text holds that start with the word before the caret.
-      function completions(source, line, column) {
-        const typed = source.split("\n")[line - 1].slice(0, column).match(/\w*$/)[0];
-        const names = [...new Set(source.match(/[A-Za-z_]\w*/g))].filter((n) => n !== typed).sort();
-        return names
-          .filter((n) => n.startsWith(typed))
-          .map((n) => ({ name: n, kind: "name", typed: typed.length }));
-      }
-
-      function onCode(tag, ...payload) {
-        if (tag === "evaluate") {
-          const [source, line] = payload;
-          out.set({ info: `evaluate, from line ${line}\n` });
-          out.set({ out: source + "\n" });
-        } else if (tag === "complete") {
-          const [source, line, column] = payload;
-          editor.set({ completions: completions(source, line, column) });
-        } else {
-          log(`code ${[tag, ...payload].join(" ")}`);
+      cell("What it asks", `
+      <p><code>complete</code> comes as a word is typed, with the text and where the caret is,
+      and is answered with a list. Here it has the names the text already holds.
+      <code>saved</code> takes the mark of a changed text away.</p>`,
+      async () => {
+        // The names the text has that begin as the word at the caret does.
+        function completions(source, line, column) {
+          const typed = source.split("\n")[line - 1].slice(0, column).match(/\w*$/)[0];
+          const names = [...new Set(source.match(/[A-Za-z_]\w*/g))].filter((name) => name !== typed).sort();
+          return names.filter((name) => name.startsWith(typed))
+            .map((name) => ({ name, kind: "name", typed: typed.length }));
         }
-      }
 
-      editor.onEvent(onCode);
-      editor.set({ saved: 1 });
+        // Answer the editor: run what it says, or complete a name.
+        function onCode(tag, ...payload) {
+          if (tag === "evaluate") {
+            const [source, line] = payload;
+            output.set({ info: `to run, from line ${line}:\n` });
+            output.set({ out: source + "\n" });
+          } else if (tag === "complete") {
+            const [source, line, column] = payload;
+            editor.set({ completions: completions(source, line, column) });
+          }
+        }
+
+        editor.onEvent(onCode);
+        onCode("evaluate", "chord(60, 4, 3)", 11);
+        log(completions(TEXT + "no", TEXT.split("\n").length, 2).map((found) => found.name));
+        editor.set({ saved: 1 });
+      });
+
+      cell("A book", `
+      <p>The books are a table of contents and their pages in Markdown. <code>help</code> opens
+      the one that has a heading with that name, which is how an editor asks for a word.</p>`,
+      async () => {
+        const BOOKS = [{ prefix: "", title: "A small book", parts: [{ title: null, chapters: [
+          { title: "Getting started", path: "start.md", children: [
+            { title: "Buffers", path: "buffers.md", children: [] }] }] }] }];
+        const PAGES = {
+          "start.md": `# Getting started
+
+A **session** boots a server and plays *what you write*. Read about
+[buffers](buffers.md#reading) next.
+
+1. Boot it
+2. Play a note
+
+| Verb | What it does |
+|---|---|
+| \`boot\` | starts the server |
+| \`quit\` | stops it |
+
+> A quote reads quieter than the text around it.
+`,
+          "buffers.md": `# Buffers
+
+A buffer holds samples.
+
+## Reading
+
+Read a file into one:
+
+\`\`\`python
+from clausters import Buffer
+b = Buffer.read("a.wav")  # the whole file
+print(b.frames)
+\`\`\`
+`,
+        };
+
+        const book = await view({ title: "Docs", w: 560, h: 420 },
+          docs({ books: BOOKS, documents: PAGES, name: "docs" })).open(stage(560, 420));
+        book.widget("docs").onEvent(log);
+        book.widget("docs").set({ help: { name: "Reading" } });
+      });
     </script>
   </body>
 </html>

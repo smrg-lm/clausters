@@ -8,7 +8,7 @@
 # into one element, and a hand-typed `scope` answers to no built-in at all --
 # laid out and never painted, which is a band of empty window and no error.
 # Shared by the standalone and web-components smokes, and by the manual demo
-# pages (examples/components/demo.html, examples/panels/standalone.html).
+# pages (examples/components/demo.html, examples/components/standalone.html).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

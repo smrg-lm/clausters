@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>clausters: an instrument that runs by itself</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <!--
+      The web twin of clients/python/examples/panels/bundle.py, call for call.
+
+      Build the package (./build.sh), serve clients/web and open
+      /examples/panels/bundle.html.
+    -->
+    <script type="module">
+      import { Bundle } from "../../dist/bundle-writer.js";
+      import { SynthDef, control, out, sine } from "../../dist/defs/index.js";
+      import { outCtl } from "../../dist/defs/ugens/index.js";
+      import { knob, meter, toggle, view } from "../../dist/gui/index.js";
+      import { freeBundle, loadCore, openBundle, pagePools, startBundle } from "../../dist/page.js";
+      import { cell, log, page, stage, wait } from "../cells.js";
+
+      page("An instrument that runs by itself: a bundle written, and opened with no program", `
+      <p>A <b>bundle</b> is a folder with what an instrument is made of: its defs, its window
+      and the messages that start it. A program writes it once. After that the GUI host opens it
+      with a server inside, and a page mounts it as an element, and neither needs the program
+      that wrote it:</p>
+      <ul>
+      <li>a bundle described: its names, its def, its window, how it starts;</li>
+      <li>its files, all of them text;</li>
+      <li>the host on that folder alone.</li>
+      </ul>`);
+
+      let bundle = null, files = null;
+
+      cell("What it is made of", `
+      <p><code>param</code> is a value whoever opens it can give; <code>node</code> and
+      <code>bus</code> are ids each opened one is given for itself, which is why two can sound
+      at once. They are used by name in the window and in the messages. A def takes its buses as
+      controls.</p>`,
+      async () => {
+        await loadCore();
+        bundle = new Bundle("slow-tone");
+        const freq = bundle.param("freq", "float", { default: 440.0, min: 220.0, max: 880.0 });
+        const title = bundle.param("title", "string", { default: "A slow tone" });
+        const slow = bundle.bus("slow");
+        const node = bundle.node("tone");
+
+        const swell = sine(0.5).mul(0.4).add(0.5);
+        bundle.synthdef(new SynthDef("tone", out(0, sine(control("freq", 440.0)).mul(swell).mul(0.2)),
+          out(1, sine(control("freq", 440.0)).mul(swell).mul(0.2)),
+          outCtl(control("slow_bus", 0.0), swell)));
+        bundle.gui(view({ title, w: 420, h: 220, layout: "row" },
+          knob({ id: 2, label: "freq", min: 220.0, max: 880.0, value: freq, bind: ["/node_set", node, "freq"] }),
+          meter(slow, { rate: "control", min: 0.0, max: 1.0, label: "swell", w: 64.0, id: 3 }),
+          toggle({ id: 4, label: "play", value: true, bind: ["/node_run", node] })));
+        bundle.boot(["/synth_new", "slow-tone.tone", node, 0, 0, "freq", freq, "slow_bus", slow]);
+        bundle.preset("high", { freq: 880.0 });
+      });
+
+      cell("Its files", `
+      <p><code>files</code> has the whole folder in memory and <code>write</code> puts it on the
+      disk. The <code>index.js</code> among them makes it an element of a page: a page that
+      imports it writes <code>&lt;slow-tone freq="660"&gt;&lt;/slow-tone&gt;</code>.</p>`,
+      async () => {
+        files = bundle.files();
+        for (const [path, text] of Object.entries(files)) log(`${path}: ${text.length} characters`);
+      });
+
+      cell("Opened", `
+      <p><code>openBundle</code> gives one its ids and draws it in a canvas, and
+      <code>startBundle</code> sends its defs and its messages. Two of them share nothing but
+      the page's engine, and <code>freeBundle</code> gives back what one took. Written to a
+      folder, <code>clausters-gui --standalone</code> opens it with no page.</p>`,
+      async () => {
+        // A canvas for one of them, in the page.
+        function surface() {
+          const canvas = document.createElement("canvas");
+          canvas.style.cssText = "display: block; width: 100%; height: 100%;";
+          const place = stage(420, 220);
+          place.append(canvas);
+          const box = canvas.getBoundingClientRect();
+          canvas.width = Math.round(box.width * devicePixelRatio);
+          canvas.height = Math.round(box.height * devicePixelRatio);
+          return canvas;
+        }
+
+        const one = await openBundle({ files, canvas: surface() });
+        const other = await openBundle({ files, canvas: surface(), attributes: { freq: "660" } });
+        await startBundle(one);
+        await startBundle(other);
+        log(`two of it: ${pagePools().nodes.inUse} nodes, ${pagePools().controlBuses.inUse} buses`);
+        await wait(2.0);
+        await freeBundle(other);
+        log(`and one: ${pagePools().nodes.inUse} nodes, ${pagePools().controlBuses.inUse} buses`);
+      });
+    </script>
+  </body>
+</html>

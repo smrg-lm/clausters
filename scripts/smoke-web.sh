@@ -39,10 +39,10 @@ PORT="${PORT:-8138}"
 # once for the whole run.
 CASES=(
     "worklet|-|tests/smoke.html"
-    "standalone|demo-bundle|examples/panels/standalone.html?smoke=1"
+    "standalone|demo-bundle|examples/components/standalone.html?smoke=1"
     "components|demo-bundle|examples/components/demo.html?smoke=1"
-    "graph-controls|authored:examples/panels/graph-controls|examples/panels/graph-controls/index.html?smoke=1"
-    "piano|authored:examples/panels/piano|examples/panels/piano/index.html?smoke=1"
+    "graph-controls|authored:examples/components/graph-controls|examples/components/graph-controls/index.html?smoke=1"
+    "piano|authored:examples/components/piano|examples/components/piano/index.html?smoke=1"
 )
 
 case "${1:-}" in

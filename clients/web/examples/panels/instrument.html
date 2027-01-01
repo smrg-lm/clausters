@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>clausters: a window that plays</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <!--
+      The web twin of clients/python/examples/panels/instrument.py, call for call.
+
+      Build the package (./build.sh), serve clients/web and open
+      /examples/panels/instrument.html.
+    -->
+    <script type="module">
+      import { Session, Synth, SynthDef } from "../../dist/index.js";
+      import { DoneAction, Env, control, envGen, out, sine } from "../../dist/defs/index.js";
+      import { pan2 } from "../../dist/defs/ugens/index.js";
+      import { button, knob, label, number, piano, slider, text, view } from "../../dist/gui/index.js";
+      import { cell, log, page, stage, wait } from "../cells.js";
+
+      page("A window that plays: controls bound to a synth, a keyboard, and typed messages", `
+      <p>What a hand does in a window reaches the server in two ways. A control <b>bound</b> to
+      a node sends its value there by itself, and the program is not asked; anything else
+      arrives in the program, which does what it likes with it:</p>
+      <ul>
+      <li>a synth's controls drawn from its def, and bound;</li>
+      <li>their undo, a window's own;</li>
+      <li>a piano keyboard, each key a synth;</li>
+      <li>a field that sends the OSC message typed in it.</li>
+      </ul>`);
+
+      const FREQ = control("freq", 440.0, { min: 220.0, max: 880.0, warp: "exp", unit: "Hz" });
+      const AMP = control("amp", 0.2, { min: 0.0, max: 0.5 });
+      let session = null, synth = null;
+
+      cell("Controls bound to a synth", `
+      <p>A control of a def is a control of a window too: a knob given one has its name, its
+      range and its first value. <code>bind</code> ties the whole window to a synth, by those
+      names. A button over a gate holds the note while it is held, and one over a trigger fires
+      once.</p>`,
+      async () => {
+        session = (await Session.embed()).activate();
+        await session.gui();
+
+        const GATE = control("gate", 0.0);
+        const FIRE = control("fire", 0.0, { rate: "tr" });
+
+        const held = envGen(Env.asr(0.02, 1.0, 0.4), { gate: GATE });
+        const blip = envGen(Env.perc(0.005, 0.35), { gate: FIRE });
+        await new SynthDef("instrument_tone", out(0, pan2(sine(FREQ).mul(held.add(blip)).mul(AMP)))).send();
+        synth = new Synth("instrument_tone");
+
+        const bound = await view({ title: "Bound", w: 420, h: 240, layout: "row" },
+          knob(FREQ), slider(AMP), button(GATE, { label: "hold" }),
+          button(FIRE, { mode: "press", label: "fire" }),
+        ).open(stage(420, 240));
+        bound.bind(synth);
+        log("bound:", JSON.stringify(bound.controls));
+
+        synth.set({ fire: 1.0 });
+        await wait(0.5);
+      });
+
+      cell("A window's undo", `
+      <p>With <code>history</code> a window keeps what the hand did to its controls, and Ctrl+Z
+      walks it back: what is bound follows. Two controls over one parameter are one value in it.
+      What the program sets is not in it.</p>`,
+      async () => {
+        const second = new Synth("instrument_tone", { freq: 660.0, gate: 1.0, amp: 0.1 });
+        const kept = await view({ title: "With its undo", history: true, w: 420, h: 240, layout: "row" },
+          knob(FREQ, { value: 660.0 }),
+          number({ name: "typed", label: "freq", min: 220.0, max: 880.0, step: 1.0, value: 660.0 }),
+          slider(AMP, { value: 0.1 }), button({ name: "free", label: "free the synth" }),
+        ).open(stage(420, 240));
+        kept.bind(second);
+        kept.widget("typed").bind("/node_set", second.id, "freq");
+        kept.widget("free").onClick(() => second.free());
+        await wait(0.5);
+        second.set({ gate: 0.0 });
+      });
+
+      cell("A keyboard", `
+      <p>A <code>piano</code> reports each key as it goes down and comes up, and the program
+      makes a synth for each and lets it go. Where the key is pressed is its velocity. The strip
+      above the keys moves along the range.</p>`,
+      async () => {
+        const env = envGen(Env.adsr(0.005, 0.1, 0.7, 0.4),
+          { gate: control("gate", 1.0), doneAction: DoneAction.FREE_SELF });
+        await new SynthDef("instrument_voice",
+          out(0, pan2(sine(control("freq", 440.0)).mul(env).mul(control("amp", 0.2))))).send();
+        await session.server.sync();
+        const voices = new Map();
+
+        // A key: its synth made when it goes down and released when it comes up.
+        function play(pitch, velocity, down) {
+          const held = voices.get(pitch);
+          if (held) {
+            held.set({ gate: 0.0 });
+            voices.delete(pitch);
+          }
+          if (down) {
+            voices.set(pitch, new Synth("instrument_voice", {
+              freq: 440.0 * 2.0 ** ((pitch - 69) / 12), amp: velocity / 127 * 0.3 }));
+          }
+        }
+
+        // What the keyboard says: a note, or the range it was moved to.
+        function onKeys(tag, ...payload) {
+          if (tag === "note") play(...payload.slice(0, 3));
+        }
+
+        const keyboard = await view({ title: "A keyboard", w: 720, h: 200 },
+          piano({ name: "keys", min: 60, max: 84, activeMin: 21, activeMax: 108 }),
+        ).open(stage(720, 200));
+        keyboard.widget("keys").onEvent(onKeys);
+
+        for (const key of [72, 76, 79]) {
+          play(key, 90, 1);
+          await wait(0.2);
+        }
+        for (const key of [72, 76, 79]) play(key, 0, 0);
+      });
+
+      cell("A message, typed", `
+      <p>A <code>text</code> reports its value as it is written. Here each one that reads as an
+      OSC message is sent, so the pitch follows the typing. <code>focus</code> gives it the
+      keyboard.</p>`,
+      async () => {
+        // An argument as it reads: a number, or a string.
+        function numberOrText(word) {
+          return Number.isNaN(Number(word)) ? word : Number(word);
+        }
+
+        // Send what was typed, if it has an address and something after it.
+        function onField(...payload) {
+          if (payload.length > 1) return;              // the keyboard came or went
+          const [address, ...words] = payload[0].split(" ").filter((word) => word !== "");
+          if (address?.startsWith("/") && words.length > 0) {
+            session.server.sendMsg(address, ...words.map(numberOrText));
+          }
+        }
+
+        const typed = await view({ title: "A message", w: 420, h: 120, layout: "col" },
+          label("sent as it is typed", { h: 24.0 }),
+          text({ name: "field", value: `/node_set ${synth.id} fire 1`, h: 40.0 }),
+        ).open(stage(420, 120));
+        typed.widget("field").onEvent(onField);
+        typed.widget("field").focus();
+        onField(`/node_set ${synth.id} freq 550 fire 1`);
+        await wait(0.5);
+      });
+    </script>
+  </body>
+</html>

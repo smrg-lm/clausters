@@ -39,11 +39,11 @@ const DATA: &[(&str, &str)] = &[
         "dead-key composition: the docs name the marks they compose",
     ),
     (
-        "clients/python/examples/panels/text.py",
-        "the example that shows accented text being drawn and edited",
+        "clients/python/examples/panels/style.py",
+        "the example that shows text in several alphabets being drawn",
     ),
     (
-        "clients/web/examples/panels/text.html",
+        "clients/web/examples/panels/style.html",
         "the same example, in the page",
     ),
     (

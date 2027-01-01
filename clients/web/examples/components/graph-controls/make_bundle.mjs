@@ -61,7 +61,7 @@
 //
 //       cd clients/web && python3 -m http.server
 //
-//   and open `http://localhost:8000/examples/panels/graph-controls/` --
+//   and open `http://localhost:8000/examples/components/graph-controls/` --
 //   `index.html` here is just `<clausters-bundle src="...">`; its power button
 //   boots the whole instrument in the tab.
 // - **Desktop, self-contained** (the embedded server; from `crates/clausters-gui`):
@@ -222,7 +222,7 @@ console.log("\nserve the PACKAGE ROOT (clients/web) -- not this folder -- and " 
             "open the component page:\n");
 console.log("    cd ../../..   # clients/web");
 console.log("    ./build.sh && python3 -m http.server");
-console.log("    http://localhost:8000/examples/panels/graph-controls/\n");
+console.log("    http://localhost:8000/examples/components/graph-controls/\n");
 console.log("or run the same bundle self-contained on the desktop " +
             "(from crates/clausters-gui):\n");
 console.log(`    cargo run --features standalone --bin clausters-gui -- ` +

@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>clausters: the controls of a window</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <!--
+      The web twin of clients/python/examples/panels/controls.py, call for call.
+
+      Build the package (./build.sh), serve clients/web and open
+      /examples/panels/controls.html.
+    -->
+    <script type="module">
+      import { Routine, Session } from "../../dist/index.js";
+      import {
+        appClock, button, choice, knob, label, number, panel, param, plot, progress, separator, slider,
+        spectrogram, stack, text, toggle, view, waveform,
+      } from "../../dist/gui/index.js";
+      import { cell, log, page, stage, wait } from "../cells.js";
+
+      page("The controls of a window: each one, what it reports, and a value they share", `
+      <p>A view is a tree of elements, and a window is that tree open:</p>
+      <ul>
+      <li>every control as it comes, in each layout;</li>
+      <li>a window's controls by name: setting one, asking it, hearing it;</li>
+      <li>one value with several controls over it;</li>
+      <li>pages turned and a view scrolled with no program in between.</li>
+      </ul>
+      <p><a href="instrument.html">instrument</a> ties controls to what sounds and <a
+      href="chrome.html">chrome</a> has menus, tables and dialogs.</p>`);
+
+      // The standard controls, at their defaults.
+      function standard() {
+        return [
+          label("a label"),
+          button({ label: "button" }),
+          toggle({ label: "toggle" }),
+          choice(["one", "two", "three"], { label: "choice" }),
+          number({ label: "number", min: 0.0, max: 10.0, value: 3.0 }),
+          knob({ label: "knob", value: 0.5 }),
+          slider({ label: "slider", value: 0.5 }),
+          text({ label: "text", value: "typed" }),
+          progress(0.4, { label: "progress" }),
+          separator(),
+        ];
+      }
+
+      cell("As they come", `
+      <p>The same controls with nothing said but their kind, in a row, a low one, a grid and a
+      column. A container gives room and each control draws itself in what it gets, unless it
+      says the most it takes and where in its cell it stands.</p>`,
+      async () => {
+        const session = (await Session.embed()).activate();
+        await session.gui();
+
+        await view({ title: "Every control, in every layout", w: 1000, h: 640, layout: "row" },
+          panel({ layout: "col" },
+            panel({ layout: "row", title: "row" }, ...standard()),
+            panel({ layout: "row", title: "row, h=28", h: 28 }, ...standard()),
+            panel({ layout: "grid", cols: 4, title: "grid, 4 columns" }, ...standard()),
+            panel({ layout: "grid", cols: 4, title: "grid, maxW: 90, maxH: 32, anchored", h: 100 },
+              ...["top_left", "top", "center", "bottom_right"].map(
+                (side) => button({ label: side, maxW: 90, maxH: 32, anchor: side })))),
+          panel({ layout: "col", title: "col", w: 220 }, ...standard()),
+        ).open(stage(1000, 640));
+      });
+
+      cell("A window's controls", `
+      <p>A control is named in the view and reached by its name in the window. <code>set</code>
+      changes what it shows, <code>query</code> asks the host what it is showing, and a function
+      given to <code>onEvent</code> is called with each change made by hand. One view opens as
+      many windows as it is asked for, each with its own.</p>`,
+      async () => {
+        const mixer = view({ title: "Filter", w: 480, h: 240, layout: "col" },
+          panel({ layout: "row" },
+            knob({ name: "cutoff", label: "cutoff", min: 20.0, max: 20000.0, value: 800.0, curve: 4.0 }),
+            knob({ name: "res", label: "res", min: 0.0, max: 1.0, value: 0.3 }),
+            number({ name: "gain", label: "gain", min: -24.0, max: 24.0, value: 0.0, step: 1.0 })),
+          panel({ layout: "row" },
+            slider({ name: "mix", label: "mix", min: 0.0, max: 1.0, value: 0.5 }),
+            toggle({ name: "bypass", label: "bypass" }),
+            button({ name: "reset", label: "reset" })));
+
+        const one = await mixer.open(stage(480, 240));
+        const other = await mixer.open(stage(480, 240));
+        other.set({ title: "Filter, again" });
+
+        one.widget("cutoff").set({ value: 2000.0 });
+        log("one:", (await one.widget("cutoff").query()).props.value,
+          "other:", (await other.widget("cutoff").query()).props.value);
+
+        // Back to where the view has them.
+        function reset() {
+          one.widget("cutoff").set({ value: 800.0 });
+          one.widget("res").set({ value: 0.3 });
+        }
+
+        for (const name of ["cutoff", "res", "gain", "mix", "bypass"]) {
+          one.widget(name).onEvent((value) => log(`${name}: ${value}`));
+        }
+        one.widget("reset").onClick(reset);
+      });
+
+      cell("One value, several controls", `
+      <p>A <code>param</code> is a value with a range. Every control given it shows it, and a
+      turn of one moves the others; a plot can have it as its upper bound. <code>onChange</code>
+      says whose hand it was, so a program can correct what a hand leaves, here to quarters.</p>`,
+      async () => {
+        const level = param(0.5, { min: 0.0, max: 2.0, label: "level" });
+        const shared = await view({ title: "One value", w: 480, h: 320, layout: "col" },
+          panel({ layout: "row", h: 96.0 }, knob(level), slider(level), number(level)),
+          plot({ data: Array.from({ length: 200 }, (_, i) => Math.sin(i * 0.1)),
+            min: -2.0, max: level, weight: 1.0 }),
+          label("", { name: "says", h: 24.0 }),
+        ).open(stage(480, 320));
+
+        // Keep the value on quarters when a hand lets it go.
+        function owner(change) {
+          if (change.by === "hand") level.value = Math.round(Number(level.value) * 4) / 4;
+          shared.widget("says").set({
+            text: `${change.phase} by ${change.by}: ${Number(level.value).toFixed(2)}` });
+        }
+
+        level.onChange(owner);
+
+        // The program's hand, on the clock of the windows.
+        function* sweep() {
+          for (let step = 0; step < 20; step++) {
+            level.value = 1.0 + Math.sin(step * 0.3);
+            yield 0.05;
+          }
+        }
+
+        (await appClock()).play(new Routine(sweep));
+        await wait(1.2);
+      });
+
+      cell("With no program in between", `
+      <p>A <code>stack</code> shows one of its children. The choice and the stack have one param
+      for the page, and the slider and the waveform one for where the axis starts: the host
+      moves them, and would with this program stopped. The two pages share their time axis by
+      <code>link</code>.</p>`,
+      async () => {
+        const SR = 48_000;
+        const TAKE = Float32Array.from({ length: SR },
+          (_, i) => 0.8 * Math.sin(2e4 * (Math.exp(i / SR) - 1.0)));
+        const WINDOW = TAKE.length / 4;
+
+        const turned = param(0);
+        const scroll = param(0.0, { min: 0.0, max: TAKE.length - WINDOW });
+        await view({ title: "Pages", w: 640, h: 360, layout: "col" },
+          choice(["waveform", "spectrogram"], { index: turned, view: "tabs", h: 32.0 }),
+          stack({ index: turned, weight: 1.0 },
+            waveform({ name: "wave", data: TAKE, sampleRate: SR, ruler: "time", link: 1,
+              axes: { x: { start: scroll, len: WINDOW } } }),
+            spectrogram({ data: TAKE, sampleRate: SR, ruler: "time", link: 1 })),
+          panel({ layout: "row", h: 32.0 }, label("scroll", { w: 64.0 }), slider(scroll)),
+        ).open(stage(640, 360));
+        scroll.value = WINDOW;
+        turned.value = 1;
+      });
+    </script>
+  </body>
+</html>

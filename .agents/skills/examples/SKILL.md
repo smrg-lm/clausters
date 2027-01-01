@@ -94,7 +94,7 @@ So a cell takes no `seconds` argument, but where it genuinely wants a bounded
 hold. Work that repeats in time — an animation, a periodic
 read-out, a timed sequence of `set` calls — goes on the **application clock**
 (`gui.clock.sched`, which reschedules a function by the number it returns), not
-into a `while` loop with a stopwatch in it. `views/linked.py` and `panels/text.py`
+into a `while` loop with a stopwatch in it. `views/linked.py` and `panels/style.py`
 are the shape.
 
 A few older examples end with plain top-level teardown and no guard
@@ -114,7 +114,7 @@ convenience: writing a bundle is not something a page does, because a bundle is
 an *input* a static page boots with no interpreter at all. So a generator is a
 **node script** (`.mjs`, the extension this package already uses for node in
 `tools/`, and one a served directory cannot confuse with a page module),
-sitting **beside the page it feeds** — `examples/panels/piano/make_bundle.mjs`
+sitting **beside the page it feeds** — `examples/components/piano/make_bundle.mjs`
 next to that example's `index.html`. It imports the built package by relative
 path (`../../../dist/…`), and it is the pair of a Python example, never of the
 page next to it.
