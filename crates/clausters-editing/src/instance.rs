@@ -2331,6 +2331,7 @@ impl Instance {
             // another track graph, so it is made again -- and its clips with
             // it, which are another clip def on a track of another width.
             if (self.tracks.get(&id)).is_some_and(|held| held.channels != channels) {
+                self.leave(id, planned, ops);
                 self.free_track(id, ops);
             }
             let handle = track_handle(id);
@@ -2640,6 +2641,31 @@ impl Instance {
                 slot: slot.into(),
                 ports,
             });
+        }
+    }
+
+    /// **The clips that go on from `track` to another one, moved there**
+    /// before it is freed with what it holds: each that fits the track it goes
+    /// to as that track stands now ([`Self::clips`]).
+    fn leave(&mut self, track: u64, planned: &[PlannedTrack], ops: &mut Vec<Op>) {
+        for to in planned.iter().filter(|to| to.track.0 != track) {
+            let (id, width) = (to.track.0, to.channels.max(1));
+            if (self.tracks.get(&id)).is_none_or(|held| held.channels != width) {
+                continue;
+            }
+            for clip in &to.clips {
+                if let Some(held) = self.clips.get_mut(&clip.region.0)
+                    && held.track == track
+                    && held.slot == clip.slot
+                    && held.width == width
+                {
+                    held.track = id;
+                    ops.push(Op::Move {
+                        handle: clip_handle(clip.region.0),
+                        target: track_handle(id),
+                    });
+                }
+            }
         }
     }
 
@@ -3218,16 +3244,6 @@ impl Instance {
         }
     }
 
-    /// The handles of the readers of one box.
-    fn reader_handles(&self, region: u64) -> Vec<Handle> {
-        let prefix = format!("reader:{region}:");
-        self.readers
-            .keys()
-            .filter(|handle| handle.starts_with(&prefix))
-            .cloned()
-            .collect()
-    }
-
     /// The handles of every curve node, which go with the curve group.
     fn curve_handles(&self) -> Vec<Handle> {
         self.curves.keys().map(|id| curve_handle(*id)).collect()
@@ -3235,25 +3251,29 @@ impl Instance {
 
     /// A clip leaves the table, and its readers with it. `freeing` is false
     /// when its track's group is going, since freeing a group frees what is
-    /// inside it.
-    fn free_clip(&mut self, id: u64, freeing: bool, ops: &mut Vec<Op>) {
+    /// inside it: **the handles of everything the clip held are answered**, for
+    /// the group's own free to forget. One left out would read as a node
+    /// something else freed.
+    fn free_clip(&mut self, id: u64, freeing: bool, ops: &mut Vec<Op>) -> Vec<Handle> {
         let prefixes = [format!("reader:{id}:"), format!("clipfeed:{id}:")];
-        let mut readers: Vec<Handle> = self
+        let mut inside: Vec<Handle> = self
             .readers
             .keys()
             .filter(|handle| prefixes.iter().any(|p| handle.starts_with(p.as_str())))
             .cloned()
             .collect();
-        readers.extend(self.free_chain(&clip_handle(id), false, ops));
-        for handle in &readers {
+        inside.extend(self.free_chain(&clip_handle(id), false, ops));
+        for handle in &inside {
             self.readers.remove(handle);
         }
         self.clips.remove(&id);
         if freeing {
             ops.push(Op::Free {
                 handle: clip_handle(id),
-                forget: readers,
+                forget: std::mem::take(&mut inside),
             });
+        } else {
+            inside.push(clip_handle(id));
         }
         // The bus is not the group's, so it is given back either way.
         if self.voices.remove(&id) {
@@ -3261,6 +3281,7 @@ impl Instance {
                 handle: voice_bus_handle(id),
             });
         }
+        inside
     }
 
     /// Freeing the group frees everything inside it, so the clips and the
@@ -3305,9 +3326,7 @@ impl Instance {
             forget.push(handle);
         }
         for region in mine {
-            forget.push(clip_handle(region));
-            forget.extend(self.reader_handles(region));
-            self.free_clip(region, false, ops);
+            forget.extend(self.free_clip(region, false, ops));
         }
         self.tracks.remove(&id);
         ops.push(Op::Free {
@@ -3389,7 +3408,7 @@ mod tests {
     const RATE: f64 = 48_000.0;
 
     /// Two tracks; the first holds one box over a mono source.
-    fn multitrack() -> Multitrack {
+    pub(super) fn multitrack() -> Multitrack {
         let mut multitrack = Multitrack::default();
         multitrack.tracks.push(track(1, 2, vec![region(3, 77)]));
         multitrack.tracks.push(track(10, 11, Vec::new()));
@@ -5027,5 +5046,115 @@ mod chain_tests {
             !ports.contains_key("room"),
             "the curve's port is the curve's"
         );
+    }
+
+    /// Every node the ops make, by its handle, with the one it is inside of:
+    /// what is freed with a group and not forgotten is found here.
+    #[derive(Default)]
+    struct Nodes(std::collections::BTreeMap<Handle, Handle>);
+
+    impl Nodes {
+        fn take(&mut self, ops: &[Op]) {
+            for op in ops {
+                match op {
+                    Op::Graph { handle, parent, .. } => {
+                        self.0.insert(handle.clone(), parent.clone());
+                    }
+                    Op::Slot { handle, target, .. }
+                    | Op::Insert { handle, target, .. }
+                    | Op::Synth { handle, target, .. } => {
+                        assert!(
+                            self.0.contains_key(target) || !target.contains(':'),
+                            "{handle} is made in {target}, which is not there"
+                        );
+                        self.0.insert(handle.clone(), target.clone());
+                    }
+                    Op::Move { handle, target } => {
+                        self.0.insert(handle.clone(), target.clone());
+                    }
+                    Op::Free { handle, forget } => {
+                        let gone: BTreeSet<&Handle> = forget.iter().chain([handle]).collect();
+                        self.0.retain(|handle, _| !gone.contains(handle));
+                        let left = self.0.iter().find(|(_, inside)| gone.contains(inside));
+                        assert!(left.is_none(), "freed and not forgotten: {left:?}");
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    /// The plan as an application makes it: a track's take and a box's with
+    /// effects read apart, each of the widths `tracks` gives by track.
+    fn fed(multitrack: &Multitrack, tracks: &[(u64, i32)]) -> Plan {
+        use clausters_document::multitrack::nodes::{PlannedFeed, plan_fed};
+        let feed = |channels: i32| PlannedFeed {
+            buffers: (0..channels).collect(),
+            frames: 48_000.0,
+        };
+        let feeds = (tracks.iter())
+            .map(|(track, channels)| (NodeId(*track), feed(*channels)))
+            .chain([(NodeId(3), feed(1))])
+            .collect();
+        let (voiced, mut tables) = (BTreeSet::new(), Default::default());
+        let mut plan = plan_fed(multitrack, 48_000.0, &voiced, &feeds, &mut tables);
+        plan.fit_effects(&defs());
+        plan
+    }
+
+    /// A track with a box of its own, an effect on it, and an empty track.
+    fn with_a_box_of_effects() -> Multitrack {
+        let mut multitrack = super::tests::multitrack();
+        multitrack.tracks[0].take_lanes[0].regions[0]
+            .effects
+            .push(Effect::new(1, "hp"));
+        multitrack
+    }
+
+    /// **A track that goes forgets all that its boxes held**, their effects
+    /// and what feeds them too: a handle left behind reads as a node something
+    /// else freed, and the whole multitrack would be made again for it.
+    #[test]
+    fn a_track_freed_forgets_what_its_boxes_hold() {
+        let mut multitrack = with_a_box_of_effects();
+        let (mut nodes, mut instance) = (Nodes::default(), Instance::new());
+        nodes.take(&instance.reconcile(&fed(&multitrack, &[(1, 1), (10, 1)]), 0.5, -1));
+        for held in ["clipfeed:3:0", "fx:clip:3:1"] {
+            assert!(nodes.0.contains_key(held), "{held}: {:?}", nodes.0);
+        }
+
+        // of another width, and gone
+        nodes.take(&instance.reconcile(&fed(&multitrack, &[(1, 2), (10, 1)]), 0.5, -1));
+        multitrack.tracks.remove(0);
+        nodes.take(&instance.reconcile(&fed(&multitrack, &[(10, 1)]), 0.5, -1));
+        let left = nodes.0.keys().find(|handle| handle.contains(":3"));
+        assert_eq!(left, None, "{:?}", nodes.0);
+    }
+
+    /// **A box that goes on from a track made again is moved first**, with
+    /// what it holds, whichever of the two tracks comes before the other.
+    #[test]
+    fn a_box_leaves_a_track_before_it_is_made_again() {
+        for turned in [false, true] {
+            let mut multitrack = with_a_box_of_effects();
+            if turned {
+                multitrack.tracks.reverse();
+            }
+            let (mut nodes, mut instance) = (Nodes::default(), Instance::new());
+            nodes.take(&instance.reconcile(&fed(&multitrack, &[(1, 2), (10, 2)]), 0.5, -1));
+
+            let (from, to) = (usize::from(turned), usize::from(!turned));
+            let region = multitrack.tracks[from].take_lanes[0].regions.remove(0);
+            multitrack.tracks[to].take_lanes[0].regions.push(region);
+            let ops = instance.reconcile(&fed(&multitrack, &[(1, 1), (10, 2)]), 0.5, -1);
+            nodes.take(&ops);
+            assert!(
+                !ops.iter().any(|op| matches!(op,
+                    Op::Slot { handle, .. } | Op::Insert { handle, .. }
+                        if handle.contains("clip:3"))),
+                "{ops:?}"
+            );
+            assert_eq!(nodes.0["clip:3"], "track:10");
+        }
     }
 }
