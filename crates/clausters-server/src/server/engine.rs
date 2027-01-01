@@ -729,6 +729,10 @@ fn level_release(sample_rate: f32) -> f32 {
 /// the level a bus publishes falls at the rate every meter drawing it falls at.
 pub const LEVEL_RELEASE_DB_PER_SEC: f32 = clausters_core::analysis::measure::METER_FALL_DB;
 
+/// The level under which a bus is published as silent: -200 dB, past what any
+/// meter shows.
+const LEVEL_FLOOR: f32 = 1e-10;
+
 /// Audio-thread half. `process_block` does not allocate, lock or do I/O.
 pub struct Engine {
     /// The random generators every synth of this engine draws from
@@ -738,6 +742,9 @@ pub struct Engine {
     /// Per-block decay applied to the published bus levels (see
     /// [`level_release`]), computed once from the sample rate.
     level_release: f32,
+    /// Which buses have a published level that is not zero: a bus nobody
+    /// writes whose level has fallen costs a block one look.
+    levelled: Vec<bool>,
     channels: usize,
     tree: NodeTree,
     /// DSP workers for parallel groups; empty pool = sequential.
@@ -1027,6 +1034,7 @@ pub fn engine_pair_of(spec: EngineSpec) -> (Engine, EngineHandle) {
         generators: Arc::clone(&generators),
         sample_rate,
         level_release: level_release(sample_rate),
+        levelled: vec![false; audio_buses],
         channels,
         tree,
         pool: WorkerPool::new(workers, &meters),
@@ -1555,8 +1563,13 @@ impl Engine {
             // max the reader clears) keeps it correct for several readers of
             // the same bus at once. One pass over the block per bus, one load
             // and one relaxed store: no allocation, no lock.
-            for bus in 0..self.buses.audio_count().min(segment.audio_buses()) {
-                let peak = if self.buses.audio_written(bus) {
+            let published = self.buses.audio_count().min(segment.audio_buses());
+            for (bus, levelled) in self.levelled.iter_mut().enumerate().take(published) {
+                let written = self.buses.audio_written(bus);
+                if !written && !*levelled {
+                    continue;
+                }
+                let peak = if written {
                     self.buses
                         .audio(bus)
                         .iter()
@@ -1564,8 +1577,9 @@ impl Engine {
                 } else {
                     0.0
                 };
-                let held = segment.level(bus) * self.level_release;
-                segment.set_level(bus, peak.max(held));
+                let level = peak.max(segment.level(bus) * self.level_release);
+                *levelled = level > LEVEL_FLOOR;
+                segment.set_level(bus, if *levelled { level } else { 0.0 });
             }
             // The transport clocks go out before the device clock, for the
             // same reason the taps do: a reader that sees device clock N has

@@ -497,8 +497,9 @@ half of the space, which an application and a program attached to it halve
 again. With 1024 buses that was forty tracks.
 
 **Decision.** The default is 4096: over a hundred tracks with effects and a
-program attached, twice that without one. An idle block is 1.5 us longer, a
-tenth of a percent of its period (`crates/clausters-server/tests/bus_scale.rs`).
+program attached, twice that without one. An idle block is 5 us longer, four
+tenths of a percent of its period, with the levels a server publishes counted
+(`crates/clausters-server/tests/bus_scale.rs`).
 
 - **Each bus is still a lane of its own to the parallel scheduler**, or tracks
   that share nothing would wait for each other. Four times the lanes in every
