@@ -94,11 +94,13 @@ code that keeps it lives.
   next play. A track's lamp in its header and the one on its strip in the
   mixer are over the same signal, and a click on either puts out both
   (`Take::lamps_out`, `Host::passes_begun`).
-- **Playback connects only negotiated hardware outputs.** A multichannel
-  audio file keeps its channels separate for editing and metering. Its first
-  channels feed the available device outputs; remaining channels go to a
-  private unused bus, with no automatic downmix and no writes into other
-  consumers' buses.
+- **A take wider than the device is heard whole through it.** A multichannel
+  file keeps its channels apart for editing and metering, and what is heard is
+  folded down to the device's outputs by the table a master wider than it is
+  (`ChannelMatrix::downmix`): the centre and the surrounds of a 5.1 at -3 dB and
+  its LFE left out, and the channels of a width with no table one after
+  another on the outputs there are. Playback writes the outputs the device has
+  and no bus past them, which is somebody's.
 - **Undo/redo resolves its editing context explicitly.** Menus and shortcuts
   target the active document's history; an empty history disables the action
   and never falls back to another document or the application context. Text

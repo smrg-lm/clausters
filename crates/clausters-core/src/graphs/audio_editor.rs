@@ -21,15 +21,18 @@
 //! |     |- [source] slot, per channel  ae.reader: one channel of the take -> dry
 //! |     |- [fx] slot, per effect     dry copy, the effect in place on dry, blend
 //! |     `- ae.pass.N                 dry -> the editor's bus (a mono take on both sides)
-//! `- ae.output.W                     reads the editor's bus
+//! `- ae.output.WxO                   reads the editor's bus
 //!    |- ae.meter.W                   -> W control buses: the level
-//!    `- ae.declick.W                 x TransportFade -> the hardware
+//!    `- ae.declick.WxO               x TransportFade -> the hardware, folded
 //! ```
 //!
 //! `N` is the take's channel count and `W` the editor bus's width, [`width`]:
 //! the take's, and never less than two, so a mono take is heard on both sides
 //! as an audio editor plays a mono file. There is no pan law, since there is
-//! no strip: the pass writes the one channel to both sides at unity.
+//! no strip: the pass writes the one channel to both sides at unity. `O` is how
+//! many of the device's outputs it is heard on, [`outs`]: a take wider than the
+//! device is folded down to it by the standard table a master is
+//! ([`ChannelMatrix::downmix`]), and is metered channel by channel.
 //!
 //! - **The output is outside the transport group**, because it must not
 //!   freeze: a paused meter falls to zero rather than holding what it last
@@ -58,6 +61,8 @@
 //! as no track that wide has a chain either.
 
 use serde_json::{Value, json};
+
+use crate::dsp::channel_matrix::ChannelMatrix;
 
 use crate::graphs::mixer::{self, MAX_TRACK_CHANNELS, control, lagged, meter_spec};
 
@@ -124,14 +129,22 @@ pub fn meter_name(width: usize) -> String {
     format!("{PREFIX}.meter.{width}")
 }
 
-/// The name of the declick def for an editor bus of `width`.
-pub fn declick_name(width: usize) -> String {
-    format!("{PREFIX}.declick.{width}")
+/// **How many outputs an editor's bus of `width` is heard on**, on a device of
+/// `outputs`: its own, and no more than the device has.
+pub fn outs(width: usize, outputs: usize) -> usize {
+    width.min(outputs.max(1))
 }
 
-/// The name of the output graph for an editor bus of `width`.
-pub fn output_name(width: usize) -> String {
-    format!("{PREFIX}.output.{width}")
+/// The name of the declick def for an editor bus of `width` on a device of
+/// `outputs`.
+pub fn declick_name(width: usize, outputs: usize) -> String {
+    format!("{PREFIX}.declick.{width}x{}", outs(width, outputs))
+}
+
+/// The name of the output graph for an editor bus of `width` on a device of
+/// `outputs`.
+pub fn output_name(width: usize, outputs: usize) -> String {
+    format!("{PREFIX}.output.{width}x{}", outs(width, outputs))
 }
 
 /// Refuses a channel count this module does not play.
@@ -210,27 +223,23 @@ pub fn meter_def(width: usize) -> Result<Value, String> {
 }
 
 /// **The declick**: the editor's bus times `TransportFade` and the output's
-/// [`LEVEL`], onto the hardware. The transport it reads is the editor's, since the output sits in
-/// the group that follows it.
-pub fn declick_def(width: usize) -> Result<Value, String> {
+/// [`LEVEL`], onto the hardware, folded down to it where it is narrower. The
+/// transport it reads is the editor's, since the output sits in the group that
+/// follows it.
+pub fn declick_def(width: usize, outputs: usize) -> Result<Value, String> {
     check(width)?;
-    let mut controls = in_out_controls(width, width);
+    let outs = outs(width, outputs);
+    let mut controls = in_out_controls(width, outs);
     let level = controls.len();
     controls.push(lagged(LEVEL, 1.0));
     let mut ugens = vec![
         json!({"kind": "TransportFade", "inputs": []}),
         json!({"kind": "Mul", "inputs": [{"ugen": 0}, {"control": level}]}),
     ];
-    for channel in 0..width {
-        let read = ugens.len() as u32;
-        ugens.push(json!({"kind": "In", "inputs": [{"control": channel}]}));
-        ugens.push(json!({"kind": "Mul", "inputs": [{"ugen": read}, {"ugen": 1}]}));
-        ugens.push(json!({"kind": "Out", "inputs": [
-            {"control": width + channel}, {"ugen": read + 1}
-        ]}));
-    }
+    let matrix = ChannelMatrix::downmix(width, outs);
+    mixer::matrix_out(&mut ugens, &matrix, Some(json!({"ugen": 1})), width);
     Ok(json!({
-        "name": declick_name(width),
+        "name": declick_name(width, outputs),
         "controls": controls,
         "ugens": ugens,
     }))
@@ -285,14 +294,10 @@ pub fn play_graph(channels: usize) -> Result<Value, String> {
 
 /// **The output**: the editor's bus, read on the ports `in0..`, measured and
 /// sent to the hardware through the declick. Each channel's level lands on the
-/// control bus its [`meter_port`] is set to. The caller connects `out0..` only
-/// to negotiated hardware outputs; unconnected channels use a private bus.
-pub fn output_graph(width: usize) -> Result<Value, String> {
+/// control bus its [`meter_port`] is set to. `out0..` are as many as the
+/// device's outputs it is heard on ([`outs`]), which the caller connects.
+pub fn output_graph(width: usize, outputs: usize) -> Result<Value, String> {
     check(width)?;
-    let mut declick = serde_json::Map::new();
-    for channel in 0..width {
-        declick.insert(bus_port("out", channel), json!("discard"));
-    }
     let mut surface = serde_json::Map::new();
     surface.insert(LEVEL.into(), json!([{"member": 1, "control": LEVEL}]));
     surface.insert(
@@ -309,33 +314,32 @@ pub fn output_graph(width: usize) -> Result<Value, String> {
             meter_port(channel),
             json!([{"member": 0, "control": bus_port("out", channel)}]),
         );
-        surface.insert(
-            bus_port("out", channel),
-            json!([{"member":1,"control":bus_port("out", channel)}]),
-        );
+    }
+    for channel in 0..outs(width, outputs) {
+        let port = bus_port("out", channel);
+        surface.insert(port.clone(), json!([{"member": 1, "control": port}]));
     }
     Ok(json!({
-        "name": output_name(width),
-        "buses": [{"name":"discard", "rate":"audio", "channels":1}],
+        "name": output_name(width, outputs),
         "members": [
             {"def": meter_name(width)},
-            {"def": declick_name(width), "controls": declick},
+            {"def": declick_name(width, outputs)},
         ],
         "surface": surface,
     }))
 }
 
-/// The defs an audio editor playing a take of `channels` needs, split by
-/// family and **in the order they must be sent**: the SynthDefs, then the
+/// The defs an audio editor playing a take of `channels` on a device of
+/// `outputs` needs, split by family and **in the order they must be sent**: the SynthDefs, then the
 /// graphs that name them.
-pub fn defs_for(channels: usize) -> Result<crate::graphs::mixer::Defs, String> {
+pub fn defs_for(channels: usize, outputs: usize) -> Result<crate::graphs::mixer::Defs, String> {
     check(channels)?;
     let w = width(channels);
     let mut synth = vec![
         reader_def(),
         pass_def(channels)?,
         meter_def(w)?,
-        declick_def(w)?,
+        declick_def(w, outputs)?,
     ];
     if has_effects(channels) {
         synth.push(mixer::kept_def(channels)?);
@@ -343,7 +347,7 @@ pub fn defs_for(channels: usize) -> Result<crate::graphs::mixer::Defs, String> {
     }
     Ok(mixer::Defs {
         synth,
-        graph: vec![play_graph(channels)?, output_graph(w)?],
+        graph: vec![play_graph(channels)?, output_graph(w, outputs)?],
     })
 }
 
@@ -365,14 +369,14 @@ mod tests {
         assert_eq!(outs.len(), 2);
         assert!(outs.iter().all(|u| u["inputs"][1]["ugen"] == 0));
         assert_eq!(width(1), 2);
-        assert_eq!(output_graph(width(1)).unwrap()["name"], "ae.output.2");
+        assert_eq!(output_graph(width(1), 2).unwrap()["name"], "ae.output.2x2");
     }
 
     /// **The declick reads the transport's level**, per channel, onto the
     /// hardware.
     #[test]
     fn the_declick_scales_every_channel_by_the_transports_level() {
-        let declick = declick_def(2).unwrap();
+        let declick = declick_def(2, 2).unwrap();
         let ugens = declick["ugens"].as_array().unwrap();
         assert_eq!(ugens[0]["kind"], "TransportFade");
         // the transport's level by the output's, then each channel by both
@@ -381,8 +385,7 @@ mod tests {
         assert_eq!(muls[0]["inputs"], json!([{"ugen": 0}, {"control": 4}]));
         assert_eq!(declick["controls"][4]["name"], LEVEL);
         assert!(muls[1..].iter().all(|u| u["inputs"][1]["ugen"] == 1));
-        let output = output_graph(2).unwrap();
-        assert_eq!(output["members"][1]["controls"]["out1"], "discard");
+        let output = output_graph(2, 2).unwrap();
         assert!(output["surface"].get("out1").is_some());
         assert_eq!(output["surface"][LEVEL][0]["member"], 1);
     }
@@ -391,7 +394,7 @@ mod tests {
     /// it** -- the meter and the declick -- and each level has a port.
     #[test]
     fn the_editors_bus_is_a_port_on_both_graphs() {
-        let output = output_graph(3).unwrap();
+        let output = output_graph(3, 2).unwrap();
         let surface = output["surface"].as_object().unwrap();
         for channel in 0..3 {
             assert_eq!(
@@ -400,6 +403,7 @@ mod tests {
             );
             assert!(surface.contains_key(&meter_port(channel)));
         }
+        assert!(surface.contains_key("out1") && !surface.contains_key("out2"));
         let play = play_graph(1).unwrap();
         let surface = play["surface"].as_object().unwrap();
         assert!(surface.contains_key("out0") && surface.contains_key("out1"));
@@ -409,10 +413,10 @@ mod tests {
     /// Nothing past the bound is built, and nothing empty.
     #[test]
     fn a_channel_count_out_of_range_is_refused() {
-        assert!(defs_for(0).is_err());
-        assert!(defs_for(MAX_CHANNELS + 1).is_err());
-        let defs = defs_for(2).unwrap();
+        assert!(defs_for(0, 2).is_err());
+        assert!(defs_for(MAX_CHANNELS + 1, 2).is_err());
+        let defs = defs_for(2, 8).unwrap();
         assert_eq!(defs.synth[0]["name"], "ae.reader");
-        assert_eq!(defs.graph.last().unwrap()["name"], "ae.output.2");
+        assert_eq!(defs.graph.last().unwrap()["name"], "ae.output.2x2");
     }
 }

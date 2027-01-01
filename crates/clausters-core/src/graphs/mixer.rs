@@ -1555,7 +1555,7 @@ pub fn route_def(inputs: usize, outputs: usize) -> Result<Value, String> {
 /// output `o` the sum of the inputs its row names at their gains, times
 /// `level` when one is given, written to the bus control `first_out + o`
 /// names. An output the matrix leaves silent is not written.
-fn matrix_out(
+pub(super) fn matrix_out(
     ugens: &mut Vec<Value>,
     matrix: &crate::dsp::channel_matrix::ChannelMatrix,
     level: Option<Value>,

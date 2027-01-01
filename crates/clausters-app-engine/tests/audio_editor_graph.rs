@@ -135,6 +135,8 @@ fn bus_value(s: &mut NrtSession, index: i32) -> f32 {
     panic!("the bus never answered")
 }
 
+/// **A take wider than the device is heard whole**, folded down to its outputs,
+/// and metered channel by channel.
 #[test]
 fn eight_channel_meters_read_each_channels_amplitude() {
     let mut s = session();
@@ -176,8 +178,9 @@ fn eight_channel_meters_read_each_channels_amplitude() {
         ),
     );
     let (left, right) = render(&mut s, 100);
-    assert!((left.last().unwrap() - expected[0]).abs() < 1e-4);
-    assert!((right.last().unwrap() - expected[1]).abs() < 1e-4);
+    let side = |from: usize| -> f32 { expected.iter().skip(from).step_by(2).sum() };
+    assert!((left.last().unwrap() - side(0)).abs() < 1e-4);
+    assert!((right.last().unwrap() - side(1)).abs() < 1e-4);
     assert!(fails(&mut s).is_empty());
     let (bus, channels) = playback.meters().unwrap();
     assert_eq!(channels, 8);

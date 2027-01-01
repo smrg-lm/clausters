@@ -304,7 +304,7 @@ impl<M: Medium> AudioEditorPlayback<M> {
             // them states them again over the new one
             steps.extend(self.clear_chain(file, ids)?);
         }
-        steps.extend(self.defs(channels));
+        steps.extend(self.defs(channels, ids.shape().outputs));
         steps.extend(self.structure(ae::width(channels), ids)?);
         let now = File {
             channels,
@@ -927,10 +927,11 @@ impl<M: Medium> AudioEditorPlayback<M> {
         }
     }
 
-    /// The defs a file of `channels` needs that were not sent yet, and the
-    /// barrier after them: the SynthDefs, then the graphs that name them.
-    fn defs(&mut self, channels: usize) -> Vec<Step> {
-        let Ok(defs) = ae::defs_for(channels) else {
+    /// The defs a file of `channels` needs on a device of `outputs` that were
+    /// not sent yet, and the barrier after them: the SynthDefs, then the graphs
+    /// that name them.
+    fn defs(&mut self, channels: usize, outputs: usize) -> Vec<Step> {
+        let Ok(defs) = ae::defs_for(channels, outputs) else {
             return Vec::new();
         };
         let mut ops = Vec::new();
@@ -1007,12 +1008,11 @@ impl<M: Medium> AudioEditorPlayback<M> {
         for channel in 0..width {
             output.insert(ae::bus_port("in", channel), bus(BUS, channel));
             output.insert(ae::meter_port(channel), bus(METER, channel));
-            // Only negotiated hardware outputs are addressed numerically.
-            // Other channels keep the output graph's private discard bus;
-            // OUT:N past the hardware could alias this editor's input buses.
-            if channel < ids.shape().outputs {
-                output.insert(ae::bus_port("out", channel), Port::from(channel as f64));
-            }
+        }
+        // a bus past the device's outputs is somebody's: the rest is folded
+        let outputs = ids.shape().outputs;
+        for channel in 0..ae::outs(width, outputs) {
+            output.insert(ae::bus_port("out", channel), Port::from(channel as f64));
         }
         let mut ops = vec![
             Op::AudioBus {
@@ -1026,7 +1026,7 @@ impl<M: Medium> AudioEditorPlayback<M> {
             Op::Graph {
                 handle: OUTPUT.into(),
                 parent: EDITOR.into(),
-                graph: ae::output_name(width),
+                graph: ae::output_name(width, outputs),
                 ports: output,
                 name: None,
             },
