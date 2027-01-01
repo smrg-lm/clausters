@@ -1205,14 +1205,15 @@ finished work, where a pending item reads as done.
     numbers: `a_parallel_group_s_changing_load_measured` and
     `the_tracks_group_in_parallel_measured` run on each, idle, and the
     values are kept or made the platform's.
-  - **The workers' priority and where they run.** Only the callback's
-    thread is promoted to real time (`server::rt`, `rtprio`); a worker
-    runs at normal priority, so a loaded machine can preempt one and its
-    stage waits for it, and on a hybrid CPU one placed on an efficiency
-    core slows the stage it holds. On macOS a device's helper threads join
-    its audio workgroup (`os_workgroup`), or the system schedules them as
-    background work. Whether workers are promoted, and joined, is decided
-    per platform with the measurement above.
+  - **The workers' priority and where they run.** On Linux the workers are
+    promoted to real time with the callback's thread and share its cores
+    (`server::rt`, `rtprio`). On the others a worker runs at normal priority,
+    so a loaded machine can preempt one and its stage waits for it, and on a
+    hybrid CPU one placed on an efficiency core slows the stage it holds. On
+    macOS a device's helper threads join its audio workgroup
+    (`os_workgroup`), or the system schedules them as background work.
+    Whether workers are promoted, and joined, is decided per platform with
+    the measurement above.
   A port that has not passed these ships no workers by default, and
   `--workers` is the opt-in.
   The workflow `platforms.yml` (check `workers`, `scripts/gate.sh workers`)
@@ -1222,26 +1223,3 @@ finished work, where a pending item reads as done.
   3 on ARM under either system, against 2.4 on the machine the pool was tuned
   on, so no platform wakes them at another scale. Its machines are shared ones,
   so a value is settled on an idle machine of the platform.
-
-- ⬜ **The fork rule takes a cold clock for load** *(2027-01-01, a review of
-  the applications' graphs)*. `URGENT_SHARE` (`server/workers.rs`) reads how
-  long the first blocks of a callback took, and with long callbacks the
-  processor's clock has dropped between them, so workers are called that the
-  load does not need. The finish should be projected from the time elapsed and
-  the blocks left.
-
-- ⬜ **`late_blocks` counts blocks that nobody hears late** *(2027-01-01, a
-  review of the applications' graphs)*. With a callback of many blocks one may
-  run past its period and the callback still be on time: of about 1200
-  callbacks none missed its period while blocks were counted late. The
-  callbacks past their period are to be counted too.
-
-- ⬜ **A stage's units are taken in their order, not the costliest first**
-  *(2027-01-01, a review of the applications' graphs)*. One heavy unit taken
-  last leaves the others waiting for it, about 20 points of load in the case
-  measured.
-
-- ⬜ **The take reader and the curves work sample by sample** *(2027-01-01, a
-  review of the applications' graphs)*. `dsp/stream.rs` reads a take one
-  sample at a time, up to 11 % of a large session, and the mixer's curves
-  compute at audio rate, about 0.7 us each.

@@ -5123,3 +5123,36 @@ should confirm before the fix.
   the node moves with the latencies counted again; no spare instance, so its
   window and what it holds stay. Tests: the helper's, a render whose dry path
   stays aligned, and a live node whose latency is moved faster than it restarts.
+
+- ✅ **The fork rule took a cold clock for load** *(2027-01-01, a review of
+  the applications' graphs)*. The rise inside a callback read how long its
+  first blocks took, and between long callbacks the processor's clock drops, so
+  workers were called that the load did not need.
+  **Fixed (2027-01-01), a design error:** a driver says how long its callback
+  is, and the finish is projected from what has gone by and the blocks left, as
+  the last two went, once a quarter of it has passed. Twenty-four instruments
+  that one worker carries were forked over four.
+
+- ✅ **`late_blocks` counted blocks that nobody hears late** *(2027-01-01, a
+  review of the applications' graphs)*. A block past its own budget was late,
+  and with a callback of many the others make up for it.
+  **Fixed (2027-01-01), a design error:** a block is late once its callback has
+  run out of its period, which is when the device is left waiting. The same
+  count under the same name, rather than one more beside it: a block over its
+  budget shows in `peakCPU`.
+
+- ✅ **A stage's units were taken in their order, not the costliest first**
+  *(2027-01-01, a review of the applications' graphs)*. One heavy unit taken
+  last left the others waiting for it.
+  **Fixed (2027-01-01):** the pool keeps what each unit took and hands the
+  costliest out first. A track of four effects put last among twelve: 64 % of
+  the audio thread's time, and 54 % after.
+
+- ✅ **The take reader and the curves worked sample by sample** *(2027-01-01, a
+  review of the applications' graphs)*.
+  **Fixed (2027-01-01):** the frames a ring holds ready are read in one run, a
+  curve is worked out once a block, and what the same measurement showed beside
+  them: a list of 32 inputs was cleared for every unit, a pan's or a width's
+  law was worked out for every sample of a control at rest, and the outputs
+  were written one sample at a time. Forty stereo tracks of two effects each:
+  640 us a block over every thread, and 385 after.

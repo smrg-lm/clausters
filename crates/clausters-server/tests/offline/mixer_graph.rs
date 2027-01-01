@@ -1913,3 +1913,87 @@ fn a_held_curve_writes_the_hands_value_to_its_bus() {
         "the table's again"
     );
 }
+
+/// **What one run of each of the mixer's nodes costs**, in nanoseconds: one of
+/// them over and over, and each of two hundred in turn, as in a session, where
+/// what a node keeps has left the nearest cache by its next block. The least of
+/// several passes, which is the one nothing else disturbed.
+/// `cargo test --release -p clausters --test offline -- --ignored --nocapture
+/// the_mixer_s_nodes_measured`.
+#[test]
+#[ignore = "a measurement, run by hand in a release build"]
+fn the_mixer_s_nodes_measured() {
+    use clausters::dsp::{Buses, ControlBuses, ProcessCtx, ServerFacts, TransportCtx};
+    use clausters::node::SynthNode;
+    use clausters::synthdef::{SynthDefSpec, compile, instance::UGenSynth};
+    use std::sync::Arc;
+
+    const MANY: usize = 200;
+    let mut transport = TransportCtx::default();
+    (transport.rolling, transport.fade) = (true, 1.0);
+    for def in [
+        mixer::kept_def(2),
+        mixer::blend_def(2),
+        mixer::send_def(2),
+        mixer::strip_def(2, 2),
+        mixer::strip_def(1, 2),
+        mixer::track_meter_def(2),
+        mixer::loudness_def(2),
+        Ok(mixer::feed_def()),
+        Ok(mixer::curve_def()),
+    ] {
+        let def = def.unwrap();
+        let spec: SynthDefSpec = serde_json::from_value(def.clone()).unwrap();
+        let compiled = Arc::new(compile(spec).unwrap());
+        // every bus it names on one of its own
+        let buses_of: Vec<u32> = (0..)
+            .zip(def["controls"].as_array().unwrap())
+            .filter(|(_, control)| {
+                let name = control["name"].as_str().unwrap();
+                ["in", "out", "dry", "io"].iter().any(|k| {
+                    let n = name.strip_prefix(k);
+                    n.is_some_and(|n| n.is_empty() || n.parse::<u32>().is_ok())
+                })
+            })
+            .map(|(at, _)| at)
+            .collect();
+        let mut synths: Vec<UGenSynth> = (0..MANY)
+            .map(|k| {
+                let mut synth = UGenSynth::new(Arc::clone(&compiled), SR as f32, 1);
+                for &at in &buses_of {
+                    synth.set_control(at, ((16 * k + at as usize) % 1024) as f32);
+                }
+                synth
+            })
+            .collect();
+        let buses = Buses::new(ControlBuses::new(1024), 1024);
+        let buffers: [Option<Arc<clausters::dsp::buffer::Buffer>>; 1] = [None];
+        let mut pass = |synths: &mut [UGenSynth], blocks: usize| {
+            let started = std::time::Instant::now();
+            for _ in 0..blocks {
+                transport.position += BLOCK as u64;
+                for synth in synths.iter_mut() {
+                    synth.process(&mut ProcessCtx {
+                        sample_rate: SR as f32,
+                        full_sample_rate: SR as f32,
+                        buses: &buses,
+                        buffers: &buffers,
+                        local_buffers: &[],
+                        offset: 0,
+                        frames: BLOCK,
+                        transport,
+                        server: ServerFacts::default(),
+                    });
+                }
+            }
+            started.elapsed().as_nanos() as usize / (blocks * synths.len())
+        };
+        let mut least = |synths: &mut [UGenSynth], blocks: usize| {
+            (0..20).map(|_| pass(synths, blocks)).min().unwrap()
+        };
+        let one = least(&mut synths[..1], 10_000);
+        let many = least(&mut synths, 50);
+        let name = def["name"].as_str().unwrap();
+        println!("{name:28} {one:5} ns alone, {many:5} ns among {MANY}");
+    }
+}

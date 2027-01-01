@@ -633,10 +633,10 @@ class ServerStatus:
     reading it resets the window. Expect the peak to sit well above the
     average -- the callback must fit its worst block, not its mean.
 
-    ``late_blocks`` counts, cumulatively since boot, the blocks whose
-    processing exceeded that budget. An occasional increment is a warning (a
-    device quantum larger than one block absorbs it); a steady climb is audible
-    trouble.
+    ``late_blocks`` counts, cumulatively since boot, the blocks that ended
+    after the device callback they were for had run out of its period. A slow
+    block the others of its callback make up for is not one of them, though
+    ``peak_cpu`` shows it: any increment is a gap the device may have played.
 
     In an offline render both meters measure render speed rather than a real
     callback, since there is none.

@@ -16,6 +16,15 @@ fn audio_bus(input: &[f32]) -> usize {
     input[0].max(0.0) as usize
 }
 
+/// The signal an output UGen passes on, over its own wire.
+#[inline]
+fn through(signal: &[f32], output: &mut [f32]) {
+    match signal {
+        [x] => output.fill(*x),
+        _ => output.copy_from_slice(&signal[..output.len()]),
+    }
+}
+
 /// Input 0: audio bus index. Output: the bus contents.
 pub struct In;
 
@@ -42,10 +51,9 @@ impl UGen for Out {
         // SAFETY: the stage scheduler never runs two nodes touching the
         // same bus concurrently (single-threaded otherwise).
         let dest = &mut unsafe { ctx.buses.audio_mut(bus) }[ctx.offset..];
-        for (i, s) in output.iter_mut().enumerate() {
-            let x = at(signal, i);
-            dest[i] += x;
-            *s = x;
+        through(signal, output);
+        for (d, &x) in dest.iter_mut().zip(output.iter()) {
+            *d += x;
         }
     }
 }
@@ -61,11 +69,8 @@ impl UGen for ReplaceOut {
         let signal = inputs[1];
         // SAFETY: same disjointness argument as `Out`.
         let dest = &mut unsafe { ctx.buses.audio_replace(bus) }[ctx.offset..];
-        for (i, s) in output.iter_mut().enumerate() {
-            let x = at(signal, i);
-            dest[i] = x;
-            *s = x;
-        }
+        through(signal, output);
+        dest[..output.len()].copy_from_slice(output);
     }
 }
 

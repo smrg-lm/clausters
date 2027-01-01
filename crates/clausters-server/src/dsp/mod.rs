@@ -311,6 +311,11 @@ pub const MAX_UGEN_INPUTS: usize = 256;
 /// clear [`MAX_UGEN_INPUTS`] slots for a two-input oscillator.
 pub const USUAL_UGEN_INPUTS: usize = 32;
 
+/// The inputs most of those fit in, an arithmetic's two or a filter's four,
+/// for which the list is cleared shorter still: a graph of small UGens spends
+/// as much on clearing it as on its samples.
+pub const SHORT_UGEN_INPUTS: usize = 8;
+
 /// Boot-time capacities for the pre-allocated pools (scsynth's `-n`/`-b`/...).
 ///
 /// Every one of these sizes a slab or `Vec` built **once at server startup**:

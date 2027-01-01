@@ -748,6 +748,9 @@ pub const CURVE_STEP: f64 = 64.0;
 /// exactly what a curve should do: before its first point it holds the first
 /// value and after its last it holds the last.
 ///
+/// **It is worked out once a block**, at control rate, since the bus takes the
+/// block's first value and no other.
+///
 /// **A hand holds it here** ([`CURVE_HELD`], [`CURVE_VALUE`]): while `held`
 /// is 1 the bus carries `value`, the hand's, instead of the table's. The
 /// hold is in the curve rather than in the port it drives so that the bus
@@ -766,17 +769,17 @@ pub fn curve_def() -> Value {
         ],
         "ugens": [
             // 0..1: how far into the curve the transport is, in table samples.
-            {"kind": "TransportPos", "inputs": [{"control": 2}]},
-            {"kind": "Div", "inputs": [{"ugen": 0}, {"control": 3}]},
+            {"kind": "TransportPos", "rate": "kr", "inputs": [{"control": 2}]},
+            {"kind": "Div", "rate": "kr", "inputs": [{"ugen": 0}, {"control": 3}]},
             // 2: the value there.
-            {"kind": "BufRd", "inputs": [
+            {"kind": "BufRd", "rate": "kr", "inputs": [
                 {"control": 1}, {"const": 0.0}, {"ugen": 1}, {"const": 0.0}
             ]},
             // 3..6: the table's, or the hand's while it holds: t + held * (v - t)
-            {"kind": "Mul", "inputs": [{"ugen": 2}, {"const": -1.0}]},
-            {"kind": "Add", "inputs": [{"control": 5}, {"ugen": 3}]},
-            {"kind": "Mul", "inputs": [{"ugen": 4}, {"control": 4}]},
-            {"kind": "Add", "inputs": [{"ugen": 2}, {"ugen": 5}]},
+            {"kind": "Mul", "rate": "kr", "inputs": [{"ugen": 2}, {"const": -1.0}]},
+            {"kind": "Add", "rate": "kr", "inputs": [{"control": 5}, {"ugen": 3}]},
+            {"kind": "Mul", "rate": "kr", "inputs": [{"ugen": 4}, {"control": 4}]},
+            {"kind": "Add", "rate": "kr", "inputs": [{"ugen": 2}, {"ugen": 5}]},
             // 7: onto the control bus the port is mapped to.
             {"kind": "OutCtl", "inputs": [{"control": 0}, {"ugen": 6}]}
         ]
@@ -1108,9 +1111,9 @@ pub fn blend_def(channels: usize) -> Result<Value, String> {
     let mut ugens = vec![
         // 0..2: heard while `on` or its fade is above silence; the slot paused
         // once neither is.
-        json!({"kind": "BinaryOpUGen", "op": "max", "inputs": [{"control": on}, {"const": 0.0}]}),
-        json!({"kind": "BinaryOpUGen", "op": "gt", "inputs": [{"ugen": 0}, {"const": 0.0001}]}),
-        json!({"kind": "Pause", "inputs": [{"ugen": 1}, {"control": slot}]}),
+        json!({"kind": "BinaryOpUGen", "op": "max", "rate": "kr", "inputs": [{"control": on}, {"const": 0.0}]}),
+        json!({"kind": "BinaryOpUGen", "op": "gt", "rate": "kr", "inputs": [{"ugen": 0}, {"const": 0.0001}]}),
+        json!({"kind": "Pause", "rate": "kr", "inputs": [{"ugen": 1}, {"control": slot}]}),
         // 3..4: how much of the effect is heard
         json!({"kind": "Line", "inputs": [
             {"control": from}, {"const": 1.0}, {"const": FX_FADE}, {"const": 0.0}]}),
@@ -1122,10 +1125,10 @@ pub fn blend_def(channels: usize) -> Result<Value, String> {
         ugens.push(json!({"kind": "In", "inputs": [{"control": channel}]}));
         ugens.push(json!({"kind": "In", "inputs": [{"control": n + channel}]}));
         ugens.push(json!({"kind": "BinaryOpUGen", "op": "sub", "inputs": [{"ugen": dry + 1}, {"ugen": dry}]}));
-        ugens.push(json!({"kind": "Mul", "inputs": [{"ugen": dry + 2}, {"ugen": 4}]}));
-        ugens.push(json!({"kind": "Add", "inputs": [{"ugen": dry}, {"ugen": dry + 3}]}));
+        ugens.push(json!({"kind": "MulAdd", "inputs": [
+            {"ugen": dry + 2}, {"ugen": 4}, {"ugen": dry}]}));
         ugens.push(
-            json!({"kind": "ReplaceOut", "inputs": [{"control": n + channel}, {"ugen": dry + 4}]}),
+            json!({"kind": "ReplaceOut", "inputs": [{"control": n + channel}, {"ugen": dry + 3}]}),
         );
     }
     Ok(json!({ "name": blend_name(channels), "controls": controls, "ugens": ugens }))

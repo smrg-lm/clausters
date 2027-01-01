@@ -9,7 +9,7 @@
 //! here.
 
 use std::cell::UnsafeCell;
-use std::sync::atomic::{AtomicI32, AtomicU8, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicI32, AtomicU8, AtomicU32, AtomicUsize, Ordering};
 
 mod costs;
 mod index;
@@ -477,6 +477,10 @@ pub struct NodeTree {
     /// What each synth costs while profiled, one entry per slot; shared with
     /// the network thread, which reads it and flips the switch.
     costs: std::sync::Arc<NodeCosts>,
+    /// **What each unit of a parallel group took** the last time a thread of
+    /// the pool ran it, in nanoseconds, by its slot: the order the pool takes a
+    /// stage in, and nothing that is heard.
+    unit_costs: Vec<AtomicU32>,
 }
 
 impl NodeTree {
@@ -541,7 +545,19 @@ impl NodeTree {
             plugin_nodes: Vec::with_capacity(max_nodes),
             note_nodes: Vec::with_capacity(max_nodes),
             costs: std::sync::Arc::new(NodeCosts::new(max_nodes)),
+            unit_costs: (0..max_nodes).map(|_| AtomicU32::new(0)).collect(),
         }
+    }
+
+    /// What the unit in slot `idx` took the last time the pool ran it, in
+    /// nanoseconds.
+    pub(crate) fn unit_cost(&self, idx: usize) -> u32 {
+        self.unit_costs[idx].load(Ordering::Relaxed)
+    }
+
+    /// Keeps what the unit in slot `idx` took.
+    pub(crate) fn set_unit_cost(&self, idx: usize, nanos: u64) {
+        self.unit_costs[idx].store(nanos.min(u32::MAX.into()) as u32, Ordering::Relaxed);
     }
 
     /// The per-synth cost table (`/server_profile`).

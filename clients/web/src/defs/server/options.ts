@@ -569,9 +569,10 @@ export interface ServerStatus {
      */
     actualSampleRate: number;
     /**
-     * Blocks that missed their budget since boot -- cumulative. An occasional
-     * increment is a warning, a steady climb is audible trouble. `0` against a
-     * server too old to report it, `null` from one that cannot time itself.
+     * Blocks that ended after the device callback they were for had run out of
+     * its period, since boot -- cumulative. A slow block the others of its
+     * callback make up for is not one of them: any increment is a gap the
+     * device may have played. `0` against a server too old to report it, `null` from one that cannot time itself.
      */
     lateBlocks: number | null;
     /**

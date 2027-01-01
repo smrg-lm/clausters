@@ -124,6 +124,16 @@ fn half_sin(t: f64) -> f64 {
     }
 }
 
+/// **Whether a signal is one value the whole slice**, which a lagged control is
+/// but while it is moved: what a law makes of it is then worked out once.
+#[inline]
+fn rests(signal: &[f32]) -> bool {
+    signal.split_first().is_some_and(|(&first, rest)| {
+        // every one of them, with no way out of the loop: compared together
+        rest.iter().fold(true, |same, &x| same & (x == first))
+    })
+}
+
 /// The equal-power gain pair for a position in `[-1, 1]`: `l^2 + r^2 == 1`,
 /// `(0.707, 0.707)` at the centre.
 #[inline]
@@ -267,6 +277,28 @@ impl UGen for Pan {
             return;
         }
         let mut last = (0.0, 0.0);
+        if rests(pos) && rests(level) {
+            let (gl, gr) = self.kind.gains(pos[0] as f64);
+            let lev = level[0] as f64;
+            last = (gl * lev, gr * lev);
+            let one = if right { (b, last.1) } else { (a, last.0) };
+            match one {
+                // one source at one gain, which is what a pan at rest is
+                (source, gain) if !sums && source.len() == n => {
+                    for (s, &x) in output.iter_mut().zip(source) {
+                        *s = (x as f64 * gain) as f32;
+                    }
+                }
+                _ => {
+                    for (i, s) in output.iter_mut().enumerate() {
+                        apply(s, i, last.0, last.1);
+                    }
+                }
+            }
+            self.gains[0].set(last.0);
+            self.gains[1].set(last.1);
+            return;
+        }
         for (i, s) in output.iter_mut().enumerate() {
             let (gl, gr) = self.kind.gains(at(pos, i) as f64);
             let lev = at(level, i) as f64;
@@ -380,6 +412,15 @@ impl UGen for Rotate {
             return;
         }
         let mut last = (0.0, 0.0);
+        if x.len() == n && y.len() == n && rests(param) {
+            last = self.row(chan, param[0] as f64);
+            for (s, (&x, &y)) in output.iter_mut().zip(x.iter().zip(y)) {
+                *s = (x as f64 * last.0 + y as f64 * last.1) as f32;
+            }
+            self.row[0].set(last.0);
+            self.row[1].set(last.1);
+            return;
+        }
         for (i, s) in output.iter_mut().enumerate() {
             last = self.row(chan, at(param, i) as f64);
             *s = (at(x, i) as f64 * last.0 + at(y, i) as f64 * last.1) as f32;

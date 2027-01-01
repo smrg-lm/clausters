@@ -585,9 +585,9 @@ pub struct Counters {
     /// (`f32` bits; non-negative floats order like their bit patterns, so
     /// `fetch_max` on the bits is a float max).
     pub peak_cpu: AtomicU32,
-    /// Blocks whose processing exceeded their real-time budget (cumulative
-    /// since boot) -- the engine-side xrun proxy: the callback cannot have met
-    /// its deadline for that block unless the host buffered extra latency.
+    /// Blocks that ended after their device callback's period had run out, or
+    /// past their own budget where no driver says what its callback is
+    /// (cumulative since boot) -- the engine-side xrun proxy.
     pub late_blocks: AtomicU32,
     /// How many times the output device ran out of samples, as it says
     /// itself: each is a gap in the sound, after which the stream goes on.
@@ -813,6 +813,9 @@ pub struct Engine {
     /// block's own time to `Role::Audio` from the measurement the CPU meter
     /// already takes, so metering costs no extra clock read here.
     meters: Arc<Meters>,
+    /// The device's callback under way: how long it has, and what its blocks
+    /// took so far, in nanoseconds; 0 and 0 where no driver names one.
+    callback: std::cell::Cell<(u64, u64)>,
     /// EMA state of the CPU meter (fraction of the block budget, ~1 s time
     /// constant); published to `counters.avg_cpu` every block. Compiled out
     /// on wasm32 with the meter itself.
@@ -1064,6 +1067,7 @@ pub fn engine_pair_of(spec: EngineSpec) -> (Engine, EngineHandle) {
         reply_tx,
         counters: Arc::clone(&counters),
         meters: Arc::clone(&meters),
+        callback: Default::default(),
         #[cfg(not(target_arch = "wasm32"))]
         avg_cpu: 0.0,
     };
@@ -1097,9 +1101,14 @@ impl Engine {
         self.sample_rate
     }
 
-    /// Record a device callback about to fill `frames` frames. One relaxed
-    /// atomic max: safe on the audio thread.
+    /// **A device callback about to fill `frames` frames begins**: the longest
+    /// one is kept, and its blocks are late once together they have taken more
+    /// than it lasts. Arithmetic and one relaxed atomic max: safe on the audio
+    /// thread.
     pub fn note_device_callback(&self, frames: usize) {
+        let span = (frames as f64 / f64::from(self.sample_rate) * 1e9) as u64;
+        self.callback.set((span, 0));
+        self.pool.begin(span);
         self.counters
             .device_frames
             .fetch_max(frames.min(u32::MAX as usize) as u32, Ordering::Relaxed);
@@ -1674,7 +1683,18 @@ impl Engine {
             self.counters
                 .peak_cpu
                 .fetch_max(busy.to_bits(), Ordering::Relaxed);
-            if busy > 1.0 {
+            // **A block is late once its callback has run out**, which is when
+            // the device is left waiting: one slow block of many is taken up by
+            // the others. A block no driver named a callback for has its own
+            // budget alone.
+            let (span, spent) = self.callback.get();
+            let late = if span > 0 {
+                self.callback.set((span, spent + elapsed_nanos));
+                spent + elapsed_nanos > span
+            } else {
+                busy > 1.0
+            };
+            if late {
                 self.counters.late_blocks.fetch_add(1, Ordering::Relaxed);
             }
         }

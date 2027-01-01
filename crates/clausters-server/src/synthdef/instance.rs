@@ -8,7 +8,7 @@ use crate::dsp::registry::{BuildCtx, ExecMode};
 use crate::dsp::spectral::SpectralChain;
 use crate::dsp::{
     BLOCK_SIZE, Block, DemandInputs, DoneAction, MAX_UGEN_INPUTS, NodeRequest, ProcessCtx, Rate,
-    ReplyMsg, UGen, USUAL_UGEN_INPUTS, at,
+    ReplyMsg, SHORT_UGEN_INPUTS, UGen, USUAL_UGEN_INPUTS, at,
 };
 use crate::node::{ControlMap, SynthNode};
 use crate::server::meters::Meters;
@@ -373,22 +373,20 @@ impl SynthNode for UGenSynth {
         // synth's state at its start (a `SetBuf` filling a `LocalBuf`) is
         // then there for every reader, wherever the def placed it.
         let first = !self.initialized;
-        let def: &SynthDef = &self.def;
         let n = self.ugens.len();
-        let is_ir = move |i: &usize| def.ugens[*i].rate == Rate::Ir;
-        let order = (0..n)
-            .filter(move |i| first && is_ir(i))
-            .chain((0..n).filter(move |i| !is_ir(i)));
-        for i in order {
+        // the slice as a `kr` UGen sees it, made once for all of them
+        let mut kr_ctx = *ctx;
+        kr_ctx.sample_rate = ctx.full_sample_rate / ctx.frames.max(1) as f32;
+        for turn in if first { 0..2 * n } else { n..2 * n } {
+            let (i, constructs) = (turn % n.max(1), turn < n);
             let rate = self.def.ugens[i].rate;
+            // the `ir` ones in the first turn alone: their wire holds after it
+            if constructs != (rate == Rate::Ir) {
+                continue;
+            }
             // Demand-rate UGens produce nothing in block order -- their driver
             // pulls them (see the Demand arm below).
             if rate == Rate::Dr {
-                continue;
-            }
-            // `ir` UGens are computed once at init and then held: after the
-            // first block their wire already carries the value, so skip them.
-            if rate == Rate::Ir && self.initialized {
                 continue;
             }
             // `ar`: one value per sample; `kr`/`ir`: one value per block.
@@ -404,10 +402,7 @@ impl SynthNode for UGenSynth {
             // what keeps a split block from advancing control time too fast.
             // Everything time-dependent then divides by `ctx.sample_rate` and
             // is correct at either rate with no branch of its own.
-            let mut kr_ctx;
             let ctx: &mut ProcessCtx = if rate == Rate::Kr {
-                kr_ctx = *ctx;
-                kr_ctx.sample_rate = ctx.full_sample_rate / ctx.frames.max(1) as f32;
                 &mut kr_ctx
             } else {
                 &mut *ctx
@@ -418,12 +413,15 @@ impl SynthNode for UGenSynth {
             let output = &mut rest[0].0[..out_len];
 
             let refs = &self.def.ugens[i].inputs;
-            // **As wide as this UGen needs**: the usual list, or the whole
-            // ceiling for the few that take more (a long envelope) -- one of
-            // the two is cleared, so the common case pays for 32 slots a
-            // block, not for the ceiling.
-            let (mut usual, mut wide);
-            let inputs: &mut [&[f32]] = if refs.len() <= USUAL_UGEN_INPUTS {
+            // **As wide as this UGen needs**: a short list, the usual one, or
+            // the whole ceiling for the few that take more (a long envelope)
+            // -- one of them is cleared, so the common case pays for eight
+            // slots a block, not for the ceiling.
+            let (mut short, mut usual, mut wide);
+            let inputs: &mut [&[f32]] = if refs.len() <= SHORT_UGEN_INPUTS {
+                short = [&[][..]; SHORT_UGEN_INPUTS];
+                &mut short
+            } else if refs.len() <= USUAL_UGEN_INPUTS {
                 usual = [&[][..]; USUAL_UGEN_INPUTS];
                 &mut usual
             } else {

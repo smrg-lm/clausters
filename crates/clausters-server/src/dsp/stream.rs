@@ -641,6 +641,56 @@ impl TransportDiskIn {
         self.popped += n as u64;
     }
 
+    /// **The frames from `frame` on that the ring holds ready**, `channel` of
+    /// each into `out`, and how many they were: what [`Self::take`] plays of
+    /// them one by one, in one read of the ring. None where the next frame is
+    /// not simply the ring's: a reading fading in or out, one in flight, or a
+    /// list and a transport that are not at the same place.
+    fn take_run(&mut self, frame: u64, channel: usize, out: &mut [f32]) -> usize {
+        if self.head != Some(frame)
+            || self.outgoing.is_some()
+            || self.pending.is_some()
+            || self.fade_in > 0
+        {
+            return 0;
+        }
+        // the frames that follow one another: to the list's end, or to where
+        // the loop wraps
+        let ends = self.frames.saturating_sub(frame);
+        let follow = match ListWrap::before(self.wrap, frame) {
+            Some(to) if !self.looping => ends.min(to),
+            _ => ends,
+        };
+        let channels = self.channels;
+        let held = self.consumer.slots() / channels;
+        let n = (out.len().min(held) as u64).min(follow) as usize;
+        let Ok(chunk) = self.consumer.read_chunk(n * channels) else {
+            return 0;
+        };
+        let (a, b) = chunk.as_slices();
+        // a frame of several channels may lie across the ring's end
+        let from_a = a.len().saturating_sub(channel).div_ceil(channels).min(n);
+        let (first, second) = out[..n].split_at_mut(from_a);
+        let picked = |of: &mut [f32], from: &[f32]| {
+            if channels == 1 {
+                of.copy_from_slice(&from[..of.len()]);
+            } else {
+                let each = from.iter().step_by(channels);
+                of.iter_mut().zip(each).for_each(|(s, &v)| *s = v);
+            }
+        };
+        if !first.is_empty() {
+            picked(first, &a[channel..]);
+        }
+        if !second.is_empty() {
+            picked(second, &b[channel + from_a * channels - a.len()..]);
+        }
+        chunk.commit_all();
+        self.popped += (n * channels) as u64;
+        self.head = Some(self.advance(frame, n as u64));
+        n
+    }
+
     /// The sample of `channel` at list frame `frame`, or silence -- counted
     /// in `starved` when the frame should have been there and was not.
     fn take(&mut self, frame: u64, channel: usize, starved: &mut u64) -> f32 {
@@ -1102,8 +1152,18 @@ impl TransportDiskIn {
             return;
         }
         let mut starved = 0u64;
-        for (i, s) in output.iter_mut().enumerate() {
-            *s = match place(i) {
+        // where the list stands is one number for the whole block, its frames
+        // follow one another and are read together
+        let steady = inputs[2].len() == 1 && inputs[3].len() == 1;
+        let mut i = 0;
+        while i < output.len() {
+            if steady && let (Some(f), _) = place(i) {
+                i += self.take_run(f, channel, &mut output[i..]);
+                if i == output.len() {
+                    break;
+                }
+            }
+            output[i] = match place(i) {
                 (Some(f), _) => self.take(f, channel, &mut starved),
                 (None, Some(ready)) => {
                     // Before the list: ready at its first frame.
@@ -1114,6 +1174,7 @@ impl TransportDiskIn {
                 }
                 (None, None) => 0.0,
             };
+            i += 1;
         }
         if starved > 0 {
             self.meters.starve(starved);
@@ -1131,5 +1192,73 @@ fn wait_for(ready: impl FnMut() -> bool) -> bool {
     {
         let mut ready = ready;
         ready()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::dsp::buffer::Buffer;
+    use crate::dsp::fed::{ReadAhead, feed};
+    use crate::dsp::{BLOCK_SIZE, Buses, ControlBuses, ServerFacts};
+
+    /// **Every frame of a channel, past the end of the ring**, whose samples
+    /// are no whole number of frames of three channels: a run is read across
+    /// it, and across a slice of any length.
+    #[test]
+    fn a_run_goes_on_across_the_ring_s_end() {
+        const CHANNELS: usize = 3;
+        let frames = RING_SAMPLES / CHANNELS * 2;
+        let value = |frame: usize, channel: usize| (frame * CHANNELS + channel) as f32;
+        let (fed, mut feeder) = feed();
+        feeder.read_ahead(ReadAhead {
+            frame: 0,
+            wrap: None,
+        });
+        let buffer = Buffer::fed_by(Arc::new(fed), CHANNELS, frames, 48_000.0);
+        let buffers = [Some(Arc::new(buffer))];
+        let buses = Buses::new(ControlBuses::new(1), 1);
+        let mut reader = TransportDiskIn::open(&crate::dsp::registry::BuildCtx::new(
+            48_000.0, BLOCK_SIZE, 0,
+        ));
+        let mut pushed = 0;
+        let mut position = 0;
+        let mut out = [0.0; BLOCK_SIZE];
+        for turn in 0.. {
+            while pushed < frames * CHANNELS {
+                let next: Vec<f32> = (pushed..(pushed + 999).min(frames * CHANNELS))
+                    .map(|at| value(at / CHANNELS, at % CHANNELS))
+                    .collect();
+                let took = feeder.push(&next);
+                pushed += took;
+                if took == 0 {
+                    break;
+                }
+            }
+            let n = [64, 17, 47][turn % 3].min(frames - position);
+            if n == 0 {
+                break;
+            }
+            let mut ctx = ProcessCtx {
+                sample_rate: 48_000.0,
+                full_sample_rate: 48_000.0,
+                buses: &buses,
+                buffers: &buffers,
+                local_buffers: &[],
+                offset: 0,
+                frames: n,
+                transport: Default::default(),
+                server: ServerFacts::default(),
+            };
+            (ctx.transport.position, ctx.transport.rolling) = (position as u64, true);
+            ctx.transport.fade = 1.0;
+            let inputs: [&[f32]; 5] = [&[0.0], &[1.0], &[0.0], &[0.0], &[0.0]];
+            reader.process(&mut ctx, &inputs, &mut out[..n]);
+            for (i, &got) in out[..n].iter().enumerate() {
+                assert_eq!(got, value(position + i, 1), "frame {}", position + i);
+            }
+            position += n;
+        }
+        assert_eq!(position, frames);
     }
 }

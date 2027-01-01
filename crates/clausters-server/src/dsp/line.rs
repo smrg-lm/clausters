@@ -144,6 +144,12 @@ impl UGen for Line {
             self.begin(ctx, inputs);
         }
 
+        if self.counter <= 0 {
+            // landed before this slice: the end, and nothing to work out
+            self.finished = true;
+            output.fill(self.end as f32);
+            return;
+        }
         for out in output.iter_mut() {
             if self.counter <= 0 {
                 // Landed. The flag is raised here rather than on the sample

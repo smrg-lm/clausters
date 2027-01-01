@@ -31,11 +31,15 @@
 //! load is what a block would cost on one thread -- its wall time, with each
 //! forked stage's wall replaced by the work every thread did in it -- added
 //! over the callback, which is what has the deadline. The pool rises when a
-//! callback ends past its share, or at once inside one projected to run out
-//! of its period, and comes down only after the load has stayed lower for
+//! callback ends past its share, or inside one projected to run out of its
+//! period once a part of it has gone by ([`PROJECT_AFTER`]), and comes down only after the load has stayed lower for
 //! [`FALL_AFTER_NANOS`], so a load near a threshold does not flap. When the
 //! driver's callback is answered ([`WorkerPool::rest`]) and leaves a long
 //! idle, the workers park at once instead of spinning into it.
+//!
+//! **A stage's costliest units are taken first** ([`WorkerPool::run_stage`]),
+//! by what each took the last time: one heavy unit left for the end is done by
+//! one thread while the others wait for it.
 
 use std::cell::{Cell, UnsafeCell};
 use std::sync::Arc;
@@ -67,6 +71,15 @@ const FALL_SHARE: f64 = 0.5;
 /// **The share of its period a callback is projected to pass before the pool
 /// rises inside it**, without waiting for its end: a load that jumps.
 const URGENT_SHARE: f64 = 0.9;
+/// **The part of a callback that goes by before its finish is projected.**
+/// Between two long callbacks a processor lowers its clock, and the first
+/// blocks of the next one take twice what the rest will: judged by them, a
+/// load one thread carries called for workers on every callback. A rise a
+/// quarter into the period has the other three to catch up in.
+const PROJECT_AFTER: f64 = 0.25;
+/// The units of a stage that are ordered by their cost; the ones past them are
+/// taken in the order they stand.
+const ORDERED_UNITS: usize = 256;
 /// **How long the load stays lower before the pool comes down**, in
 /// nanoseconds of callbacks: half a second.
 pub const FALL_AFTER_NANOS: u64 = 500_000_000;
@@ -154,6 +167,9 @@ impl Job {
 struct Shared {
     /// Written by the conductor strictly before the `epoch` Release store.
     job: UnsafeCell<Job>,
+    /// The order the stage's first units are taken in, as places in it, written
+    /// with `job`.
+    order: UnsafeCell<[u16; ORDERED_UNITS]>,
     epoch: AtomicU64,
     /// Work-stealing cursor into the stage slice.
     cursor: AtomicUsize,
@@ -218,6 +234,11 @@ struct Load {
     blocks: Cell<u64>,
     used: Cell<u64>,
     wall: Cell<u64>,
+    /// How long the callback under way has, in nanoseconds, where its driver
+    /// said how many frames it is for; 0 where it did not.
+    span: Cell<u64>,
+    /// The load of the block before the last.
+    before: Cell<u64>,
 }
 
 impl Load {
@@ -247,6 +268,7 @@ impl Load {
     /// period ran out, in nanoseconds.
     fn close(&self, workers: usize) -> u64 {
         let blocks = self.blocks.replace(0);
+        self.span.set(0);
         let used = self.used.replace(0);
         let wall = self.wall.replace(0);
         if blocks == 0 {
@@ -293,6 +315,7 @@ impl WorkerPool {
         }
         let shared = Arc::new(Shared {
             job: UnsafeCell::new(Job::EMPTY),
+            order: UnsafeCell::new([0; ORDERED_UNITS]),
             epoch: AtomicU64::new(0),
             cursor: AtomicUsize::new(0),
             remaining: AtomicUsize::new(0),
@@ -348,6 +371,12 @@ impl WorkerPool {
         load.blocks.set(0);
         load.used.set(0);
         load.wall.set(0);
+        load.span.set(0);
+    }
+
+    /// **A driver's callback begins**, with `span_nanos` to be answered in.
+    pub fn begin(&self, span_nanos: u64) {
+        self.load.span.set(span_nanos);
     }
 
     /// How stages are forked.
@@ -374,15 +403,17 @@ impl WorkerPool {
 
     /// **Closes a block whose wall time was `wall_nanos`**: its load is
     /// reckoned and, in [`Dispatch::Deadline`], added to the callback under
-    /// way. A callback whose blocks so far average past `URGENT_SHARE` of
-    /// a block's period (a single block, past the whole period) is running
-    /// out of its own, and rises at once rather than at its end. Arithmetic
-    /// on cells -- RT-safe.
+    /// way. One that would end past `URGENT_SHARE` of its period, going on as
+    /// its last two blocks did, rises at once rather than at its end, once
+    /// `PROJECT_AFTER` of it has gone by. A driver that does not say how
+    /// long its callback is ([`Self::begin`]) is judged by the blocks there
+    /// were: two that average past that share. Arithmetic on cells -- RT-safe.
     pub fn end_block(&self, wall_nanos: u64) {
         let load = &self.load;
         let used =
             wall_nanos.saturating_sub(load.forked_wall.replace(0)) + load.forked_work.replace(0);
-        load.last.set(used);
+        let before = load.last.replace(used);
+        load.before.set(before);
         if load.mode.get() != Dispatch::Deadline || self.threads.is_empty() {
             return;
         }
@@ -391,10 +422,23 @@ impl WorkerPool {
         load.used.set(load.used.get() + used);
         load.wall.set(load.wall.get() + wall_nanos);
         let per_block = load.used.get() as f64 / blocks as f64;
-        // one block alone may be a cold one; two that average past the share
-        // are a load
-        let urgent = if blocks == 1 { 1.0 } else { URGENT_SHARE };
-        if per_block > urgent * load.period.get() as f64 {
+        let (span, wall) = (load.span.get() as f64, load.wall.get() as f64);
+        // what the blocks to come take: the last one alone may be a slow one
+        let (per_block, urgent) = if span > 0.0 {
+            let going = if blocks == 1 { used } else { used.min(before) } as f64;
+            let left = (span / load.period.get().max(1) as f64 - blocks as f64).max(0.0);
+            let ends = wall + left * going;
+            (
+                going,
+                wall >= PROJECT_AFTER * span && ends > URGENT_SHARE * span,
+            )
+        } else {
+            // one block alone may be a cold one; two that average past the
+            // share are a load
+            let share = if blocks == 1 { 1.0 } else { URGENT_SHARE };
+            (per_block, per_block > share * load.period.get() as f64)
+        };
+        if urgent {
             load.rise(load.needs(per_block, RISE_SHARE, self.threads.len()));
         }
         if blocks >= WINDOW_BLOCKS {
@@ -464,6 +508,7 @@ impl WorkerPool {
                 transport: ctx.transport,
                 server: ctx.server,
             };
+            costliest_first(tree, stage, &mut *shared.order.get());
         }
         shared.cursor.store(0, Ordering::Relaxed);
         shared.remaining.store(stage.len(), Ordering::Relaxed);
@@ -485,8 +530,9 @@ impl WorkerPool {
             if k >= stage.len() {
                 break;
             }
-            // SAFETY: the cursor hands each subtree to exactly one thread.
-            unsafe { tree.process_index_seq(stage[k], ctx) };
+            // SAFETY: the cursor hands each subtree to exactly one thread, and
+            // the order was written before the publish.
+            unsafe { run_unit(tree, taken(stage, &*shared.order.get(), k), ctx) };
             shared.remaining.fetch_sub(1, Ordering::Release);
         }
         let worked = working.elapsed_nanos();
@@ -520,6 +566,38 @@ impl Drop for WorkerPool {
             let _ = t.join();
         }
     }
+}
+
+/// **The stage's units in the order they are taken**, the costliest first by
+/// what each took the last time it ran ([`NodeTree::unit_cost`]), into `order`.
+/// A sort in place of the numbers on the stack -- RT-safe.
+fn costliest_first(tree: &NodeTree, stage: &[usize], order: &mut [u16; ORDERED_UNITS]) {
+    let mut by_cost = [0u64; ORDERED_UNITS];
+    let n = stage.len().min(ORDERED_UNITS);
+    for (at, (slot, &unit)) in by_cost.iter_mut().zip(stage).enumerate() {
+        // the least first is the most first of what is left of the cost
+        *slot = (u64::from(u32::MAX - tree.unit_cost(unit)) << 16) | at as u64;
+    }
+    by_cost[..n].sort_unstable();
+    for (at, packed) in order.iter_mut().zip(&by_cost[..n]) {
+        *at = (*packed & 0xffff) as u16;
+    }
+}
+
+/// The unit taken `k`th of `stage`.
+#[inline]
+fn taken(stage: &[usize], order: &[u16; ORDERED_UNITS], k: usize) -> usize {
+    stage[order.get(k).map_or(k, |&at| at as usize)]
+}
+
+/// Runs unit `unit` and keeps what it took.
+///
+/// # Safety
+/// Single visitor of the subtree, as [`NodeTree::process_index_seq`].
+unsafe fn run_unit(tree: &NodeTree, unit: usize, ctx: &ProcessCtx) {
+    let took = stamp();
+    unsafe { tree.process_index_seq(unit, ctx) };
+    tree.set_unit_cost(unit, took.elapsed_nanos());
 }
 
 fn worker_main(shared: &Shared, meters: &Meters, me: usize) {
@@ -613,8 +691,9 @@ fn worker_main(shared: &Shared, meters: &Meters, me: usize) {
                 break;
             }
             // SAFETY: the cursor hands each subtree to exactly one thread;
-            // bus disjointness comes from the stage scheduler.
-            unsafe { tree.process_index_seq(stage[k], &ctx) };
+            // bus disjointness comes from the stage scheduler. The order is
+            // the job's, pinned with it.
+            unsafe { run_unit(tree, taken(stage, &*shared.order.get(), k), &ctx) };
             shared.remaining.fetch_sub(1, Ordering::Release);
         }
         let busy = busy.elapsed_nanos();
@@ -688,6 +767,56 @@ mod tests {
         assert_eq!(pool.forking(), 1, "two are a load");
         pool.end_block(PERIOD * 3);
         assert_eq!(pool.forking(), 2, "and more of it");
+    }
+
+    /// **The cold blocks of a long callback fork nothing**, and a load that
+    /// would end past its period does once a quarter of it has gone by.
+    #[test]
+    fn a_cold_clock_is_not_a_load() {
+        let long = || {
+            let pool = pool(4);
+            pool.begin(32 * PERIOD);
+            pool
+        };
+        let cold = long();
+        for block in 0..32 {
+            let share = if block < 6 { 130 } else { 60 };
+            cold.end_block(PERIOD * share / 100);
+            assert_eq!(cold.forking(), 0, "block {block}");
+        }
+        cold.rest();
+        assert_eq!(cold.forking(), 1, "the callback whole was past its share");
+
+        let heavy = long();
+        let mut at = None;
+        for block in 0..32 {
+            heavy.end_block(PERIOD * 130 / 100);
+            if heavy.forking() > 0 {
+                at.get_or_insert(block);
+            }
+        }
+        assert_eq!(at, Some(6), "a quarter in");
+    }
+
+    /// **The costliest unit is taken first**, and a stage of more units than
+    /// are ordered takes each of them once.
+    #[test]
+    fn the_costliest_is_taken_first() {
+        let tree = NodeTree::new();
+        for (unit, cost) in [(3, 50), (4, 900), (5, 200)] {
+            tree.set_unit_cost(unit, cost);
+        }
+        let mut order = [0; ORDERED_UNITS];
+        let stage = [3, 4, 5];
+        costliest_first(&tree, &stage, &mut order);
+        let all: Vec<usize> = (0..3).map(|k| taken(&stage, &order, k)).collect();
+        assert_eq!(all, [4, 5, 3]);
+        let many: Vec<usize> = (0..ORDERED_UNITS + 40).collect();
+        costliest_first(&tree, &many, &mut order);
+        let mut all: Vec<usize> = (0..many.len()).map(|k| taken(&many, &order, k)).collect();
+        assert_eq!(all[..3], [4, 5, 3]);
+        all.sort_unstable();
+        assert_eq!(all, many);
     }
 
     /// **The pool comes down only after the load has stayed lower**, to the
