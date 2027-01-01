@@ -31,6 +31,7 @@ import {
     score,
     slider,
     source,
+    timeruler,
     toggle,
     view,
     View,
@@ -68,6 +69,18 @@ function fakeHost(): { host: GuiHost; sent: () => { addr: string; args: unknown[
 
 const sentDoc = (sent: { addr: string; args: unknown[] }[]): Record<string, never> =>
     JSON.parse(String(sent.find((m) => m.addr === "/gui_def")!.args[1]));
+
+// ---- what an opened window sends -------------------------------------------
+
+test("a list in an axis is sent as a list", async () => {
+    const { host, sent } = fakeHost();
+    const marks = [[0.0, "start"], [96.0, "faster"]] as const;
+    await host.open(view({}, timeruler({ ruler: "beats", markers: marks })));
+    const [ruler] = sentDoc(sent()).children as unknown as GuiNode[];
+    assert.deepEqual(ruler.axes, {
+        x: { unit: "beats", markers: [0, "start", "", 96, "faster", ""] },
+    });
+});
 
 // ---- the object ------------------------------------------------------------
 

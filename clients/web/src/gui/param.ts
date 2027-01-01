@@ -289,6 +289,8 @@ export function _phaseOf(payload: readonly unknown[]): Change["phase"] {
 /** `axes` with every parameter its pair names, as `named` names it. @internal */
 export function _namedAxes(axes: unknown, named: (value: unknown) => unknown): unknown {
     if (typeof axes !== "object" || axes === null || axes instanceof Param) return named(axes);
+    // a list (markers, sections, a map's points) stays one
+    if (Array.isArray(axes)) return axes.map((value) => _namedAxes(value, named));
     return Object.fromEntries(
         Object.entries(axes).map(([key, value]) => [key, _namedAxes(value, named)]),
     );
