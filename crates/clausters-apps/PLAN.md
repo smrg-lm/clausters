@@ -3699,13 +3699,6 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
-- ⬜ **A track made wider or narrower as it plays cuts its effects' tails**
-  *(2027-01-01, a review of the applications' graphs)*. A mono track given a
-  stereo box or a panned one is another graph, made in place of the one there
-  was: what it plays goes on with nothing missing, and a reverb of its chain
-  begins again. The old one would have to be kept with nothing read into it
-  until it is silent.
-
 - ⬜ **What a session costs with nothing to hear** *(2027-01-01, a review of
   the applications' graphs)*. With 44 tracks and 83 effects a block took 532
   us of 1333: a fully wet effect still copies and blends the dry sound (about

@@ -43,6 +43,13 @@ use clausters_document::parts::TakeFile;
 /// its fade and what the engine may take to begin it.
 const EFFECT_LEAVES: f64 = 0.1;
 
+/// How long a tail's meter reads under [`TAIL_SILENT`] before it is over, in
+/// seconds: the meter falls slowly, so the repeats of an echo keep it up. And
+/// how long one is kept at the most.
+const TAIL_QUIET: f64 = 1.0;
+const TAIL_SILENT: f32 = 1e-4;
+const TAIL_MOST: f64 = 30.0;
+
 /// **One multitrack member's playback**, and what its tracks' readers were
 /// last handed.
 #[derive(Debug)]
@@ -65,6 +72,9 @@ pub(super) struct Tracks {
     /// The engine's clock when the effects taken out of its chains were told to
     /// fade out, until they are let go of ([`Editing::let_effects_go`]).
     leave_at: Option<u64>,
+    /// **The tails of its tracks made again that are heard yet**, each with the
+    /// engine's clock when it was first seen and when it was last heard.
+    tails: BTreeMap<u64, (u64, u64)>,
     /// **What ran out as it was last made**, in words, while something of it
     /// is not heard for that, and whether the window was told.
     short: Option<String>,
@@ -162,6 +172,7 @@ impl Tracks {
             read_tables: Default::default(),
             sounded: false,
             leave_at: None,
+            tails: BTreeMap::new(),
             entering: BTreeMap::new(),
             short: None,
             short_told: true,
@@ -1937,9 +1948,43 @@ impl Editing {
         let _ = tracks.playback.give_back(ids);
     }
 
+    /// **The tails that are over are freed**: silent for [`TAIL_QUIET`] of
+    /// playing, which an echo's repeats are nearer than, or as old as
+    /// [`TAIL_MOST`], an effect that never ends being one of them.
+    fn let_tails_go(&mut self, ids: &mut IdSpaces) {
+        let Some(engine) = self.engine.as_ref() else {
+            return;
+        };
+        let clock = engine.clock();
+        for tracks in self.tracks.values_mut() {
+            let ringing = tracks.playback.tails();
+            tracks
+                .tails
+                .retain(|id, _| ringing.iter().any(|(tail, ..)| tail == id));
+            // one a pause stopped is heard when it goes on
+            let rolls = (tracks.transport()).is_some_and(|transport| engine.rolling(transport));
+            let secs = |since: u64| clock.saturating_sub(since) as f64 / tracks.rate;
+            let mut over = Vec::new();
+            for (id, bus, channels) in ringing {
+                let (began, heard) = tracks.tails.entry(id).or_insert((clock, clock));
+                let level = |channel| engine.control(bus as usize + channel);
+                if !rolls || (0..channels).any(|channel| level(channel) > TAIL_SILENT) {
+                    *heard = clock;
+                }
+                if secs(*heard) >= TAIL_QUIET || secs(*began) >= TAIL_MOST {
+                    over.push(id);
+                }
+            }
+            for id in over {
+                let _ = tracks.playback.end_tail(id, ids);
+            }
+        }
+    }
+
     /// **The effects that faded out are let go of**, and a region that had no
     /// other goes back into its track's take. Asked on the application's turn.
     pub fn let_effects_go(&mut self, ids: &mut IdSpaces) {
+        self.let_tails_go(ids);
         let Some(clock) = self.engine.as_ref().map(|engine| engine.clock()) else {
             return;
         };

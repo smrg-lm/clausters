@@ -1871,6 +1871,11 @@ code that keeps it lives.
   effects ring. A track with no strip (a folder that sums nothing, a VCA, one
   there was no room for) has no input heard: it would reach the device past
   every level and mute. A roll's input has no track and goes to the device.
+- **A track made wider or narrower as it plays loses no tail.** It is another
+  graph, and the one it was rings out beside it: nothing plays into it, its
+  effects and its sends go on, it follows the track's fader, mute and solo,
+  and it is freed once it is silent, after half a minute at the most. Checked
+  by `a_tail_goes_on_as_its_track_is_made_wider`.
 - **A track that holds nothing is as wide as what comes into it**, armed or
   monitored: that is how wide its take will make it, so one input is panned
   before it is recorded as it is after. The document's width is left as it is.

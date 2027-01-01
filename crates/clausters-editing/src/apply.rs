@@ -622,6 +622,24 @@ impl Handles {
         })
     }
 
+    /// What `from` became is `to`'s ([`Op::Rename`]).
+    pub fn rename(&mut self, from: &str, to: Handle) {
+        for table in [&mut self.nodes, &mut self.buffers] {
+            if let Some(held) = table.remove(from) {
+                table.insert(to.clone(), held);
+            }
+        }
+        if let Some(held) = self.buses.remove(from) {
+            self.buses.insert(to.clone(), held);
+        }
+        let marks = [&mut self.audio, &mut self.top, &mut self.plain];
+        for marked in marks.into_iter().chain([&mut self.unmade]) {
+            if marked.remove(from) {
+                marked.insert(to.clone());
+            }
+        }
+    }
+
     /// **The node `handle` became, out of the table**, with every node of
     /// `forget` -- what freeing a group frees inside it, which only leaves
     /// the table, since a second free would name a node already gone. Its
@@ -809,6 +827,7 @@ impl Applier {
                 steps.extend(self.name(&handle, name.as_deref()));
             }
             Op::Name { handle, name } => steps.extend(self.name(&handle, Some(&name))),
+            Op::Rename { from, to } => self.handles.rename(&from, to),
             Op::Order { handle, place } => {
                 let (command, beside) = match &place {
                     Place::Before(node) => ("/node_before", node),

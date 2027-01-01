@@ -1906,6 +1906,10 @@ impl EngineMedium {
                         .and_then(|node| t.mirror.set_name(node, &called.unwrap_or_default()))
                 }
             },
+            Op::Rename { from, to } => {
+                self.handles.rename(&from, to);
+                Ok(())
+            }
             Op::Name { handle, name } => match self.node(&handle) {
                 Some(node) => {
                     let called = self.handles.called(&handle, Some(&name));

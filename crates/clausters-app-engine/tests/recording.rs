@@ -13,6 +13,7 @@ use clausters_app_engine::app::App;
 use clausters_app_engine::device::EngineConfig;
 use clausters_app_engine::{AppEngine, BLOCK_SIZE, Engine};
 use clausters_apps::editing::{Editing, Member};
+use clausters_core::wire::osc::OscType;
 use clausters_document::NodeId;
 use clausters_document::events::{Event, EventSequence};
 use clausters_document::multitrack::{Multitrack, Region, TakeLane, Track};
@@ -320,6 +321,14 @@ impl Rig {
             panic!("a multitrack member");
         };
         editor.multitrack().clone()
+    }
+
+    /// How many tracks made again ring out.
+    fn ringing(&self) -> usize {
+        let tree = self.held.lock().unwrap().translator().query_tree(0, 0);
+        let called =
+            |arg: &OscType| matches!(arg, OscType::String(name) if name.contains("ringing"));
+        tree.unwrap().iter().filter(|arg| called(arg)).count()
     }
 
     /// The transport stopped and what it recorded landed.
@@ -756,6 +765,43 @@ fn a_tail_is_heard_after_a_pause_and_not_in_the_next_play() {
     from(&mut rig, 4.0);
     assert!(rig.blocks(blocks_of(0.5)) < 1e-4, "a play begins silent");
     rig.clear();
+}
+
+/// **What an effect still had to sound goes on as its track is made another
+/// width**: the graph it was rings out beside the new one, follows the track's
+/// mute, and is freed once it is silent.
+#[test]
+fn a_tail_goes_on_as_its_track_is_made_wider() {
+    for muted in [false, true] {
+        let mut multitrack = Multitrack::new();
+        (multitrack.tracks).push(Track::new(NodeId(1), NodeId(2)));
+        multitrack.tracks[0].effects = vec![clausters_document::multitrack::Effect::new(1, "echo")];
+        let mut rig = Rig::over("wider", multitrack, &[ECHO]);
+        rig.verb("record_inputs", json!({"track": 1, "inputs": [0]}));
+        rig.blocks(blocks_of(1.0));
+        rig.recorded(0.25);
+        rig.stop();
+        rig.act(json!({"verb": "play", "range": [0.0, 20.0], "looping": false}));
+        assert!(rig.blocks(blocks_of(0.27)) < 1e-4, "the echo is late");
+        let Some(Member::Multitrack(editor)) = rig.editing.member(rig.member) else {
+            panic!("a multitrack member");
+        };
+        let shared = editor.shared();
+        shared.lock().unwrap().tracks[0].take_lanes[0].regions[0].pan = 0.5;
+        rig.act(json!({"verb": "sound"}));
+        rig.blocks(1);
+        assert_eq!(rig.ringing(), 1);
+        if muted {
+            shared.lock().unwrap().tracks[0].muted = true;
+            rig.act(json!({"verb": "sound"}));
+        }
+        rig.blocks(blocks_of(0.05));
+        let heard = rig.blocks(blocks_of(0.15));
+        assert_eq!(heard > 1e-3, !muted, "{heard}");
+        rig.blocks(blocks_of(9.0));
+        assert_eq!(rig.ringing(), 0, "silent, and freed");
+        rig.clear();
+    }
 }
 
 #[test]

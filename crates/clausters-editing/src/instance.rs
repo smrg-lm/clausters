@@ -278,6 +278,15 @@ pub enum Op {
         /// Its ports: the slot's own and the def's controls.
         ports: Ports,
     },
+    /// **What was made for `from` is `to`'s from here on**, so that another
+    /// may be made for `from` beside it: the table's own business, and
+    /// nothing is sent.
+    Rename {
+        /// What it was made for.
+        from: Handle,
+        /// What it answers to now.
+        to: Handle,
+    },
     /// Move a slot instance into another graph instance, re-wired there and
     /// not made again: what hangs off its nodes stays.
     Move {
@@ -785,6 +794,31 @@ struct ClipState {
     width: usize,
 }
 
+/// **A track made again at another width, as it rings out**: the graph it was,
+/// with its effects and its ways out and nothing that plays into it, under
+/// names of its own, kept until it is silent ([`Instance::end_tail`]).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+struct Tail {
+    /// What stands for the track's id in its names.
+    id: u64,
+    /// The track it was.
+    of: u64,
+    track: TrackState,
+    route: RouteState,
+    chain: Chain,
+    /// Its boxes with effects of their own, each by what stands for its id.
+    clips: Vec<(u64, ClipState, Chain)>,
+    /// The ports of it a curve drives, by the curve.
+    maps: Vec<(u64, Handle, String)>,
+}
+
+/// Where what stands for a track's id in a tail's names is counted from: past
+/// any id a document gives.
+const TAILS: u64 = 1 << 62;
+
+/// How many tails are kept at once: another ends the oldest.
+const MOST_TAILS: usize = 8;
+
 /// What a curve is, once it is sounding.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct CurveState {
@@ -888,12 +922,18 @@ pub struct Instance {
     /// **The chains that are sounding**, by their holder's handle: each
     /// effect's id, and what it was last told.
     #[serde(default)]
-    chains: BTreeMap<Handle, Vec<(u64, EffectState)>>,
+    chains: BTreeMap<Handle, Chain>,
     /// **The effects fading out of their chains**, each with its chain's
     /// holder and its id there: no part of the chain any more, and freed once
     /// nothing of them is heard ([`Self::let_go`]).
     #[serde(default)]
     leaving: Vec<(Handle, u64, EffectState)>,
+    /// The tracks made again that ring out as they were.
+    #[serde(default)]
+    tails: Vec<Tail>,
+    /// How many names have been given to what rings out.
+    #[serde(default)]
+    tails_named: u64,
     /// Whether an effect taken out of a chain fades out
     /// ([`Self::set_fading`]).
     #[serde(skip)]
@@ -1011,6 +1051,9 @@ struct EffectState {
     #[serde(default)]
     shows_given: bool,
 }
+
+/// A chain as it sounds: each effect's id, and what it was last told.
+type Chain = Vec<(u64, EffectState)>;
 
 /// The ports the **hand** writes: everything a curve is not driving.
 ///
@@ -1489,6 +1532,15 @@ impl Instance {
         self.master(plan, gain, &mut ops);
         self.fold(plan.channels, &mut ops);
         self.reap_curves(plan, &mut ops);
+        // what rings out into a bus ends before it
+        let buses: BTreeSet<u64> = plan.buses.iter().map(|r| r.bus.0).collect();
+        if self.sums.keys().any(|bus| !summed.contains(bus))
+            || self.buses.keys().any(|bus| !buses.contains(bus))
+        {
+            for tail in std::mem::take(&mut self.tails) {
+                self.end(tail, &mut ops);
+            }
+        }
         self.sums.retain(|bus, _| {
             let stays = summed.contains(bus);
             if !stays {
@@ -1518,6 +1570,9 @@ impl Instance {
     /// the buses they wrote. What a track's output goes into it through is the
     /// master's, so it goes too, and is made again with it.
     fn free_master(&mut self, ops: &mut Vec<Op>) {
+        for tail in std::mem::take(&mut self.tails) {
+            self.end(tail, ops);
+        }
         let mut inside = self.free_chain(MULTITRACK, false, ops);
         for (id, route) in &mut self.routes {
             if route.output.is_some_and(|way| way.bus.is_none()) {
@@ -2266,6 +2321,9 @@ impl Instance {
         // Everything the two groups take with them, read before the tables are
         // emptied: a client drops these from its own table without sending
         // anything, since freeing a group frees what is inside it.
+        for tail in std::mem::take(&mut self.tails) {
+            self.take_back(tail);
+        }
         let curves = self.curve_handles();
         let mut under: Vec<Handle> = self
             .tracks
@@ -2449,7 +2507,7 @@ impl Instance {
             // it, which are another clip def on a track of another width.
             if (self.tracks.get(&id)).is_some_and(|held| held.channels != channels) {
                 self.leave(id, planned, ops);
-                self.free_track(id, ops);
+                self.ring_out(id, ops);
             }
             let handle = track_handle(id);
             let name = track_label(track);
@@ -2549,6 +2607,33 @@ impl Instance {
             );
             self.chain(&track_handle(id), &track.effects, &effects, ops);
             self.chain_curves(&track_handle(id), &effects, ops);
+        }
+        // **what rings out follows its track's hand**, and goes with it
+        for tail in std::mem::take(&mut self.tails) {
+            let Some(held) = self
+                .tracks
+                .get(&tail.of)
+                .filter(|_| seen.contains(&tail.of))
+            else {
+                self.end(tail, ops);
+                continue;
+            };
+            let mut tail = tail;
+            let heard = ["gain", "mute", mixer::SOLO_MUTE];
+            let ports: Ports = (held.ports.iter())
+                .filter(|(port, _)| heard.contains(&port.as_str()))
+                .filter(|(port, _)| tail.track.ports.contains_key(*port))
+                .map(|(port, value)| (port.clone(), value.clone()))
+                .collect();
+            let moved = moved(&ports, &tail.track.ports);
+            if !moved.is_empty() {
+                tail.track.ports.extend(moved.clone());
+                ops.push(Op::Set {
+                    handle: track_handle(tail.id),
+                    ports: moved,
+                });
+            }
+            self.tails.push(tail);
         }
         let gone: Vec<u64> = self
             .tracks
@@ -3359,6 +3444,18 @@ impl Instance {
             // table entry went with the free, which is a lookup that has no
             // answer. The curve's own node, buffer and bus still go: those are
             // this instance's and outlive whatever the port belonged to.
+            for tail in &mut self.tails {
+                tail.maps.retain(|(curve, handle, port)| {
+                    let stays = *curve != id;
+                    if !stays {
+                        ops.push(Op::Unmap {
+                            handle: handle.clone(),
+                            port: port.clone(),
+                        });
+                    }
+                    stays
+                });
+            }
             let owner_here = match (&curve.chain, curve.send_track) {
                 (Some(holder), _) => self.chains.get(holder).is_some_and(|c| {
                     c.iter()
@@ -3438,6 +3535,185 @@ impl Instance {
             });
         }
         inside
+    }
+
+    /// **Track `id`, about to be made again at another width, rings out as it
+    /// was** where it has effects and the multitrack plays: what plays into it
+    /// is freed, and its graph, its effects and its ways out stay under other
+    /// names until they are silent ([`Self::end_tail`]). Freed at once where
+    /// there is nothing to ring.
+    fn ring_out(&mut self, id: u64, ops: &mut Vec<Op>) {
+        let mine: Vec<u64> = (self.clips.iter())
+            .filter(|(_, held)| held.track == id)
+            .map(|(region, _)| *region)
+            .collect();
+        let rings = |holder: &str| {
+            let chain = self.chains.get(holder).into_iter().flatten();
+            chain.into_iter().any(|(_, effect)| !effect.bypass)
+        };
+        let ringing: Vec<u64> = (mine.iter().copied())
+            .filter(|region| rings(&clip_handle(*region)) && !self.voices.contains(region))
+            .collect();
+        if !self.fading || (ringing.is_empty() && !rings(&track_handle(id))) {
+            return self.free_track(id, ops);
+        }
+        let Some(track) = self.tracks.remove(&id) else {
+            return;
+        };
+        if self.tails.len() >= MOST_TAILS {
+            let oldest = self.tails.remove(0);
+            self.end(oldest, ops);
+        }
+        let free = |handle: Handle| Op::Free {
+            handle,
+            forget: Vec::new(),
+        };
+        for region in mine.iter().filter(|region| !ringing.contains(region)) {
+            self.free_clip(*region, true, ops);
+        }
+        let inside = |handle: &str| {
+            handle.starts_with(&format!("feed:{id}:"))
+                || (ringing.iter()).any(|region| {
+                    handle.starts_with(&format!("reader:{region}:"))
+                        || handle.starts_with(&format!("clipfeed:{region}:"))
+                })
+        };
+        self.readers.retain(|handle, _| {
+            let stays = !inside(handle);
+            if !stays {
+                ops.push(free(handle.clone()));
+            }
+            stays
+        });
+        if let Some(held) = self.instruments.get_mut(&id)
+            && held.strip.take().is_some()
+        {
+            ops.push(free(instrument_strip_handle(id)));
+        }
+        let mut route = self.routes.remove(&id).unwrap_or_default();
+        if route.input.take().is_some() {
+            ops.push(free(input_handle(id)));
+        }
+
+        let mut renamed: BTreeMap<Handle, Handle> = BTreeMap::new();
+        let mut name = || {
+            self.tails_named += 1;
+            TAILS + self.tails_named
+        };
+        let to = name();
+        let clips: Vec<(u64, u64)> = ringing.iter().map(|region| (*region, name())).collect();
+        for of in [track_handle, taps_handle, meter_bus_handle, output_handle] {
+            renamed.insert(of(id), of(to));
+        }
+        for n in 0..2 {
+            renamed.insert(meter_handle(id, n), meter_handle(to, n));
+        }
+        for send in route.sends.keys() {
+            renamed.insert(send_handle(id, *send), send_handle(to, *send));
+        }
+        let chain = self.renamed_chain(&track_handle(id), &track_handle(to), &mut renamed);
+        let clips = (clips.into_iter())
+            .filter_map(|(region, to_region)| {
+                let (was, now) = (clip_handle(region), clip_handle(to_region));
+                renamed.insert(was.clone(), now.clone());
+                let chain = self.renamed_chain(&was, &now, &mut renamed);
+                let mut clip = self.clips.remove(&region)?;
+                clip.track = to;
+                Some((to_region, clip, chain))
+            })
+            .collect();
+        let driven = (self.curves.iter()).filter(|(_, curve)| !curve.shown);
+        let mut maps: Vec<(u64, Handle, String)> = driven
+            .filter_map(|(curve, state)| {
+                let owner = renamed.get(&state.owner)?;
+                Some((*curve, owner.clone(), state.port.clone()))
+            })
+            .collect();
+        let pan = route
+            .output_pan
+            .map(|c| (c, output_handle(to), "pan".into()));
+        maps.extend(pan);
+        // no two beside each other are called the same
+        let called = format!("{} ringing:{}", track.name, to - TAILS);
+        ops.push(named(&track_handle(id), &called));
+        ops.extend(
+            renamed
+                .into_iter()
+                .map(|(from, to)| Op::Rename { from, to }),
+        );
+        self.tails.push(Tail {
+            id: to,
+            of: id,
+            track,
+            route,
+            chain,
+            clips,
+            maps,
+        });
+    }
+
+    /// `holder`'s chain out of the table with the effects that fade out of
+    /// it, and what each name of it becomes under `to`, into `renamed`.
+    fn renamed_chain(
+        &mut self,
+        holder: &str,
+        to: &str,
+        renamed: &mut BTreeMap<Handle, Handle>,
+    ) -> Chain {
+        let mut chain = self.chains.remove(holder).unwrap_or_default();
+        let (mine, leaving) = std::mem::take(&mut self.leaving)
+            .into_iter()
+            .partition(|(h, ..)| h == holder);
+        self.leaving = leaving;
+        chain.extend((mine.into_iter()).map(|(_, id, state): (Handle, _, _)| (id, state)));
+        renamed.insert(dry_bus_handle(holder, None), dry_bus_handle(to, None));
+        for (id, _) in &chain {
+            renamed.insert(effect_handle(holder, *id), effect_handle(to, *id));
+            let dry = |of: &str| dry_bus_handle(of, Some(*id));
+            renamed.insert(dry(holder), dry(to));
+            let said = |of: &str| reduction_bus_handle(of, *id);
+            renamed.insert(said(holder), said(to));
+        }
+        chain
+    }
+
+    /// `tail` back among the tracks, under its own id, to be freed as one.
+    fn take_back(&mut self, tail: Tail) -> u64 {
+        let id = tail.id;
+        self.tracks.insert(id, tail.track);
+        self.routes.insert(id, tail.route);
+        if !tail.chain.is_empty() {
+            self.chains.insert(track_handle(id), tail.chain);
+        }
+        for (region, clip, chain) in tail.clips {
+            self.clips.insert(region, clip);
+            self.chains.insert(clip_handle(region), chain);
+        }
+        id
+    }
+
+    fn end(&mut self, tail: Tail, ops: &mut Vec<Op>) {
+        let id = self.take_back(tail);
+        self.free_track(id, ops);
+    }
+
+    /// **What rings out**: each by its number, the bus its level is written
+    /// to and how many channels.
+    pub(crate) fn tails(&self) -> Vec<(u64, Handle, usize)> {
+        let tails = self.tails.iter();
+        tails
+            .map(|tail| (tail.id, meter_bus_handle(tail.id), tail.track.channels))
+            .collect()
+    }
+
+    /// **Tail `id` is over**: freed.
+    pub(crate) fn end_tail(&mut self, id: u64) -> Vec<Op> {
+        let mut ops = Vec::new();
+        if let Some(at) = self.tails.iter().position(|tail| tail.id == id) {
+            let tail = self.tails.remove(at);
+            self.end(tail, &mut ops);
+        }
+        ops
     }
 
     /// Freeing the group frees everything inside it, so the clips and the

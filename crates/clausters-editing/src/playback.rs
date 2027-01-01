@@ -284,6 +284,21 @@ impl<M: Medium> MultitrackPlayback<M> {
         self.carry(ops, ids)
     }
 
+    /// **What rings out of a track made again at another width**: each by its
+    /// number, the first bus its level is written to and how many channels.
+    pub fn tails(&self) -> Vec<(u64, i32, usize)> {
+        let tails = self.instance.tails().into_iter();
+        tails
+            .filter_map(|(id, bus, channels)| Some((id, self.applier.bus(&bus)?.0, channels)))
+            .collect()
+    }
+
+    /// Tail `id` is silent, and freed.
+    pub fn end_tail(&mut self, id: u64, ids: &mut IdSpaces) -> Vec<Step> {
+        let ops = self.instance.end_tail(id);
+        self.carry(ops, ids)
+    }
+
     /// Whether region `region` is heard through effects of its own, one that
     /// fades out included.
     pub fn through_effects(&self, region: NodeId) -> bool {

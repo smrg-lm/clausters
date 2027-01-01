@@ -10734,3 +10734,16 @@ configured apart from a server a client boots for its own work.
   the applications name an effect by its def, a box and a bus by what the
   document calls them, each with its id. The group of curves is made with the
   first of them.
+
+- ✅ **A track made wider or narrower as it plays cuts its effects' tails**
+  *(2027-01-01, a review of the applications' graphs)*. A mono track given a
+  stereo box or a panned one is another graph, made in place of the one there
+  was: what it plays goes on with nothing missing, and a reverb of its chain
+  begins again. The old one would have to be kept with nothing read into it
+  until it is silent.
+
+  *Fixed 2027-01-01.* A design error, as it was put: a graph was made in place
+  of another and what the other still had to sound went with it. The one there
+  was is kept under names of its own with what plays into it freed, the boxes
+  with effects among it, and the application frees it once its meter has
+  fallen.
