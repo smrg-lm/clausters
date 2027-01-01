@@ -2379,7 +2379,7 @@ code that keeps it lives.
   Undo or redo from one window of a shared order may restore a file another
   window holds; the asking window learns the new version only after that walk
   has committed, so its next gesture is never refused as stale. Check it with
-  `editors/audio_lifecycle`: an undo from `first` of `second`'s cut, then a copy
+  `editors/audio_files`: an undo from `first` of `second`'s cut, then a copy
   in `first`.
 - **What the owner holds, the owner answers.** A press on a folded strip asks
   the owner to unfold it; a dialog's `OK` answers an outcome (`newFile`,
@@ -2489,8 +2489,8 @@ code that keeps it lives.
   can be seen and its transport rolls (`docs/gui-protocol.md`, "What a
   window ticks for"). Only a frame that drew asks for the next: one that
   found nothing to draw waits for no refresh, and asking again after it spins
-  a core (`Host::asks_next_frame`). Check it with `editors/audio_lifecycle`:
-  loop `a.wav`, then `copy_first()`, and `activity()` stays near the tick.
+  a core (`Host::asks_next_frame`). Check it with `editors/audio_files`:
+  loop a file in `first`, copy from it, and `activity()` stays near the tick.
   It is drawn **where the transport is at that refresh**: the engine
   publishes its counters once per audio block, which is the device's period
   (47 times a second at 1024 frames), so a rolling counter is carried between

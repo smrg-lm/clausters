@@ -3,433 +3,171 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>clausters: openApp(file)</title>
+    <title>clausters: the audio editor over one take</title>
     <link rel="icon" href="data:," />
-    <style>
-      html, body { margin: 0; min-height: 100%; background: #0d0d12;
-                   color: #dddddd; font-family: system-ui, sans-serif; }
-      main { padding: 16px; display: flex; flex-direction: column; gap: 12px;
-             align-items: flex-start; max-width: 46rem; }
-      #note { font-size: 13px; line-height: 1.5; }
-      button { font: inherit; padding: 4px 10px; }
-      pre { background: #1a1a22; padding: 8px 12px; font-size: 12px;
-            white-space: pre-wrap; align-self: stretch; }
-      #stage { width: 720px; max-width: 100%; height: 420px; }
-    </style>
   </head>
   <body>
-    <main>
-      <div id="note"><code>openApp(file)</code>: a take in the audio editor, edited
-as a list of parts.
-
-A <code>SoundFile</code> opens in the audio editor, an application the GUI host
-holds, in a window of the host's and on an engine of its own; what
-<code>edit</code> answers is its handler, <code>AudioEditor</code>. The editor
-reads the file where it is and writes nothing it was handed until it is saved. The take is a list of
-spans of files, and every edit leaves a new list: a <b>cut</b> puts the span's
-parts on the clipboard, then removes them; a <b>paste</b> of a copy puts its
-parts in -- nothing is made; a <b>mix</b> renders the copy added onto the frames
-it lands on into a file of the editor's working folder, which the list then
-names; a <b>pencil stroke</b> renders a file the size of the stroke and splices
-it over the frames it was drawn on; Process -&gt; Reverse renders the selection
-backwards the same way.
-
-So an undo is the list before: it costs the list, not the samples, and a take of
-an hour cuts and pastes as fast as one of a second. The files a render made are
-kept while an undo, a redo or the clipboard can still reach them and deleted
-when none can. In a tab the files are the page's own storage.
-
-To check the clipboard across files: copy a selection, add a file with the same
-channel count and rate, then paste and mix at its cursor. Close the origin and
-paste again; the copy remains available. Copy another span and undo the paste:
-clipboard replacement leaves destination history intact. A different channel
-count is refused; Paste preserves a different rate, while Paste mixed refuses
-it.
-
-The View menu chooses waveform (W), spectrogram (S) or both (B). The three buttons below
-call the same verbs as the menu. View -&gt; Spectrogram settings opens a panel beside
-the take: the window's size and shape, the overlap, the frequency scale (Notes names
-them at the A4 below it), the colours and Normalize bands;
-<code>editor.setSpectrogram(...)</code> sets the same from the console.
-
-Process -&gt; Gain envelope selects the curve body and opens its panel, and the vertical ruler reads gain while it is in hand. Drag points, bend a segment,
-or double-click to add a point. Curve edits keep samples intact. The gain envelope
-button shows a shaped fade, which is heard as the take plays and changes no sample;
-hear switches between the take through it and as it is, and the panel's Hear is the
-same switch. Apply renders it into a new file and resets the curve to unity, and cancel
-resets it and puts it away. Undo restores the take and the curve. Process -&gt;
-Processes puts a list of effects in hand instead, with the same four buttons.<br>
-
-<b>Drag sound files from the desktop's file manager</b> onto the take or onto
-the list of open files: each opens as one more open file, the last one shown.
-Nothing else in the window takes a drop.
-<b>Drag</b> to select, then <b>Ctrl+X</b> to cut, <b>Ctrl+C</b> to copy,
-<b>Ctrl+V</b> to paste at the cursor and <b>Ctrl+Shift+V</b> to mix
-there. <b>Click</b> to put the position cursor down --
-the play cursor goes with it while nothing plays; dragging a selection keeps
-the position cursor where it was -- and <b>Home</b> and <b>End</b> to put it at the take's first and
-last frame. <b>Space</b> plays from
-the cursor to the end of the take, or of the selection, with the play cursor
-following the sound and going back to the position cursor when the pass
-ends; a second press stops it there sooner. <b>L</b> switches the loop:
-looping, the selection -- or the whole take -- plays over and over, and a
-selection drawn again while it loops is where it loops next: the loop follows
-the drag, and the sound goes to the new start when the drag is let go. The
-take's and the spectrogram's <b>value rulers</b> stand on the right of the
-views, beside the meter: a drag on one pans that view's vertical and the
-wheel zooms it. The <b>meter</b> beside them reads its level while it plays and
-falls when it stops, and neither a play nor a stop clicks: the editor sounds the take on its
-own engine, whose output fades in and out with the transport.
-The <b>overview</b> over the views is the whole take: drag its rectangle to
-scroll and an edge of it to zoom, or press where you want to go; View &gt;
-Overview (<code>editor.setOverview(false)</code>) hides it.
-<b>Wheel</b> to zoom in until each sample is a disc, then
-<b>Alt+drag</b> to draw. <b>Ctrl+Z</b> and <b>Ctrl+Shift+Z</b> walk the
-history. Every one of these is also in the <b>menu bar</b> -- File, Edit,
-View, Transport, Help, each entry with its key -- and the transport and the
-clipboard are <b>tools</b> under it, which act on the take as the keys do.
-The <b>draw</b> and <b>insert</b> buttons do from the script what a stroke
-and a paste do.
-<code>editor.save()</code> -- or Ctrl+S in the window -- writes the
-edit back into the file it was opened from, and
-<code>editor.save({ path })</code> writes it as another file instead. File
--&gt; New... adds a file not written yet to this editor, as the
-<b>new file</b> button does; its first save asks where it goes. File -&gt;
-Open... uses the host's chooser, which lists only audio files and
-takes the keyboard: Ctrl/Shift selects several files, and a double click or
-Enter on a file opens the selection as OK does. Cancel it and open it again:
-it is back in the last directory gone into, with nothing selected.
-The independent file list is on the left and View -&gt; Files hides or shows
-it. Each file keeps its cursor, selection and undo/redo history; closing the
-last one leaves the editor open with no file, and the <b>editor with no
-file</b> button opens a second editor that starts that way. A playing
-file continues while another is shown, with its playhead hidden there.
-Try File -&gt; New file with two and six channels, then switch back and forth
-while the original loops: the meter shows the viewed file's channels, with
-zero levels when another file plays. Return to the playing file to see its
-live levels again.<br>
-
-The menus and the tools read each action's state from the file in focus:
-draw in the take, then add a new file -- Edit -&gt; Undo is disabled there, and
-Ctrl+Z does nothing, until you switch back. Cut, Copy and Delete are disabled
-with nothing selected, Paste mixed with a copy at another rate, and the View
-and Edit entries mark the view and the layer in force. With the
-File -&gt; New file dialog up, Ctrl+Z reaches neither the take nor anything
-behind the dialog; in its name field it undoes the typing.
-<code>editor.actions()</code> reads the same readings.</div>
-
-      <button id="run">open the take</button>
-      <div id="stage"></div>
-      <div>
-        <button id="take-layer" disabled>Edit take</button>
-    <button id="wave" disabled>waveform</button>
-        <button id="spectrogram" disabled>spectrogram</button>
-        <button id="both" disabled>both</button>
-        <button id="envelope" disabled>gain envelope</button>
-        <button id="hear" disabled>hear</button>
-        <button id="apply" disabled>apply</button>
-        <button id="cancel" disabled>cancel</button>
-        <button id="louder" disabled>louder</button>
-        <button id="normalize" disabled>normalize</button>
-        <button id="play" disabled>play the take</button>
-        <button id="listen" disabled>half speed, 6 dB down</button>
-        <button id="parts" disabled>what it is made of</button>
-        <button id="draw" disabled>draw</button>
-        <button id="insert" disabled>insert</button>
-        <button id="many-channels" disabled>many channels</button>
-        <button id="one-channel" disabled>one channel over another</button>
-        <button id="other-channels" disabled>its channels in another order</button>
-        <button id="for-a-cd" disabled>another rate and depth</button>
-        <button id="region" disabled>a region of the spectrum</button>
-        <button id="take-out" disabled>take the region out</button>
-        <button id="new-file" disabled>new file</button>
-        <button id="open-files" disabled>open two files</button>
-        <button id="focus-first" disabled>first file</button>
-        <button id="hide-files" disabled>hide files</button>
-        <button id="show-files" disabled>show files</button>
-        <button id="close-file" disabled>close file</button>
-        <button id="no-file" disabled>editor with no file</button>
-      </div>
-      <pre id="log"></pre>
-    </main>
-
     <!--
-      The web sibling of clients/python/examples/editors/edit_audio.py, call
-      for call: the same generated take written as the same file, the same
-      `openApp`, the same play through the editor's transport, and the same list
-      of parts read back. The file is in the page's own storage (`opfs`).
+      The web twin of clients/python/examples/editors/edit_audio.py, call for call.
 
-      The editor runs over memory the page shares with its threads -- the
-      application's own, its renders' and its engine's AudioWorklet -- which a
-      browser grants only to a page that is cross-origin isolated, so this one
-      is served with the headers that isolate it. Served without them, the
-      page is an ordinary one, and opening the take says its host holds no
-      audio editor.
-
-      The platform's differences are the usual two: the host is the wasm one in
-      this tab and draws into an element, and nothing is pumped.
-
-      Build first (./build.sh), serve clients/web (the package root) with
-      `python3 tools/serve.py 8000 --isolated`, and open
-      http://localhost:8000/examples/editors/edit-audio.html
+      Build the package (./build.sh), serve clients/web and open
+      /examples/editors/edit-audio.html.
     -->
     <script type="module">
-      import { Session, SoundFile, gui } from "../../dist/index.js";
-      import { Segment } from "../../dist/segments.js";
+      import { Session, SoundFile, openApp, render } from "../../dist/index.js";
+      import { ChannelList, Env, envGen, sine } from "../../dist/defs/index.js";
       import { opfs } from "../../dist/page.js";
+      import { Segment } from "../../dist/segments.js";
+      import { cell, log, page, stage, wait } from "../cells.js";
 
-      const $ = (id) => document.getElementById(id);
-      const log = (line) => { $("log").textContent += line + "\n"; };
+      page("The audio editor over one take: what it does, said from a program", `
+      <p><code>openApp</code> opens a <code>SoundFile</code> in the audio editor, and everything
+      a menu, a key or a tool of its window does is a method of what it returns:</p>
+      <ul>
+      <li>a selection, cut and pasted, and the spans of files the take is then made of;</li>
+      <li>its level: a gain, a peak brought to a level, an envelope heard before it is
+      applied;</li>
+      <li>samples drawn, and the two pictures of a take;</li>
+      <li>playing it: from where, a span over and over, slower;</li>
+      <li>a region of the spectrum, measured, heard alone and cut;</li>
+      <li>many channels: folded, edited one by one, mixed.</li>
+      </ul>
+      <p>In the window: drag to select, Ctrl+X, Ctrl+C and Ctrl+V, the space bar to play, the
+      wheel with Ctrl to zoom, Ctrl+Z to undo. <a href="audio-files.html">audio-files</a> has
+      several files and windows, and the editor's manual the rest.</p>`, { isolated: true });
 
-      const SECONDS = 2.0;
+      let fading = null, take = null, rate = 0, editor = null, transport = null;
 
-      async function run() {
-        $("run").disabled = true;
-        const session = await Session.embed();
-        const server = session.server;
-        const rate = (await server.queryInfo()).nominalSampleRate;
-
-        // A take, made here: two seconds of a decaying tone, written to a file.
-        // A shape worth recognizing, so an edit over it is visibly an edit
-        // over *this*.
-        const frames = Math.trunc(SECONDS * rate);
-        const samples = new Float32Array(frames);
-        for (let i = 0; i < frames; i += 1) {
-          samples[i] = Math.exp(-3.0 * i / frames) * 0.7 *
-            Math.sin(2 * Math.PI * 440.0 * i / rate);
-        }
-        // a write goes into a directory that is there, as on a disk
-        await opfs.makeDirectory("out");
-        const take = await SoundFile.write("out/edit_audio.wav", samples, 1, rate, {
-          sampleFormat: "float",
-        });
-
+      cell("A take, and its editor", `
+      <p>Two seconds of a tone that fades, rendered to a file. <code>selected</code> is a
+      <code>Segment</code>, a file with a start and a length, and is what a program selects with
+      too. The take's own file is not touched until it is saved.</p>`,
+      async () => {
+        const session = (await Session.embed()).activate();
         await session.gui();
-        // One verb. A `SoundFile` opens in the audio editor, read where it
-        // is. The file is not written while you edit -- every edit is a new
-        // list of parts over it and over the files the edits rendered -- until
-        // you save.
-        const editor = await gui.openApp(take, { title: "take", stage: $("stage") });
+        await opfs.makeDirectory("out");
 
-        // Two views of the same take: waveform and spectrogram replace each
-        // other in the take's lane, and both stacks them in two lanes.
-        $("take-layer").disabled = false;
-        $("wave").disabled = false;
-        $("take-layer").onclick = () => editor.setLayer("take");
-        $("wave").onclick = () => editor.viewWave();
-        $("spectrogram").disabled = false;
-        $("spectrogram").onclick = () => editor.viewSpectrogram();
-        $("both").disabled = false;
-        $("both").onclick = () => editor.viewBoth();
+        fading = envGen(Env.perc(0.005, 1.9));
+        await render(sine(440.0).mul(fading).mul(0.5), { dur: 2.0, channels: 1, path: "out/edit_audio.wav" });
+        take = await SoundFile.open("out/edit_audio.wav");
+        rate = take.sampleRate;
 
-        // The same curve and calls as the Python example, in seconds.
-        $("envelope").disabled = false;
-        $("envelope").onclick = async () => {
-          await editor.showEnvelope();
-          await editor.setEnvelope([0, 0, 3, 0, 0.5, 1, 1, 0, SECONDS, 0.25, 1, 0]);
-        };
-        $("hear").disabled = false;
-        $("hear").onclick = () => editor.hearProcess();
-        $("apply").disabled = false;
-        $("apply").onclick = () => editor.apply();
-        $("cancel").disabled = false;
-        $("cancel").onclick = () => editor.cancelProcess();
+        editor = await openApp(take, { title: "A take", stage: stage(1000, 480) });
+        transport = editor.transport;
+      });
 
-        // The level of the selection: the curve goes from silence to the level
-        // the take has, and these raise it. Each is one undo step.
-        $("louder").disabled = false;
-        $("louder").onclick = () => editor.gain(6.0).catch((e) => log(`${e}`));
-        $("normalize").disabled = false;
-        $("normalize").onclick = () => editor.normalize(-1.0).catch((e) => log(`${e}`));
+      cell("Cut and paste", `
+      <p>An edit moves no samples: the take becomes a list of spans of files, in the order they
+      play, which is why undoing one costs nothing. <code>parts</code> is that list.</p>`,
+      async () => {
+        await editor.select(new Segment(await editor.file(), 0, 0.25));
+        await editor.cut();
+        await transport.locate(1.0);
+        await editor.paste();
+        await editor.insert(new Segment(take, 0, 0.1), Math.trunc(0.5 * rate));
+        for (const part of await editor.parts()) {
+          log(`${part.path.split("/").at(-1)}: ${part.start} + ${part.frames} frames`);
+        }
+        await editor.undo();
+      });
 
-        $("play").disabled = false;
-        // The editor plays on its own engine: its transport is the one the
-        // space bar drives, and `editor.transport` plays it from here.
-        $("play").onclick = () => editor.transport.play(0.0);
-        // The two knobs beside the clock, a double click on one putting it
-        // back: the take 6 dB down and at half its speed, at the pitch it has.
-        // Only the ear's: the take is as it was.
-        $("listen").disabled = false;
-        $("listen").onclick = async () => {
-          await editor.setListening({ gain: 0.5, speed: 0.5 });
-          await editor.transport.play(0.0);
-        };
-        $("parts").disabled = false;
-        $("parts").onclick = async () => {
-          for (const part of await editor.parts()) {
-            log(`${part.path}: frames ${part.start}..${part.start + part.frames}`);
-          }
-        };
+      cell("Its level", `
+      <p>An edit is of what is selected. The envelope is drawn over the waveform, in seconds,
+      and is only heard until <code>apply</code> makes it samples; <code>cancelProcess</code>
+      puts it away.</p>`,
+      async () => {
+        await editor.selectAll();
+        await editor.normalize(-6.0);
+        await editor.select(new Segment(await editor.file(), Math.trunc(1.0 * rate), 0.5));
+        await editor.gain(3.0);
+        await editor.unselect();
+        await editor.showEnvelope();
+        await editor.setEnvelope([0, 0, 3, 0, 0.5, 1, 1, 0, 2.0, 0.25, 1, 0]);
+        await editor.hearProcess();
+        await editor.apply();
+      });
 
-        // Drawn from here: what a hand draws, a script draws by the same
-        // edit. A stroke through three points over the take at half a second
-        // -- a straight line between each two, as Alt+drag writes it -- and
-        // one sample moved, as Ctrl+drag does; then the take's first quarter
-        // second put back in at one second, as a paste of it would, read from
-        // the file where it is. Each is one step of the history.
-        $("draw").disabled = false;
-        $("draw").onclick = async () => {
-          const at = Math.trunc(0.5 * rate);
-          await editor.draw([[at, 0.0], [at + Math.trunc(0.02 * rate), 0.6], [at + Math.trunc(0.04 * rate), 0.0]]);
-          await editor.moveSample(at + Math.trunc(0.1 * rate), -0.6);
-        };
-        $("insert").disabled = false;
-        $("insert").onclick = () => editor.insert(new Segment(take, 0, 0.25), Math.trunc(1.0 * rate));
+      cell("Samples, and the spectrogram", `
+      <p>A stroke goes through the points it is given, a frame and a value each; the window
+      draws one with Alt and a drag once the samples can be told apart. The spectrogram is
+      another picture of the same take, alone or under the waveform.</p>`,
+      async () => {
+        const at = Math.trunc(0.5 * rate);
+        await editor.draw([[at, 0.0], [at + 960, 0.6], [at + 1920, 0.0]]);
+        await editor.moveSample(at + 4800, -0.6);
+        await editor.viewBoth();
+      });
 
-        // Many channels: eight tones, a row each. View -> Fold channel folds
-        // one to a strip with its name, View -> Solo channel shows one alone,
-        // View -> Show all channels opens them again; a press on a strip's
-        // name unfolds it. A stack too tall for the window keeps its rows
-        // readable and scrolls under the wheel over the vertical ruler.
-        $("many-channels").disabled = false;
-        $("many-channels").onclick = async () => {
-          const tones = new Float32Array(frames * 8);
-          for (let i = 0; i < frames; i += 1) {
-            for (let c = 0; c < 8; c += 1) {
-              tones[i * 8 + c] = Math.exp(-3.0 * i / frames) * 0.5 *
-                Math.sin(2 * Math.PI * 440.0 * (1 + c / 4) * i / rate);
-            }
-          }
-          const wide = await gui.openApp(
-            await SoundFile.write("out/edit_audio_8ch.wav", tones, 8, rate, { sampleFormat: "float" }),
-            { title: "eight channels" },
-          );
-          await wide.foldChannel(1);
-          await wide.foldChannel(4);
-          $("one-channel").disabled = false;
-          $("one-channel").onclick = () => oneChannel(wide);
-          $("other-channels").disabled = false;
-          $("other-channels").onclick = () => otherChannels(wide).catch((e) => log(`${e}`));
-          $("for-a-cd").disabled = false;
-          $("for-a-cd").onclick = () => forACd(wide).catch((e) => log(`${e}`));
-        };
+      cell("Playing it", `
+      <p>The transport is the take's: a position, a span and whether it repeats. A span selected
+      is what plays. <code>setListening</code> is for the ear alone, a level and a speed at the
+      pitch it has, and leaves the take as it is.</p>`,
+      async () => {
+        await transport.play(0.0);
+        await wait(1.0);
+        await editor.select(new Segment(await editor.file(), Math.trunc(0.5 * rate), 0.25));
+        await transport.loop();
+        await transport.play();
+        await wait(1.0);
+        await transport.stop();
+        await transport.unloop();
+        await editor.unselect();
+        await editor.setListening({ gain: 0.5, speed: 0.5 });
+        await transport.play(0.0);
+        await wait(1.0);
+        await transport.stop();
+        await editor.setListening({ gain: 1.0, speed: 1.0 });
+      });
 
-        // An edit acts on every channel until some are chosen: a click on a
-        // channel's value ruler chooses it, Ctrl and a click takes another
-        // beside it, and Edit -> Edit channel does it from the menu. The ones
-        // left out are dimmed. A copy is as wide as what is chosen, so the
-        // first channel's first quarter second goes over the third from the
-        // middle on, and the take keeps its length.
-        const oneChannel = async (wide) => {
-          await wide.editChannels([0]);
-          await wide.select(new Segment(await wide.file(), 0, 0.25));
-          await wide.copy();
-          await wide.unselect();
-          await wide.editChannels([2]);
-          await wide.transport.locate(0.5 * frames / rate);
-          await wide.paste();
-        };
+      cell("A region of the spectrum", `
+      <p>A whistle over a tone. The region is a time and a band of frequencies, which the
+      pointer draws with the box, the lasso or the brush. It can be measured and heard by
+      itself, and cutting it takes the whistle and leaves the tone.</p>`,
+      async () => {
+        const whistle = sine(3000.0).mul(envGen(new Env([0.0, 1.0, 0.0], [1.0, 1.0], "sin"))).mul(0.2);
+        await render(sine(660.0).mul(0.3).add(whistle),
+          { dur: 2.0, channels: 1, path: "out/edit_audio_whistle.wav" });
+        const spectral = await openApp(await SoundFile.open("out/edit_audio_whistle.wav"),
+          { title: "A whistle over a tone", stage: stage(1000, 480) });
+        await spectral.setSpectral({ tool: "box", brush: 48 });
+        await spectral.selectRegion(0.5, 1.5, { low: 2700, high: 3300 });
+        log(`the whistle: ${(await spectral.measureRegion()).channels[0].rms.toFixed(3)} RMS`);
+        await spectral.hearRegion(true);
+        await spectral.transport.play();
+        await wait(1.5);
+        await spectral.transport.stop();
+        await spectral.hearRegion(false);
+        await spectral.cut();
+      });
 
-        // Process -> Channels changes which channels the take has, all of it
-        // and whatever is selected: Swap left and right in a stereo one,
-        // Convert to mono, and Channel matrix..., a grid of ticks where each
-        // row is a channel of the result. The eight channels in the opposite
-        // order, then the average of the even ones beside the average of the
-        // odd ones: a stereo take. Each is one step, and an undo brings back
-        // the channels there were.
-        const otherChannels = async (wide) => {
-          await wide.channelMatrix([7, 6, 5, 4, 3, 2, 1, 0]);
-          await wide.channelMatrix([
-            [0.25, 0.0, 0.25, 0.0, 0.25, 0.0, 0.25, 0.0],
-            [0.0, 0.25, 0.0, 0.25, 0.0, 0.25, 0.0, 0.25],
-          ]);
-          await wide.swapChannels();
-        };
+      cell("Eight channels", `
+      <p>A channel folded takes less room, and <code>editChannels</code> says which ones the
+      next edit is of: here the start of the first is pasted over the third.</p>
+      <p>A matrix makes the channels anew. A list is an order; a list of lists says how much of
+      each old one goes into each new one, and two rows make it a stereo take.</p>`,
+      async () => {
+        await render(
+          new ChannelList(Array.from({ length: 8 }, (_, c) => sine(440.0 * (1 + c / 4))))
+            .mul(fading).mul(0.3),
+          { dur: 2.0, channels: 8, path: "out/edit_audio_8ch.wav" });
+        const wide = await openApp(await SoundFile.open("out/edit_audio_8ch.wav"),
+          { title: "Eight channels", stage: stage(1000, 480) });
+        await wide.foldChannel(1);
+        await wide.foldChannel(4);
+        await wide.editChannels([0]);
+        await wide.select(new Segment(await wide.file(), 0, 0.25));
+        await wide.copy();
+        await wide.unselect();
+        await wide.editChannels([2]);
+        await wide.transport.locate(1.0);
+        await wide.paste();
 
-        // Process -> Resample... takes the whole take to another rate, and
-        // Process -> Convert bit depth... to another depth, which is heard
-        // from then on; each is one step. File -> Save As... asks for the same
-        // of the file alone, and leaves the take as it is. 16 and 8 bits can
-        // be rounded with a dither, and its noise shaped to where the ear
-        // hears least; the field is disabled in any other depth. The take is
-        // written as a CD has it, and then is itself in 8 bits, whose noise
-        // is heard as it plays; Ctrl+Z puts it back.
-        const forACd = async (wide) => {
-          await wide.save({
-            path: "out/edit_audio_cd.wav", sampleFormat: "int16", sampleRate: 44_100, dither: "shaped",
-          });
-          await wide.convertBitDepth("int8", { dither: "triangular" });
-        };
-
-        // Over the spectrogram a drag can select frequencies too: the keys 1
-        // to 4 take the time, the box, the lasso and the brush, and the
-        // Process menu makes the region selected quieter or louder, erases it
-        // or fills it from around it. Process -> Spectral edit is its panel.
-        // This opens a tone with a whistle over it, selects the whistle, says
-        // its level and plays it alone: Process -> Solo region is that
-        // switch. "take the region out" hears the take again and cuts the
-        // whistle, which leaves the tone and puts the whistle on the clipboard:
-        // Ctrl+Shift+V at the region's start mixes it back where it was. Draw
-        // around it with the lasso, or pass the brush over it: a circle, whose
-        // size the secondary button on its icon lists, and [ and ] step.
-        let whistled = null;
-        $("region").disabled = false;
-        $("region").onclick = async () => {
-          const mixed = Float32Array.from({ length: frames }, (_, i) =>
-            0.3 * Math.sin(2 * Math.PI * 660 * i / rate)
-            + (1 < 4 * i / frames && 4 * i / frames < 3
-              ? 0.2 * Math.sin(2 * Math.PI * 3000 * i / rate)
-                * Math.sin(Math.PI * (4 * i / frames - 1)) ** 2
-              : 0));
-          whistled = await gui.openApp(
-            await SoundFile.write("out/edit_audio_whistle.wav", mixed, 1, rate, { sampleFormat: "float" }),
-            { title: "a whistle over a tone" },
-          );
-          await whistled.setSpectral({ tool: "box", brush: 48 });
-          const seconds = frames / rate;
-          await whistled.selectRegion(seconds / 4, 3 * seconds / 4, { low: 2700, high: 3300 });
-          log(`the whistle's RMS: ${(await whistled.measureRegion()).channels[0].rms}`);
-          await whistled.hearRegion(true);
-          await whistled.transport.play();
-          $("take-out").disabled = false;
-        };
-
-        $("take-out").onclick = async () => {
-          await whistled.transport.stop();
-          await whistled.hearRegion(false);
-          await whistled.cut();
-        };
-
-        // A new file has no samples: its channels and its rate, in 32-bit
-        // float, added to this editor and written nowhere yet. A paste or a
-        // drawn stroke puts samples in it, and its first save -- Ctrl+S, or
-        // File -> Save as... -- asks where it goes.
-        // `openApp(SoundFile.empty(2, frames, rate))` opens a file of silence
-        // of a length in a window of its own.
-        $("new-file").disabled = false;
-        $("new-file").onclick = () =>
-          editor.newFile(2, rate);
-
-        $("open-files").disabled = false;
-        $("open-files").onclick = async () => {
-          const first = await SoundFile.write("out/edit_audio_b.wav", samples, 1, rate, { sampleFormat: "float" });
-          const second = await SoundFile.write("out/edit_audio_c.wav", samples, 1, rate, { sampleFormat: "float" });
-          await editor.openFile([first.path, second.path]);
-        };
-        $("focus-first").disabled = false;
-        $("focus-first").onclick = () => editor.focusFile(0);
-        $("hide-files").disabled = false;
-        $("hide-files").onclick = () => editor.hidePanel("files");
-        $("show-files").disabled = false;
-        $("show-files").onclick = () => editor.showPanel("files");
-        $("close-file").disabled = false;
-        $("close-file").onclick = () => editor.closeFile();
-
-        // The editor on its own: an audio editor needs no file to open. With
-        // no take it is the application alone, its window offering File ->
-        // New file and File -> Open file; closing its last file leaves it so,
-        // and File -> Close closes it.
-        $("no-file").disabled = false;
-        $("no-file").onclick = async () => {
-          const other = new gui.editing.AudioEditor(null, { title: "no file" });
-          await other.open();
-        };
-
-        log("drag to select, Ctrl+X / Ctrl+C / Ctrl+V / Ctrl+Shift+V, Alt+drag to draw");
-        editor.wait().then(() => log("the window is closed"));
-      }
-
-      $("run").onclick = () => run().catch((e) => log(`error: ${e}`));
+        await wide.channelMatrix([7, 6, 5, 4, 3, 2, 1, 0]);
+        await wide.channelMatrix([[0.25, 0.0, 0.25, 0.0, 0.25, 0.0, 0.25, 0.0],
+          [0.0, 0.25, 0.0, 0.25, 0.0, 0.25, 0.0, 0.25]]);
+        await wide.swapChannels();
+        log(`${(await wide.file()).channels} channels`);
+      });
     </script>
   </body>
 </html>

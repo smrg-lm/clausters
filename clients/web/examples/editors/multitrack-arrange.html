@@ -5,206 +5,133 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>clausters: arranging a multitrack</title>
     <link rel="icon" href="data:," />
-    <style>
-      html, body { margin: 0; min-height: 100%; background: #0d0d12;
-                   color: #dddddd; font-family: system-ui, sans-serif; }
-      main { padding: 16px; display: flex; flex-direction: column; gap: 12px;
-             align-items: flex-start; max-width: 46rem; }
-      #note { font-size: 13px; line-height: 1.5; }
-      button { font: inherit; padding: 4px 10px; }
-      pre { background: #1a1a22; padding: 8px 12px; font-size: 12px;
-            white-space: pre-wrap; align-self: stretch; }
-      #stage { width: 1000px; max-width: 100%; height: 640px; }
-    </style>
   </head>
   <body>
-    <main>
-      <div id="note">Arranging a multitrack: takes comped, sections, curves,
-snapshots and the master's loudness.
-
-The <b>Track</b> menu holds what belongs to a track as a whole and to the
-multitrack's time, and <b>View &gt; Arrange</b> lists what it makes.
-<b>Comping</b>: a track holds several take lanes and plays one, its comp; a
-span of another lane is <i>promoted</i> into it, <i>Next alternate</i> (Alt+T)
-reads the box held from the next take over its span, and lanes become tracks
-(<i>Explode</i>) or tracks lanes (<i>Collapse</i>). <b>Sections</b>: named spans
-of the timeline; one is copied with everything it covers, every track and
-curve, the time after it moved on, and a <i>chain</i> lists them in an order,
-which <i>Flatten</i> makes the timeline. <b>Curves</b>: a <i>trim</i> curve
-rides over a curve, added to it, until it is coalesced into it; a <i>curve
-region</i> makes a span of a curve an object, copied and linked so an edit of
-one reaches the other. <b>Automation modes</b>: in <i>Touch</i>, <i>Latch</i>,
-<i>Write</i> and <i>Trim</i> a hand on a fader or a pan writes into its curve
-while the transport rolls. <b>Snapshots</b> keep the strips' values and recall
-them, whole or one attribute; a <b>template</b> is a track saved without its
-regions. <b>Tempo and recording</b>: the multitrack's tempo and meter are
-changed in a panel (<b>View &gt; Tempo and Meter</b>) or by their tags on the
-ruler, which a hand drags and a double click opens; the second one here
-<b>ramps</b> down to the third, a wedge on its tag, and the bar lines down the
-tracks spread with it (<b>View &gt; Grid lines</b>). A <b>metronome</b> clicks
-their beats, and an <b>armed</b> track records the microphone, or a track of
-notes what is played at the MIDI input, counted in, and kept to a span by the
-<b>punch</b>, which the ruler shows and a drag of either end moves. The
-master's strip in the <b>mixer</b> shows its <b>loudness</b> in
-LUFS beside its fader: momentary, short-term, integrated and range.
-
-The page renders two takes of a pulse, places them, collapses the two tracks
-into the lanes of one, promotes the second take's middle into the comp, cuts
-the timeline into two sections and copies the first after the second, draws a
-gain curve with a trim over it and a curve region copied and linked, takes a
-snapshot of the fader and recalls it, saves the track as a template, puts the
-track in Touch and opens the Arrange panel and the mixer. Each act is one entry
-of the history.
-
-What to do in the window: <b>play</b>, and the comp reads take 1, then take 2
-for a second, then take 1, while the master's LUFS meter reads the loudness;
-in <b>Touch</b>, move the track's fader in its header while it plays and let
-go, and the gain curve holds what the hand did and returns to its own after;
-in the <b>Arrange panel</b>, choose a lane of the held box's track and press
-<i>Play</i>, or select a span and press <i>Promote</i>; add the sections to the
-chain and <i>Flatten</i> it; take a snapshot, move the fader, <i>Recall</i> it.
-with headphones on, arm the track "voice" with the <b>R</b> of its header, for
-which the browser asks for the microphone, and press Ctrl+R: a bar is counted,
-the multitrack plays, and what comes in from 1 s to 3 s lands on the track when
-Ctrl+R ends it. Nothing records before a hand arms the track. Arm "keys"
-instead, for which the browser asks for the MIDI devices, and press Ctrl+R: you
-hear what you play on a keyboard, and it lands as a box of notes. Ctrl+Z takes
-back each.</div>
-
-      <button id="run">open the multitrack</button>
-      <div id="stage"></div>
-      <pre id="log"></pre>
-    </main>
-
     <!--
-      The web sibling of clients/python/examples/editors/multitrack_arrange.py,
-      call for call: the same two takes rendered offline and written as the
-      same files, the same multitrack saved, the same collapse, promote,
-      sections, curves, snapshot, template, mode and tempo, the same tracks
-      ready to record, and the same two panels.
-      The files are in the page's own storage (the origin private file system,
-      `opfs`), under out/.
+      The web twin of clients/python/examples/editors/multitrack_arrange.py, call for call.
 
-      The multitrack runs over memory the page shares with its threads, which a
-      browser grants only to a page that is cross-origin isolated, so this one
-      is served with the headers that isolate it. The platform's differences
-      are the usual two: the host is the wasm one in this tab and draws into an
-      element, and nothing is pumped.
-
-      Build first (./build.sh), serve clients/web (the package root) with
-      `python3 tools/serve.py 8000 --isolated`, and open
-      http://localhost:8000/examples/editors/multitrack-arrange.html
+      Build the package (./build.sh), serve clients/web and open
+      /examples/editors/multitrack-arrange.html.
     -->
     <script type="module">
-      import { Session, SoundFile } from "../../dist/index.js";
-      import { opfs } from "../../dist/page.js";
-      import { gui } from "../../dist/index.js";
-      import { Synth, SynthDef } from "../../dist/defs/index.js";
-      import { out, sine } from "../../dist/defs/ugens/index.js";
+      import { Session, openApp, render } from "../../dist/index.js";
+      import { sine } from "../../dist/defs/index.js";
       import { MultitrackFile } from "../../dist/gui/editing/index.js";
+      import { opfs } from "../../dist/page.js";
+      import { cell, log, page, stage, wait } from "../cells.js";
 
-      const $ = (id) => document.getElementById(id);
-      const log = (line) => { $("log").textContent += line + "\n"; };
+      page("Arranging a multitrack: takes, sections, tempo, curves, and what is recorded", `
+      <p>What is done to a multitrack once its boxes are there:</p>
+      <ul>
+      <li>several takes on one track, and the best of each brought up;</li>
+      <li>sections, named and copied whole;</li>
+      <li>a box stretched and transposed;</li>
+      <li>tempo and meter, a metronome;</li>
+      <li>curves cut into regions, snapshots of the mixer, a track kept as a template;</li>
+      <li>tracks armed to record audio and notes, and where they begin and end.</li>
+      </ul>`, { isolated: true });
 
-      const SR = 48_000.0;
-      const TAKE_DUR = 6.0;
+      let pulse = null, editor = null, multitrack = null, track = null;
 
-      /**
-       * Render `expr` for `secs` seconds offline, write it in `out/`, and hand
-       * back the file's path.
-       */
-      async function gentake(name, expr, secs = TAKE_DUR) {
-        const session = await Session.nrt();   // beats == seconds
-        const server = session.server;
-        await new SynthDef(name, out(0.0, expr)).send(server);
-        const node = new Synth(name, {}, { server });
-        server.sendBundleAfter(secs, [["/node_free", node.id]]);
-        const stats = await session.render({ sampleRate: SR, channels: 1 });
-        const path = `out/multitrack_arrange-${name}.wav`;
-        await SoundFile.write(path, stats.samples, 1, SR, { sampleFormat: "float" });
-        return path;
-      }
-
-      async function run() {
-        $("run").disabled = true;
-        // a write goes into a directory that is there, as on a disk
+      cell("Takes on one track", `
+      <p>Two recordings of the same thing, on two tracks. <code>collapseTracks</code> makes them
+      the lanes of one, and the first lane is what is heard. <code>promote</code> brings a span
+      of another lane up to it.</p>`,
+      async () => {
+        const session = (await Session.embed()).activate();
+        await session.gui();
         await opfs.makeDirectory("out");
 
-        // ---- two takes on disk ----
-        // The same pulse played twice, on two different chords: two lanes of
-        // one track whose comp picks a span of each.
-        const PULSE = sine(2.0).mul(0.5).add(0.5);   // twice a second
-        const TAKE1 = await gentake("take1", sine(659.25).add(sine(783.99)).mul(PULSE).mul(0.15));
-        const TAKE2 = await gentake("take2", sine(880.0).add(sine(1046.5)).mul(PULSE).mul(0.15));
+        pulse = sine(2.0).mul(0.5).add(0.5);
+        const ONE = "out/multitrack_arrange_1.wav", TWO = "out/multitrack_arrange_2.wav";
+        await render(sine(659.25).add(sine(783.99)).mul(pulse).mul(0.15), { dur: 6.0, channels: 1, path: ONE });
+        await render(sine(880.0).add(sine(1046.5)).mul(pulse).mul(0.15), { dur: 6.0, channels: 1, path: TWO });
 
-        // ---- the multitrack ----
-        // Both takes placed, each on a track of its own, then collapsed into
-        // the lanes of the first: the track plays take 1, its comp, and holds
-        // take 2.
         const saved = new MultitrackFile();
         await saved.save("out/multitrack_arrange.clmt");
-
-        const session = await Session.embed();
-        await session.gui();   // the host, which holds the multitrack
-        const editor = await gui.openApp(saved, { title: "arrange", stage: $("stage") });
-        const multitrack = editor.multitrack;
-
-        const takes = await editor.importAudio([TAKE1, TAKE2], { place: false });
-        await editor.place(takes, { at: 0.0 });
+        editor = await openApp(saved, { title: "An arrangement", stage: stage(1100, 620) });
+        multitrack = editor.multitrack;
+        await editor.place(await editor.importAudio([ONE, TWO], { place: false }), { at: 0.0 });
         await editor.collapseTracks([...multitrack.tracks]);
-        const track = multitrack.tracks.item(0);
-        log(`lanes: ${track.takeLanes.length}`);
 
-        // ---- comping ----
-        // Take 2's second from 2 s promoted into the comp: the comp reads
-        // take 1, take 2 there, and take 1 again.
+        track = multitrack.tracks.item(0);
         await editor.promote(track.takeLanes.item(1), 2.0, 3.0);
-        log(`comp: ${[...track.takeLanes.item(0).regions].map((r) => `${r.position}+${r.length}`)}`);
+        log([...track.takeLanes.item(0).regions].map((region) => `${region.position}+${region.length}`));
+      });
 
-        // ---- sections ----
-        // The timeline cut in two named spans, the first copied after the
-        // second with everything it covers.
+      cell("Sections", `
+      <p>A section is a span of time with a name, over every track. Copied, all that is under it
+      goes along.</p>`,
+      async () => {
         await editor.addSection(0.0, 3.0, "verse");
         await editor.addSection(3.0, 6.0, "chorus");
         await editor.copySection(multitrack.sections[0], 6.0);
-        log(`sections: ${multitrack.sections.map((s) => `${s.name} ${s.start}-${s.end}`)}`);
+        log(multitrack.sections.map((section) => `${section.name} ${section.start}-${section.end}`));
+        await editor.showPanel("arrange");
+      });
 
-        // ---- curves ----
-        // A gain curve; a trim over it, flat at 0 dB, which a hand in Trim
-        // rides without redrawing the curve; and a curve region over its first
-        // two seconds copied to 6 s and linked to its copy.
-        const curve = track.automation.add("gain", { points: [[0.0, 1.0], [1.0, 0.6], [2.0, 1.0], [9.0, 1.0]] });
-        await editor.addTrim(curve);
-        await editor.makeCurveRegion(curve, 0.0, 2.0);
-        await editor.copyCurveRegions(curve.regions, 6.0);
-        await editor.linkCurveRegions(curve.regions);
-        log(`curve regions: ${curve.regions.map((r) => `${r.start}-${r.end} link ${r.link}`)}`);
+      cell("Stretched and transposed", `
+      <p>A box stretched keeps its pitch, and one transposed its length. What is heard while it
+      plays is computed as it goes; <code>render</code> with the <code>offline</code> tier does
+      it as well as it can be done and puts the file on a new track.</p>`,
+      async () => {
+        const phrase = "out/multitrack_arrange_3.wav";
+        await render(sine(sine(0.5).mul(110.0).add(660.0)).mul(pulse).mul(0.2),
+          { dur: 3.0, channels: 1, path: phrase });
+        const take = await editor.importAudio([phrase], { place: false });
+        await editor.place([...take, ...take], { at: 0.0 });
+        const [slow, high] = [...multitrack.tracks].slice(1, 3).map((t) => t.activeTakeLane.regions.item(0));
+        await editor.stretch(1.5, { regions: [slow] });
+        await editor.transpose(5, { regions: [high] });
+        await editor.keepFormants(true, { regions: [high] });
+        log(`${slow.length.toFixed(2)} s at its pitch, and ${high.pitch} semitones up`);
+        await editor.render({ scope: "regions", regions: [slow], tap: "clip", destination: "new_track",
+          tier: "offline" });
+      });
 
-        // ---- a snapshot, a template, a mode ----
-        // The fader at half kept, moved, recalled by its level alone; the
-        // track saved without its regions; Touch, so a hand on the fader
-        // writes.
-        track.level = 0.5;
-        await editor.takeSnapshot("half");
-        track.level = 1.0;
-        await editor.recallSnapshot(multitrack.snapshots[0], ["level"]);
-        log(`level: ${track.level}`);
-        await editor.saveTemplate(track, "out/multitrack_arrange.cltrack");
-        await editor.automationMode("touch", [track]);
-
-        // ---- tempo, and two tracks ready to record ----
-        // Two beats a second in 3/4, slowing from beat 12 to one and a half at
-        // beat 24, where the meter is 4/4: the change it ramps to is written
-        // first. A track that records the first input, kept from 1 s to 3 s, with a bar counted before; the metronome on.
-        // A second one, with an instrument, records notes, heard while they
-        // are played. Both are left for a hand to arm, which is what asks for
-        // the microphone, or for the MIDI devices.
+      cell("Tempo and meter", `
+      <p>Each change has its place, and a tempo can be gone to gradually. The boxes stay where
+      they are in time: the ruler, the grid and the metronome follow.</p>`,
+      async () => {
         await editor.setTempo(2.0, 0.0);
         await editor.setMeter(3, 4, 0.0);
         await editor.setTempo(1.5, 24.0);
         await editor.setTempo(2.0, 12.0, { ramp: true });
         await editor.setMeter(4, 4, 24.0);
         await editor.metronome();
+        await editor.transport.play(0.0);
+        await wait(1.5);
+        await editor.transport.stop();
+        await editor.metronome();
+      });
+
+      cell("Curves, snapshots and templates", `
+      <p>A span of a curve can be a region too, copied and linked so that the copies share their
+      shape. A trim is a second curve that moves the first. A snapshot is the mixer as it was,
+      and all of it or a part is recalled. The automation mode says what a fader does to its
+      curve while it plays.</p>`,
+      async () => {
+        const curve = track.automation.add("gain",
+          { points: [[0.0, 1.0], [1.0, 0.6], [2.0, 1.0], [9.0, 1.0]] });
+        await editor.addTrim(curve);
+        await editor.makeCurveRegion(curve, 0.0, 2.0);
+        await editor.copyCurveRegions(curve.regions, 6.0);
+        await editor.linkCurveRegions(curve.regions);
+
+        track.level = 0.5;
+        await editor.takeSnapshot("half");
+        track.level = 1.0;
+        await editor.recallSnapshot(multitrack.snapshots[0], ["level"]);
+        log("the level again:", track.level);
+        await editor.saveTemplate(track, "out/multitrack_arrange.cltrack");
+        await editor.automationMode("touch", [track]);
+      });
+
+      cell("Ready to record", `
+      <p>A track records inputs of the sound card, or the notes of a keyboard when it has an
+      instrument. It records while it plays and the transport's record button is on, between the
+      punch points if there are any, after a bar counted in.</p>`,
+      async () => {
         const voice = multitrack.tracks.add("voice");
         await editor.recordInputs(voice, [0]);
         const keys = multitrack.tracks.add("keys");
@@ -212,19 +139,12 @@ back each.</div>
         await editor.monitor(keys, "auto");
         await editor.punch(1.0, 3.0);
         await editor.countIn(1);
-        log(`armed: ${(await editor.armed()).length}, punch: ${multitrack.punch?.start}-${multitrack.punch?.end}`);
-
-        await editor.showPanel("arrange");
-        await editor.showPanel("mixer");
-
-        log("play, and move the fader in Touch");
-        // The script's ending: there `wait()` blocks so the process stays alive
-        // while the window is on screen. Here nothing exits and nothing may
-        // block, so the same verb is a promise.
-        editor.wait().then(() => log("the window is closed"));
-      }
-
-      $("run").onclick = () => run().catch((e) => log(`error: ${e}`));
+        await editor.arm(voice);
+        await editor.arm(keys);
+        log("armed:", (await editor.armed()).map((armed) => armed.name),
+          `punch: ${multitrack.punch?.start}-${multitrack.punch?.end}`);
+        await editor.verb("view_all");
+      });
     </script>
   </body>
 </html>

@@ -21,7 +21,9 @@ const STYLE = `
          align-items: flex-start; max-width: 46rem; font-size: 13px; line-height: 1.5; }
   h1 { font-size: 18px; margin: 0; }
   h2 { font-size: 15px; margin: 12px 0 0; }
+  a { color: #7fb4ff; }
   p, ul { margin: 0; }
+  p + p { margin-top: 6px; }
   button, input, select { font: inherit; }
   button { padding: 4px 10px; }
   section { display: flex; flex-direction: column; gap: 8px; align-self: stretch; }

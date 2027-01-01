@@ -95,7 +95,7 @@ the example tree's `out/look/<example>/`:
 ```sh
 scripts/refresh-bin.sh                       # the binaries an example launches
 .venv/bin/python scripts/look.py \
-    clients/python/examples/editors/window_verbs.py tidy again 0.5 clear
+    clients/python/examples/editors/patch.py render 0.5 stop
 ```
 
 A step is a function the example defines, called with no arguments, or a

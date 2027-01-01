@@ -145,7 +145,14 @@ async function run(path) {
     if (late) faults.push(`did not end in ${values.timeout} s`);
     const name = path.replace(/\.html$/, "").replaceAll("/", "-");
     try {
-        const { data } = await tab.send("Page.captureScreenshot", { format: "png" });
+        // the picture once it is still: a window draws its samples as they are read
+        let { data } = await tab.send("Page.captureScreenshot", { format: "png" });
+        for (let i = 0; i < 8; i++) {
+            await sleep(1000);
+            const next = (await tab.send("Page.captureScreenshot", { format: "png" })).data;
+            if (next === data) break;
+            data = next;
+        }
         writeFileSync(join(out, `${name}.png`), Buffer.from(data, "base64"));
         if (said === "") {
             const text = await tab.send("Runtime.evaluate", { expression: "document.body.innerText" });

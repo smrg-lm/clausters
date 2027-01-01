@@ -255,12 +255,12 @@ async function editorFor(structure: unknown, options: EditOptions): Promise<Edit
  * an unopenable structure is a question about the data, and answering it with a
  * bare failure teaches nothing.
  */
-export async function edit(structure: Node, options?: EditOptions): Promise<NodeEditor>;
 export async function edit(structure: SoundFile, options?: EditOptions): Promise<AudioEditor>;
 export async function edit(structure: MultitrackFile | Multitrack, options?: EditOptions): Promise<MultitrackEditor>;
 export async function edit(structure: EventSequence | Timeline, options: EditOptions & { view?: "roll" }): Promise<NotesEditor>;
 export async function edit(structure: Score, options?: EditOptions): Promise<ScoreEditor>;
 export async function edit(structure: EditableCurve, options?: EditOptions): Promise<PointsEditor>;
+export async function edit(structure: Node, options?: EditOptions): Promise<NodeEditor>;
 export async function edit(structure: unknown, options?: EditOptions): Promise<any>;
 export async function edit(
     structure: unknown,
@@ -542,11 +542,11 @@ function appEditor(app: string, options: { title?: string; chrome?: boolean; wid
  * none, for both a structure and an `app`, for a `window` with either, and for
  * a `window` that holds no application or that another client holds.
  */
-export async function openApp(structure: Node, options?: OpenAppOptions): Promise<never>;
+export async function openApp(structure: EventSequence | Timeline, options?: OpenAppOptions): Promise<NotesEditor>;
 export async function openApp(structure: SoundFile, options?: OpenAppOptions): Promise<AudioEditor>;
 export async function openApp(structure: MultitrackFile | Multitrack, options?: OpenAppOptions): Promise<MultitrackEditor>;
-export async function openApp(structure: EventSequence | Timeline, options?: OpenAppOptions): Promise<NotesEditor>;
 export async function openApp(structure: Score, options?: OpenAppOptions): Promise<ScoreEditor>;
+export async function openApp(structure: Node, options?: OpenAppOptions): Promise<never>;
 export async function openApp(structure: unknown, options?: OpenAppOptions): Promise<any>;
 export async function openApp(
     structure: unknown = null,

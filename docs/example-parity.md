@@ -52,7 +52,6 @@ one. Each row says which.
 | Example | Why |
 |---|---|
 | `basics/server_info` | half of it reads `/server_load` and `/server_profile`, whose whole content is time the server measured on itself, and an engine in a page cannot: it runs in an AudioWorklet, whose scope has no clock fine enough to time a block, so every `busy` is `null` there |
-| `editors/multitrack_file` | drives the GUI host as a **separate process** over the session's transport, which is what a page has instead of, not as well as: its host is a canvas in the same page |
 | `panels/files` | a delete that goes to the desktop's trash, which a page's storage does not have; the same element over that storage is the **OPFS** entry of every application's File menu |
 | `views/recording` | the stress-test form of the first of `views/recording.html`'s three pictures: a take count and a follow-block off the command line, so the same file is a demonstration and a load test. The picture itself is in the pair above |
 | `views/bulk` | maps a multi-gigabyte take through the bulk cache with an mmap; a page fetches ranges instead |
@@ -66,7 +65,7 @@ one. Each row says which.
 | `panels/piano/index.html` | the **other** mapping path: a bundle whose keyboard is bound to a `voice` the host instances, with no script between the key and the sound. `panels/piano.html` is the twin of `panels/piano.py`, which programs the voices from the `note` events |
 | `panels/piano/make_bundle.mjs` | the authoring half of the bundle above, the way `panels/standalone.mjs` authors its own |
 | `panels/graph-controls/index.html` | a bundle page, like `components/*`: the script side is the `make_bundle.mjs` beside it |
-| `panels/host.html` | the GUI host on a canvas in this page — what `editors/multitrack_file.py` is on the other side |
+| `panels/host.html` | the GUI host on a canvas in this page |
 | `panels/standalone.html` | a standalone bundle booted with no server; `panels/standalone.py` authors one, and the two are a pair the audit reads through `panels/standalone.mjs` |
 | `panels/two-hosts.html` | two hosts in one page, which is a page's shape of the two-window example |
 | `views/window.html` | opening a host window from a page, the page's half of `panels/shell.py` |
@@ -118,6 +117,8 @@ to.
 | — | `parts` | `idiom` — the parts an audio editor's take is made of: a read of the application the GUI host holds. A script reads the property, which asks the application and blocks for the answer; a page awaits it, so the same read is a method (`bindings.md`, the client surface's two shapes) |
 | — | `setLayer` | `idiom` — the layer an audio editor's hand edits. A script assigns the property (`editor.layer = "take"`), which is no call; in a page the setter reaches the application and has to be awaited, so the same act is a method, as `setSpan` is |
 | — | `setTool` | `idiom` — the tool a roll's plain press uses. A script assigns the property (`editor.tool = "draw"`), which is no call; in a page the setter reaches the application and has to be awaited, so the same act is a method, as `setLayer` is |
+| — | `setGrid` | `idiom` — the grid a roll snaps to. A script assigns the property (`editor.grid = 0.5`), which is no call; in a page the setter reaches the application and has to be awaited, so it is a method |
+| — | `armed` | `idiom` — the tracks a multitrack's window has armed: a read of the application the GUI host holds. A script reads the property, which asks the application and blocks for the answer; a page awaits it, so the same read is a method |
 | — | `tool` | `idiom` — the tool a roll's plain press uses: a read of the application the GUI host holds. A script reads the property, which asks the application and blocks for the answer; a page awaits it, so the same read is a method (`bindings.md`, the client surface's two shapes) |
 
 ## What one side of a pair says alone
@@ -141,18 +142,6 @@ would be tearing down the thing the reader is still looking at. `close` and
 `wait` are dropped globally for that reason; the verb each script ends on
 (`free`, `stop`) is named per pair, because those same verbs are ordinary work
 in the middle of an example.
-
-### `editors/edit_curve`
-
-| Only in | Call | Why |
-|---|---|---|
-| python | `MonotonicTimebase` | nothing here plays, so the script boots no server, and with no server there is no sample clock for its session's clocks: it names wall-clock time. A page's session always has its in-page engine, whose clock it keeps |
-
-### `editors/audio_lifecycle`
-
-| Only in | Call | Why |
-|---|---|---|
-| web | `file` ×5 | the file in focus, read of the application the GUI host holds: the script reads the property (`editor.file`), which asks the application and blocks for the answer; a page awaits it, so the same read is a method. Declared per pair rather than in the idiom table because `Source.file` shares the name |
 
 ### `panels/oscsend`
 
@@ -260,14 +249,6 @@ in the middle of an example.
 | python | `Routine` | the same half |
 | python | `sendBundle` ×2 | the same half |
 
-### `editors/patch2`
-
-| Only in | Call | Why |
-|---|---|---|
-| python | `GuiHost` | a script launches a `clausters-gui` process to draw into and closes it after; the page's host is the tab, and `plotDef` resolves the ambient one |
-| python | `boot` | the other half of the row above |
-| web | `onClosed` | the script blocks on `PatchWindow.wait` until the view is closed and then opens the other one. A page may not block, so the same sequencing is the callback |
-
 ### `io/servers`
 
 | Only in | Call | Why |
@@ -339,18 +320,30 @@ in the middle of an example.
 | python | `peaks_cache_file` | a peak cache written beside the take, for a host that **maps** it. A page's host maps nothing: it is sent the overview instead, and builds its pyramid from that |
 | python | `free` ×3 | the script's ending: it frees the clipboard voice, the clipboard buffer and the take before closing the session |
 
+### `editors/edit_audio`
+
+| Only in | Call | Why |
+|---|---|---|
+| web | `file` ×5 | the file in focus, read of the application the GUI host holds: the script reads the property (`editor.file`), which asks the application and blocks for the answer; a page awaits it, so the same read is a method. Declared per pair rather than in the idiom table because `Source.file` is a call in both |
+
+### `editors/audio_files`
+
+| Only in | Call | Why |
+|---|---|---|
+| web | `file` ×3 | the file in focus, read as in `editors/edit_audio` |
+
+### `editors/multitrack_files`
+
+| Only in | Call | Why |
+|---|---|---|
+| web | `push` | the file's list of views, which the script gives the constructor: a page sets a file's fields once it is made |
+| web | `set` | an entry of the file's source table, set as in `editors/edit_multitrack` |
+
 ### `editors/edit_multitrack`
 
 | Only in | Call | Why |
 |---|---|---|
 | web | `set` ×3 | an entry of the saved file's source table: the table is a `Map`, so the page sets it with `Map.set`, which the audit reads as a node's `set`. The script assigns a dict key, which is no call |
-
-### `editors/span_selected`
-
-| Only in | Call | Why |
-|---|---|---|
-| web | `set` ×2 | an entry of the saved file's source table: the table is a `Map`, so the page sets it with `Map.set`, which the audit reads as a node's `set`. The script assigns a dict key, which is no call |
-| web | `file` | the file in focus, read as in `editors/audio_lifecycle` |
 
 ### `basics/verbs`
 

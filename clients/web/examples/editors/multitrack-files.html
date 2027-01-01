@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>clausters: a multitrack's files</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <!--
+      The web twin of clients/python/examples/editors/multitrack_files.py, call for call.
+
+      Build the package (./build.sh), serve clients/web and open
+      /examples/editors/multitrack-files.html.
+    -->
+    <script type="module">
+      import { Event, Session, openApp, render } from "../../dist/index.js";
+      import { sine } from "../../dist/defs/index.js";
+      import { line, saw } from "../../dist/defs/ugens/index.js";
+      import { Multitrack, Source, Span } from "../../dist/document.js";
+      import { MultitrackFile, MultitrackView } from "../../dist/gui/editing/index.js";
+      import { opfs } from "../../dist/page.js";
+      import { EventSequence } from "../../dist/seq/index.js";
+      import { cell, log, page, stage } from "../cells.js";
+
+      page("A multitrack's files: what is imported, where its samples are, and saving", `
+      <p>A multitrack holds no samples. Its file says where each source is, and the window's
+      arrangement with it:</p>
+      <ul>
+      <li>importing sound files and a MIDI file, as boxes or only as sources;</li>
+      <li>the list of sources, and what is known of each: its format and its loudness;</li>
+      <li>saving, what a saved file says and what it cannot, and opening it again.</li>
+      </ul>
+      <p>In the window, File, Import does the first of these, and a row of the Sources panel is
+      dragged onto a track.</p>`, { isolated: true });
+
+      const GLIDE = "out/multitrack_files_glide.wav", BUZZ = "out/multitrack_files_buzz.wav";
+      const MELODY = "out/multitrack_files_melody.mid";
+      let editor = null, buzz = null;
+
+      cell("Importing", `
+      <p>An audio file becomes a box on a track of its own, one under another; a MIDI file a box
+      of notes for each of its tracks. A file is read where it is, unless <code>copy</code> puts
+      one beside the multitrack. With <code>place: false</code> it only becomes a source, to be
+      placed after.</p>`,
+      async () => {
+        const session = (await Session.embed()).activate();
+        await session.gui();
+        await opfs.makeDirectory("out");
+
+        await render(sine(line(440.0, 660.0, 2.0)).mul(0.4), { dur: 2.0, channels: 1, path: GLIDE });
+        await render(saw(330.0).mul(0.2), { dur: 3.0, channels: 1, path: BUZZ });
+        await opfs.writeFile(MELODY, new EventSequence([[0.0, 72], [0.5, 76], [1.0, 79], [1.5, 84]].map(
+          ([beat, note]) => [beat, new Event({ midinote: note, sustain: 0.4, amp: 0.2 })])).toSmf());
+
+        const saved = new MultitrackFile();
+        await saved.save("out/multitrack_files.clmt");
+        editor = await openApp(saved, { title: "Imported", stage: stage(1000, 520) });
+        await editor.importAudio(GLIDE, { at: 0.0 });
+        await editor.importMidi(MELODY, { at: 0.0 });
+        await editor.importAudio(GLIDE, { copy: true, at: 2.5, track: editor.multitrack.tracks.item(0) });
+        buzz = (await editor.importAudio(BUZZ, { place: false }))[0];
+
+        await editor.addNotesTrack();
+        await editor.addNotes(editor.multitrack.tracks.item(-1), 0.0, 4.0);
+      });
+
+      cell("The sources", `
+      <p>The Sources panel lists them, used or not. What a file is, <code>fileInfo</code> reads
+      from its header; its peaks and its loudness are measured when they are asked for.</p>`,
+      async () => {
+        await editor.showPanel("sources");
+        await editor.place(buzz, { at: 1.0 });
+        const info = await editor.fileInfo(buzz);
+        log(info.name, info.container, info.sample_format, info.rate, info.seconds);
+        const measured = await editor.analyze(buzz);
+        log(`peak ${measured.channels[0].peak.toFixed(3)}, `
+          + `${measured.loudness.integrated.toFixed(1)} LUFS`);
+        await editor.save();
+      });
+
+      cell("What a saved file says", `
+      <p>It is read without a window. Each source has a location, and a path in it is relative
+      to the file, so a folder can be moved whole.</p>`,
+      async () => {
+        const reopened = await MultitrackFile.open("out/multitrack_files.clmt");
+        for (const [id, source] of [...reopened.sources].sort(([a], [b]) => a - b)) {
+          log(`source ${id}: ${source.location.at} ${source.location.path ?? ""}`);
+        }
+        for (const track of reopened.multitrack.tracks) {
+          for (const region of track.activeTakeLane.regions) {
+            log(`${region.position.toFixed(2)}  ${track.name}: ${region.name} (${region.length.toFixed(1)} s)`);
+          }
+        }
+      });
+
+      cell("What is not in it", `
+      <p>A source can be <b>volatile</b>: samples only in a server's memory. The file keeps its
+      boxes, and what they look at is gone when it is opened. <code>dangling</code> is a source
+      the multitrack names and the table has not. A program asks both before it trusts a file to
+      be complete.</p>
+      <p>The arrangement of a window, such as the height of a track, is beside the multitrack in
+      the same file: it is how it is looked at.</p>`,
+      async () => {
+        const sketch = new Multitrack();
+        const track = sketch.tracks.add("not recorded yet");
+        const lookedAt = new MultitrackView();
+        lookedAt.name = "sketch";
+        lookedAt.visible = new Span(0.0, 8.0);
+        lookedAt.quant = 1.0;
+        lookedAt.trackView(track).height = 96.0;
+        const partial = new MultitrackFile();
+        partial.multitrack = sketch;
+        partial.views.push(lookedAt);
+        partial.sources.set(1, Source.volatile());
+        await partial.save("out/multitrack_files_sketch.clmt");
+
+        const again = await MultitrackFile.open("out/multitrack_files_sketch.clmt");
+        log(`volatile ${again.volatile()}, dangling ${again.dangling()}, `
+          + `${again.views[0].name} ${again.views[0].track(again.multitrack.tracks.item(0)).height} high`);
+      });
+    </script>
+  </body>
+</html>

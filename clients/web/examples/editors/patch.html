@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>clausters: the patcher</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <!--
+      The web twin of clients/python/examples/editors/patch.py, call for call.
+
+      Build the package (./build.sh), serve clients/web and open
+      /examples/editors/patch.html.
+    -->
+    <script type="module">
+      import { Group, Session, SynthDef } from "../../dist/index.js";
+      import {
+        DefPatch, FaustDef, GraphPatch, control, in_, lag, out, signals, sine,
+      } from "../../dist/defs/index.js";
+      import { button, panel, patch, scroll, view } from "../../dist/gui/index.js";
+      import { cell, log, page, stage, wait } from "../cells.js";
+
+      page("The patcher: defs wired by buses, and what is inside a def", `
+      <p>The same widget draws two things:</p>
+      <ul>
+      <li><b>between defs</b>: each box is a def, each cord a bus, and what is patched by hand
+      becomes a <code>GraphDef</code>, which is heard;</li>
+      <li><b>inside a def</b>: each box is a UGen, each cord a signal, whether the def is a
+      graph of UGens or of Faust.</li>
+      </ul>`);
+
+      const NOWHERE = 64;
+      let source = null, smooth = null, tremolo = null, speaker = null, wiring = null;
+
+      cell("Four defs, each with its buses as controls", `
+      <p>A control named <code>out</code> or <code>in</code> that carries a bus is a pin of the
+      box. Nothing reads bus 64, so a box with no cord is silent. The last one writes the sound
+      card itself: only what reaches it is heard.</p>`,
+      async () => {
+        const session = (await Session.embed()).activate();
+        session.start();
+        await session.gui();
+
+        source = new SynthDef("patch_source", out(
+          control("out", NOWHERE), sine(control("freq", 440.0)).mul(control("amp", 0.2))));
+        smooth = new SynthDef("patch_smooth", out(
+          control("out", NOWHERE), lag(in_(control("in", NOWHERE)), 0.0005).mul(control("gain", 1.0))));
+        tremolo = new SynthDef("patch_tremolo", out(
+          control("out", NOWHERE),
+          in_(control("in", NOWHERE)).mul(sine(control("rate", 5.0)).mul(0.5).add(0.5))));
+        speaker = new SynthDef("patch_speaker", out(0, in_(control("in", NOWHERE)).mul(control("amp", 0.4))));
+      });
+
+      cell("The patch, as data", `
+      <p><code>GraphPatch</code> is the boxes and the cords. <code>compile</code> decides the
+      order and the buses, and refuses a cord that cannot be.</p>`,
+      async () => {
+        wiring = new GraphPatch();
+        const boxes = [];
+        for (const sdef of [source, smooth, tremolo, speaker]) {
+          await sdef.send();
+          boxes.push(wiring.add(sdef));
+        }
+        for (let i = 1; i < boxes.length; i++) wiring.connect(boxes[i - 1], "out", boxes[i], "in");
+        const plan = wiring.compile();
+        log(`${plan.members.length} defs over ${plan.buses.length} buses`);
+      });
+
+      cell("The patch, by hand", `
+      <p>A cord drawn from an outlet to an inlet arrives as a <code>wire</code> event, and is
+      connected in <code>wiring</code>. Render makes a <code>GraphDef</code> of what is there
+      and plays it in place of the one before.</p>
+      <p>In the window: drag a box, drag from a pin to another to connect them, Shift and a drag
+      to pan, the wheel to zoom.</p>`,
+      async () => {
+        const win = await view({ layout: "col", title: "Defs wired by buses", w: 720, h: 560 },
+          scroll({ name: "space" }, patch({ name: "patch", ...wiring.toWidget(), label: "patch" })),
+          panel({ layout: "row", h: 48 },
+            button({ name: "render", label: "Render" }), button({ name: "stop", label: "Stop" })),
+        ).open(stage(720, 560));
+
+        let playing = null;
+
+        function wired(tag, ...payload) {
+          if (tag === "wire") {
+            const [one, outlet, other, inlet] = payload;
+            wiring.connect(Number(one), outlet, Number(other), inlet);
+            log(`${one}.${outlet} to ${other}.${inlet}`);
+          }
+        }
+
+        async function render() {
+          stop();
+          await wiring.toGraphdef("patch_graph").send();
+          playing = await Group.graph("patch_graph");
+        }
+
+        function stop() {
+          if (playing !== null) {
+            playing.free();
+            playing = null;
+          }
+        }
+
+        win.widget("patch").onEvent(wired);
+        win.widget("render").onClick(render);
+        win.widget("stop").onClick(stop);
+        await render();
+        await wait(1.5);
+        stop();
+      });
+
+      cell("Inside a def", `
+      <p><code>plotDef</code> draws a def as what it is made of. The weight of a cord says what
+      it carries: a signal at audio rate, one at control rate or a number read once. It is a
+      picture, and <code>DefPatch</code> is the data under it: the def can be made again from
+      it.</p>`,
+      async () => {
+        const freq = control("freq", 440.0);
+        const detune = control("detune", 1.5, { rate: "ir" });
+        const slow = sine(control("lfo", 5.0)).atRate("kr").mul(0.5).add(0.5);
+        const wavering = new SynthDef("patch_wavering",
+          out(0, sine(freq.mul(detune)).mul(control("amp", 0.2)).mul(slow)));
+
+        const inside = DefPatch.fromSynthdef(wavering);
+        const same = JSON.stringify(inside.toSynthdef("patch_wavering").spec()) === JSON.stringify(wavering.spec());
+        log(`${inside.boxes.length} boxes, ${inside.cords.length} cords; the same def back: ${same}`);
+        await wavering.plotDef({ title: "Inside a SynthDef", element: stage(720, 560) });
+      });
+
+      cell("Inside a def of Faust", `
+      <p>It is drawn the same way, a box for each operation of its tree.</p>`,
+      async () => {
+        const pitch = signals.hslider("freq", 440.0, 20.0, 2000.0, 0.1);
+        const amp = signals.hslider("gain", 0.2, 0.0, 1.0, 0.01);
+        const fm = FaustDef.fromSignals("patch_fm",
+          signals.sin(pitch.add(signals.sin(pitch.mul(3.0)).mul(40.0))).mul(amp));
+        await fm.plotDef({ title: "Inside a FaustDef", element: stage(720, 560) });
+      });
+    </script>
+  </body>
+</html>

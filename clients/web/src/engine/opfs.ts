@@ -168,7 +168,10 @@ export async function makeDirectory(path: string): Promise<void> {
  * access handle every worker has. Where there is neither, that is said rather
  * than guessed at.
  */
-export async function writeFile(path: string, bytes: Uint8Array<ArrayBuffer>): Promise<void> {
+export async function writeFile(path: string, bytes: Uint8Array): Promise<void> {
+    // the page's storage takes no bytes of a memory that threads share
+    const own = bytes.buffer instanceof ArrayBuffer
+        ? bytes as Uint8Array<ArrayBuffer> : new Uint8Array(bytes);
     let dir: FileSystemDirectoryHandle;
     let name: string;
     try {
@@ -183,7 +186,7 @@ export async function writeFile(path: string, bytes: Uint8Array<ArrayBuffer>): P
         if (typeof handle.createWritable === "function") {
             const stream = await handle.createWritable();
             try {
-                await stream.write(bytes);
+                await stream.write(own);
                 await stream.close();
             } catch (error) {
                 await stream.abort().catch(() => {});

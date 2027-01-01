@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>clausters: the audio editor over many files</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <!--
+      The web twin of clients/python/examples/editors/audio_files.py, call for call.
+
+      Build the package (./build.sh), serve clients/web and open
+      /examples/editors/audio-files.html.
+    -->
+    <script type="module">
+      import { Session, SoundFile, openApp, render } from "../../dist/index.js";
+      import { ChannelList, Env, envGen, sine } from "../../dist/defs/index.js";
+      import { CommandError } from "../../dist/errors.js";
+      import { opfs } from "../../dist/page.js";
+      import { Segment } from "../../dist/segments.js";
+      import { cell, log, page, stage, wait } from "../cells.js";
+
+      page("The audio editor over many files: a list, two windows, and saving", `
+      <p>A window of the audio editor holds a list of files. Each has its own cursor, selection
+      and undo, and only one is in view:</p>
+      <ul>
+      <li>several files in a window, and going from one to another;</li>
+      <li>a second window, and a copy carried between them;</li>
+      <li>what a file is when it is written: its rate, its format, its dither;</li>
+      <li>what was changed and not saved, and a save that cannot be;</li>
+      <li>the engine the applications play on, and what a window does at rest.</li>
+      </ul>`, { isolated: true });
+
+      let host = null, first = null, second = null;
+
+      // A tone that fades, a little higher in each channel.
+      async function tone(name, freq, channels) {
+        const fading = envGen(Env.perc(0.005, 1.9)).mul(0.4);
+        await render(
+          new ChannelList(Array.from({ length: channels }, (_, c) => sine(freq * (1 + c / 8)))).mul(fading),
+          { dur: 2.0, channels, path: `out/${name}` });
+        return SoundFile.open(`out/${name}`);
+      }
+
+      const named = (path) => path.split("/").at(-1);
+
+      async function status() {
+        for (const editor of [first, second]) {
+          const names = (await editor.files()).filter((f) => f !== null).map((f) => named(f.path));
+          const file = await editor.file();
+          log(`${editor.title}: ${named(file.path)} of ${names}, ${file.frames} frames, `
+            + `${file.channels} channels, ${(await editor.dirty()) ? "changed" : "saved"}`);
+        }
+      }
+
+      cell("A list of files", `
+      <p><code>openFile</code> adds to the window's list, and <code>focusFile</code> is what a
+      press on a name does. The list is a panel, which can be hidden.</p>`,
+      async () => {
+        const session = (await Session.embed()).activate();
+        host = await session.gui();
+        await opfs.makeDirectory("out");
+
+        first = await openApp(await tone("files_a.wav", 440.0, 1),
+          { title: "Three files", stage: stage(1000, 440) });
+        await first.openFile([(await tone("files_b.wav", 660.0, 2)).path,
+          (await tone("files_c.wav", 880.0, 6)).path]);
+        await first.focusFile(0);
+        second = await openApp(await tone("files_d.wav", 550.0, 1),
+          { title: "Another window", stage: stage(1000, 440) });
+
+        await status();
+      });
+
+      cell("Each file has its undo, and the clipboard is one", `
+      <p>What is cut in a window is undone in that window and in no other. A copy goes wherever
+      it is pasted: into another window, or onto every channel of a file with more of them. It
+      outlives the file it came from.</p>`,
+      async () => {
+        await second.select(new Segment(await second.file(), Math.trunc(0.5 * (await second.sampleRate())), 0.1));
+        await second.cut();
+        await status();
+        await second.undo();
+
+        await first.select(new Segment(await first.file(), Math.trunc(0.2 * (await first.sampleRate())), 0.3));
+        await first.copy();
+        await second.paste();
+        await first.closeFile(0);
+        await first.focusFile(0);
+        await first.paste();
+        await status();
+      });
+
+      cell("Written as something else", `
+      <p>The editor works in 32 bits at the file's rate. Saving is where a rate and a format are
+      chosen, and a file of 16 bits or fewer can be dithered, with its noise shaped or not.
+      <code>convertBitDepth</code> does it to the take in hand, so that what it costs is heard;
+      an undo takes it back.</p>`,
+      async () => {
+        await first.save({
+          path: "out/files_cd.wav", sampleFormat: "int16", sampleRate: 44_100, dither: "shaped",
+        });
+        const written = await SoundFile.open("out/files_cd.wav");
+        log(`${written.sampleRate} Hz, ${written.sampleFormat}`);
+
+        await second.convertBitDepth("int8", { dither: "triangular" });
+        await second.undo();
+      });
+
+      cell("Saved, and not", `
+      <p>Any edit after a save leaves the file changed again, and a window closed by hand with
+      one asks first. A save that cannot be is an error, and changes nothing.</p>`,
+      async () => {
+        await second.save({ path: "out/files_saved.wav" });
+        await status();
+        try {
+          await second.save({ path: "out/no such folder/d.wav" });
+        } catch (error) {
+          if (!(error instanceof CommandError)) throw error;
+          log("refused:", error.message);
+        }
+      });
+
+      cell("What it runs on", `
+      <p>The applications play on an engine of the window's program, whose rate is a preference;
+      <code>null</code> is the sound card's own. And a window nobody touches does nothing: it
+      draws when something changes or plays.</p>`,
+      async () => {
+        const chosen = await host.setPreferences({ engine: { rate: null } });
+        log("the engine runs at", chosen.engine.rate ?? "the sound card's rate");
+        await wait(1.0);
+        const doing = await second.activity();
+        log(`${doing.whole} frames drawn so far, ticking for ${doing.demand.join(", ") || "nothing"}`);
+      });
+    </script>
+  </body>
+</html>

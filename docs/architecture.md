@@ -2080,7 +2080,7 @@ while a write is out, a render refused before its edit lands);
 that holds the engine, its renders on its own threads, and reads the samples
 back after cut, paste, mix, undo, redo, a save read back from its WAV, a
 refused write and renders kept or let go by the history. The paired example
-`editors/audio_lifecycle` is the manual walk over the same contract.
+`editors/audio_files` is the manual walk over the same contract.
 
 #### Activity: what an open application keeps doing
 
@@ -2319,7 +2319,7 @@ The audit named structural risks (whole-editor swapping, premature save
 metadata, split clipboard ownership, duplicated effect policy, a runner that
 is not a transaction manager) without claiming which caused a reported
 symptom. Each scenario it derived is now a test; the paired examples
-`editors/audio_lifecycle` and `panels/undo` walk the same contract by hand.
+`editors/audio_files` and `panels/undo` walk the same contract by hand.
 
 | Scenario | Checked by |
 |---|---|

@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>clausters: mixing a multitrack</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <!--
+      The web twin of clients/python/examples/editors/multitrack_mix.py, call for call.
+
+      Build the package (./build.sh), serve clients/web and open
+      /examples/editors/multitrack-mix.html.
+    -->
+    <script type="module">
+      import { Session, SynthDef, openApp, render } from "../../dist/index.js";
+      import { control, in_, sine } from "../../dist/defs/index.js";
+      import {
+        amplitude, combC, decay2, impulse, lpf, outCtl, replaceOut,
+      } from "../../dist/defs/ugens/index.js";
+      import { Effect } from "../../dist/document.js";
+      import { MultitrackFile } from "../../dist/gui/editing/index.js";
+      import { opfs } from "../../dist/page.js";
+      import { cell, log, page, stage, wait } from "../cells.js";
+
+      page("Mixing a multitrack: buses, effects, links, and the mix as a file", `
+      <p>Every track has a strip with its level, its pan, its sends and its effects, and so has
+      the master. A mixer is those strips side by side, and all of it is data the program has
+      too:</p>
+      <ul>
+      <li>a bus with a reverb, fed by two tracks;</li>
+      <li>effects, which are defs of the server: on a track, on one box, with their presets, and
+      one that listens to another track;</li>
+      <li>tracks linked, and a fader over several;</li>
+      <li>the mix written to a file, a track frozen, and a process over one box.</li>
+      </ul>`, { isolated: true });
+
+      const CHORD = "out/multitrack_mix_chord.wav", PULSE = "out/multitrack_mix_pulse.wav";
+      let editor = null, chord = null, pulse = null;
+
+      cell("Effects are defs", `
+      <p>An effect is a def that reads the bus <code>in</code> and writes over the bus
+      <code>out</code>. Its other controls are its parameters, drawn as the def says. The tag
+      says where the menus list it. A <code>sidechain</code> is one more bus to read, and a
+      <code>reduction</code> one to write with how much is being taken away, which the strip
+      shows.</p>`,
+      async () => {
+        const session = (await Session.embed()).activate();
+        await session.gui();
+        await opfs.makeDirectory("out");
+
+        const dry = in_(control("in"));
+
+        const reverb = new SynthDef("mix_reverb", replaceOut(control("out"),
+          combC(dry, 0.05, 1.8, 0.1).add(combC(dry, 0.037, 1.6, 0.1))
+            .mul(control("mix", 0.5, { min: 0.0, max: 1.0 }))));
+        reverb.metadata = { tags: ["reverb"] };
+
+        const darken = new SynthDef("mix_darken", replaceOut(control("out"), lpf(
+          dry, control("freq", 1200.0, { min: 200.0, max: 8000.0, warp: "exp", unit: "Hz" }))));
+        darken.metadata = { tags: ["filter"] };
+
+        const over = amplitude(in_(control("sidechain")), 0.005, 0.15)
+          .mul(control("amount", 20.0, { min: 0.0, max: 60.0 })).add(1.0);
+        const duck = new SynthDef("mix_duck", replaceOut(control("out"), dry.div(over)),
+          outCtl(control("reduction"), over.ampdb().mul(-1.0)));
+        duck.metadata = { tags: ["dynamics"] };
+
+        for (const sdef of [reverb, darken, duck]) await sdef.send();
+      });
+
+      cell("Two tracks, and a bus for both", `
+      <p><code>newBus</code> makes a bus with a track of its own and a send to it from the track
+      given; <code>addSend</code> sends from another, here before its fader. The bus's track has
+      the reverb.</p>`,
+      async () => {
+        await render(sine(523.25).add(sine(659.25)).add(sine(783.99)).mul(0.12),
+          { dur: 4.0, channels: 1, path: CHORD });
+        await render(sine(1318.5).mul(decay2(impulse(2.0), 0.005, 0.2)).mul(0.3),
+          { dur: 4.0, channels: 1, path: PULSE });
+
+        const saved = new MultitrackFile();
+        await saved.save("out/multitrack_mix.clmt");
+        editor = await openApp(saved, { title: "A mix", stage: stage(1100, 620) });
+        await editor.place(await editor.importAudio([CHORD, PULSE], { place: false }), { at: 0.0 });
+        [chord, pulse] = editor.multitrack.tracks;
+
+        await editor.newBus(chord, { name: "Reverb" });
+        const bus = editor.multitrack.buses[0];
+        const space = editor.multitrack.tracks.item(2);
+        await editor.insertEffect("mix_reverb", { owner: space });
+        await editor.addSend(pulse, bus.id, { tap: "pre_fader", level: 0.7 });
+        editor.multitrack.master.level = 0.8;
+        await editor.showPanel("mixer");
+        log("sends:", JSON.stringify(chord.sends), JSON.stringify(pulse.sends));
+      });
+
+      cell("A chain, its presets and its sidechain", `
+      <p>A track, a box and the master have a chain each. An effect is set by the name of its
+      control, and a set of values kept as a preset for any other of its kind. The duck takes
+      the chord down each time the other track sounds.</p>`,
+      async () => {
+        await editor.insertEffect("mix_darken", { owner: chord });
+        const dark = chord.effects[0].id;
+        await editor.setEffect(dark, "freq", 600.0, { owner: chord });
+        await editor.savePreset(dark, "muffled", { owner: chord });
+        await editor.setEffect(dark, "freq", 3000.0, { owner: chord });
+        await editor.loadPreset(dark, "muffled", { owner: chord });
+        log(await editor.presets("mix_darken"), JSON.stringify(chord.effects[0].values));
+
+        await editor.insertEffect("mix_duck", { owner: chord });
+        await editor.setSidechain(chord.effects.at(-1).id, { track: pulse, owner: chord });
+        await editor.showPanel("effects");
+        await editor.showEffects(chord);
+
+        await editor.transport.play(0.0);
+        await wait(1.5);
+        pulse.soloed = true;
+        await wait(1.0);
+        pulse.soloed = false;
+        await editor.transport.stop();
+      });
+
+      cell("Faders that go together", `
+      <p>A link is tracks that share what is done to one: a move of a fader moves the others by
+      as much. A VCA is a fader over several that leaves theirs where they are, and has curves
+      like any track, here a fade at the end.</p>`,
+      async () => {
+        await editor.makeLink([chord, pulse], { name: "Pair" });
+        chord.level = 0.5;
+        log(`chord ${chord.level.toFixed(2)}, pulse ${pulse.level.toFixed(2)}`);
+        await editor.makeVca([chord, pulse]);
+        const overBoth = editor.multitrack.tracks.item(3);
+        overBoth.automation.add("gain", { points: [[0.0, 1.0], [3.0, 1.0], [4.0, 0.0]] });
+      });
+
+      cell("The mix, as a file", `
+      <p>What plays is rendered offline, as 32-bit floats or as anything a sound file can be,
+      with a tail for the reverb. <code>freeze</code> renders a track, its effects included, and
+      plays the file in its place until it is thawed. <code>process</code> puts effects over
+      what a box holds, before its chain, and renders them.</p>`,
+      async () => {
+        log((await editor.mixdown("out/multitrack_mix.wav", { tail: 0.5 })).files);
+        log((await editor.mixdown("out/multitrack_mix_cd.wav",
+          { tail: 0.5, sampleRate: 44_100, format: "int16", dither: "shaped" })).files);
+
+        const box = pulse.activeTakeLane.regions.item(0);
+        await editor.process(box, [new Effect("mix_darken", { values: { freq: 900.0 } })]);
+        log(JSON.stringify(box.processes.map((effect) => [effect.defName, effect.values])));
+        await editor.freeze(chord);
+        log("frozen:", chord.frozen);
+      });
+    </script>
+  </body>
+</html>

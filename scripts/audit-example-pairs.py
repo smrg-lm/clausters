@@ -60,7 +60,7 @@ PARITY_DOC = ROOT / "docs" / "example-parity.md"
 PLATFORM_RECEIVERS = {
     # JavaScript
     "Math", "Number", "String", "Object", "Array", "JSON", "Date", "console", "document", "window", "navigator", "performance", "globalThis",
-    "location", "history", "localStorage", "customElements", "URL", "Boolean",
+    "location", "localStorage", "customElements", "URL", "Boolean",
     "Map", "Set", "WeakMap", "Reflect", "Intl", "process", "Symbol", "BigInt",
     # Python
     "os", "sys", "time", "math", "random", "json", "tempfile", "pathlib",
