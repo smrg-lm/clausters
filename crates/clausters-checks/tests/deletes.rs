@@ -137,7 +137,15 @@ const DELETES: &[(&str, &str)] = &[
         "clients/web/test.sh",
         "the browser's profile it made, and its own output",
     ),
+    (
+        "clients/web/tools/check-examples.mjs",
+        "the tree of scripts it made, a temporary directory",
+    ),
     ("clients/web/tools/demo-bundle.sh", "the bundle it writes"),
+    (
+        "clients/web/tools/run-examples.mjs",
+        "the browser's profile it made, a temporary directory",
+    ),
     (
         "clients/web/tools/profile-bus-stream.sh",
         "the browser's profile it made",

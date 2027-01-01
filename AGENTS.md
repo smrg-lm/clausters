@@ -306,11 +306,13 @@ The wires and where their ends live:
 cargo refuses to build a caller of a signature that moved. Everything else is
 on trust, so that is where drift accumulates:
 
-- **Nothing runs any example.** Not the server's `examples/` (mostly Python
-  driving the server), not `clients/python/examples/` (including the GUI ones),
-  not `clients/web/examples/`. CI runs none of them, and a Python signature
-  change breaks them at a call site no build ever reaches. They are the manual
-  test surface, so run the ones the change touches, by hand. **After changing
+- **CI runs no example, and two commands run them all**:
+  `scripts/run-examples.py` the Python client's, as scripts, and
+  `clients/web/tools/run-examples.mjs` the pages, in headless Chrome
+  (`docs/contributing.md`, "Running every example"). Run the ones a change
+  touches, by their path; the server's own `examples/` are run by hand.
+  `clients/web/tools/check-examples.mjs` type-checks the pages' scripts, which
+  no compiler reads. **After changing
   any Python signature, also run `npx pyright` in `clients/python`** (nothing
   vendors it; npm's cache is the install) — its
   `pyrightconfig.json` turns every rule off but the five that catch exactly

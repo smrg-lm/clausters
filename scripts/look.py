@@ -3,6 +3,7 @@
 GUI host and leave a picture of every window after every step.
 
     scripts/look.py EXAMPLE [STEP ...]
+    scripts/look.py --script EXAMPLE
 
 EXAMPLE is a Python example (``clients/python/examples/...``). It runs the
 way it runs in a notebook -- its interactive branch, which opens its windows
@@ -14,6 +15,11 @@ display. Then each STEP is taken in order:
   ``again``): the functions an example offers for its cells;
 * a **number** waits that many seconds (``0.5``), for what moves on its own --
   a transport, a meter.
+
+With ``--script`` the example runs as ``python EXAMPLE`` runs it instead, to
+its last line: where it waits for a window to be closed, the windows open are
+captured and the wait ends, as if a hand had closed them. That is the form
+``scripts/run-examples.py`` runs every example in.
 
 After the example opens and after every step, every window open is captured
 (``GuiHost.capture``, which waits for the edits before it), into the example
@@ -55,6 +61,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(
         description=__doc__.split("\n\n")[0],
         formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--script", action="store_true",
+                        help="run it to its end, as a script, instead of its interactive branch")
     parser.add_argument("example", type=Path)
     parser.add_argument("steps", nargs="*")
     args = parser.parse_args()
@@ -71,7 +79,9 @@ def main() -> int:
     os.chdir(workdir)
     # The interactive branch: an example opens its windows and returns
     # rather than waiting for them to close.
-    sys.ps1 = "look> "
+    if not args.script:
+        sys.ps1 = "look> "
+    sys.argv[1:] = []
     sys.path.insert(0, str(example.parent))
 
     import importlib
@@ -102,9 +112,25 @@ def main() -> int:
             written.append(host.capture(window, str(path)))
         taken += 1
 
+    if args.script:
+        from clausters.gui import GuiHost
+
+        waits = GuiHost._wait_while
+
+        def closed_by_hand(host, pred, timeout=None):
+            # an unbounded wait is the one a script ends with
+            if timeout is not None:
+                return waits(host, pred, timeout)
+            time.sleep(0.5)
+            look("waited")
+            return True
+
+        GuiHost._wait_while = closed_by_hand
+
     try:
         namespace = runpy.run_path(str(example), run_name="__main__")
-        look("opened")
+        if not args.script:
+            look("opened")
         for step in args.steps:
             try:
                 seconds = float(step)

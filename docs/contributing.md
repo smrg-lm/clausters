@@ -61,6 +61,28 @@ Some CI/sandbox environments isolate the network **between** shell invocations: 
  ./target/debug/examples/osc_ping status quit; kill $PID 2>/dev/null)
 ```
 
+## Running every example
+
+An example runs in two ways: by hand, a cell at a time, and whole. Run whole it
+is a test of everything it calls, so two commands run them all, with nothing
+seen and nothing heard, and fail on the first that raises an error, prints one
+from a thread, or does not end:
+
+```sh
+.venv/bin/python scripts/run-examples.py --jobs 6          # clients/python/examples
+.venv/bin/python scripts/run-examples.py views/ basics/tempo   # the ones with this in their path
+cd clients/web && node tools/run-examples.mjs --jobs 4     # clients/web/examples, in headless Chrome
+node tools/check-examples.mjs                              # the pages' scripts, type-checked
+```
+
+Each Python example has a home, a configuration and ports of its own, so
+several run at once. What an example logged, and the pictures of its windows,
+are in `target/examples/` and in its tree's `out/look/`. The pages are checked
+against the package's declarations as well, since a page's script is read by no
+compiler: an argument a function does not take passes in silence there. Like the
+launcher, both run the binaries that are staged, so refresh them first
+(`scripts/refresh-bin.sh`, `./build.sh`).
+
 ## Looking at a window with nobody at the screen
 
 The examples are the manual test surface, and a window can be looked at

@@ -56,3 +56,6 @@ node_modules/
 # (a snap, a flatpak) has a temp directory of its own and reads only what is
 # under the user's home.
 /browser-profiles/
+# The scripts of the pages, written out to be type-checked and removed after
+# (tools/check-examples.mjs).
+/.examples-check-*/

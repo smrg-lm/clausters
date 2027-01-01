@@ -97,6 +97,11 @@ PLATFORM_CALLEES = {
     "basename", "resolve", "fileURLToPath",
 }
 
+# What Python subscripts and TypeScript, with no `__getitem__`, spells as a
+# method of the same name as something else: `member["freq"]` of a GraphDef is
+# `member.control("freq")`, beside the `control(...)` that declares one.
+SUBSCRIPTED = {"control"}
+
 # Container and promise methods: the language's, whatever they are called on.
 # They are listed rather than deduced because several of them are also client
 # verbs -- `map` is a range map, `push` writes a tempo change, `set` retunes a
@@ -610,9 +615,11 @@ def _js_aliases(src: str) -> dict[str, str]:
 
 def _js_platform_imports(src: str) -> set[str]:
     """The names a script imports from node's own modules (`import { join }
-    from "node:path"`): the platform's, whatever they collide with."""
+    from "node:path"`), and the ones a page's cells are written with
+    (`examples/cells.js`): never the client's, whatever they collide with."""
     out: set[str] = set()
-    for group in re.findall(r"\bimport\s*\{([^}]*)\}\s*from\s*[\"']node:", src):
+    for group in re.findall(
+            r"\bimport\s*\{([^}]*)\}\s*from\s*[\"'](?:node:|(?:\.\./)+cells\.js)", src):
         for name in re.findall(r"(?:[A-Za-z_$][\w$]*\s+as\s+)?([A-Za-z_$][\w$]*)", group):
             out.add(name)
     return out
@@ -654,6 +661,7 @@ def _js_calls(path: Path) -> list[str]:
                 if (receiver not in PLATFORM_RECEIVERS
                         and not (receiver is None and tok in PLATFORM_CALLEES)
                         and not (receiver is None and tok in imported)
+                        and not (tok in SUBSCRIPTED and (receiver or "")[:1].islower())
                         and not (tok in OPERATOR_METHODS
                                  and _js_argc(tokens, idx + 1) <= 1)
                         and not (_js_argc(tokens, idx + 1)
