@@ -15,6 +15,45 @@ use crate::dsp::{ProcessCtx, Ramp, UGen, at};
 /// `ln(0.001)` -- the smoother converges to within -60 dB over `time` seconds.
 const LOG001: f32 = -6.907_755_4;
 
+/// **A one-pole that goes to one value, `x`, with one coefficient**, which is
+/// what a lagged control is but while it is moved. Once a step leaves the
+/// state where it was every step after it does, so the rest is filled: the
+/// same samples, and a control at rest costs a step a slice.
+#[inline]
+fn glide(y: &mut f32, x: f32, b1: f32, output: &mut [f32]) {
+    for i in 0..output.len() {
+        let next = x + b1 * (*y - x);
+        let rests = next == *y;
+        *y = next;
+        if rests {
+            output[i..].fill(next);
+            return;
+        }
+        output[i] = next;
+    }
+}
+
+/// The last coefficient worked out and what it is of: an exponential a slice
+/// is most of what a lag at rest would cost.
+#[derive(Clone, Copy, Default)]
+struct Held {
+    of: (f32, f32),
+    b1: f32,
+}
+
+impl Held {
+    #[inline]
+    fn coeff(&mut self, time: f32, sample_rate: f32) -> f32 {
+        if self.of != (time, sample_rate) {
+            *self = Self {
+                of: (time, sample_rate),
+                b1: coeff(time, sample_rate),
+            };
+        }
+        self.b1
+    }
+}
+
 #[inline]
 fn coeff(time: f32, sample_rate: f32) -> f32 {
     if time <= 0.0 || sample_rate <= 0.0 {
@@ -34,6 +73,7 @@ pub struct Lag {
     y: f32,
     primed: bool,
     b1: Ramp,
+    held: Held,
 }
 
 impl Lag {
@@ -42,6 +82,7 @@ impl Lag {
             y: 0.0,
             primed: false,
             b1: Ramp::default(),
+            held: Held::default(),
         }
     }
 }
@@ -66,13 +107,24 @@ impl UGen for Lag {
     fn process(&mut self, ctx: &mut ProcessCtx, inputs: &[&[f32]], output: &mut [f32]) {
         let time = inputs[1];
         let (mut b1, step) = if time.len() == 1 {
-            let (b, d) = self
-                .b1
-                .toward(coeff(time[0], ctx.sample_rate) as f64, output.len());
+            let (b, d) = self.b1.toward(
+                self.held.coeff(time[0], ctx.sample_rate) as f64,
+                output.len(),
+            );
             (b as f32, d as f32)
         } else {
             (0.0, 0.0)
         };
+        if let ([x], [_]) = (inputs[0], time)
+            && step == 0.0
+        {
+            if !self.primed {
+                self.y = *x;
+                self.primed = true;
+            }
+            glide(&mut self.y, *x, b1, output);
+            return;
+        }
         for (i, out) in output.iter_mut().enumerate() {
             let x = at(inputs[0], i);
             if !self.primed {
@@ -103,6 +155,7 @@ pub struct LagUD {
     y: f32,
     primed: bool,
     b1: [Ramp; 2],
+    held: [Held; 2],
 }
 
 impl LagUD {
@@ -111,6 +164,7 @@ impl LagUD {
             y: 0.0,
             primed: false,
             b1: [Ramp::default(); 2],
+            held: [Held::default(); 2],
         }
     }
 }
@@ -139,9 +193,22 @@ impl UGen for LagUD {
         for (k, slot) in b.iter_mut().enumerate() {
             let t = inputs[1 + k];
             if t.len() == 1 {
-                let (v, d) = self.b1[k].toward(coeff(t[0], sr) as f64, n);
+                let (v, d) = self.b1[k].toward(self.held[k].coeff(t[0], sr) as f64, n);
                 *slot = (v as f32, d as f32);
             }
+        }
+        if let ([x], [_], [_]) = (inputs[0], inputs[1], inputs[2])
+            && b[0].1 == 0.0
+            && b[1].1 == 0.0
+        {
+            if !self.primed {
+                self.y = *x;
+                self.primed = true;
+            }
+            // it never passes what it goes to, so the way it goes is one
+            let b1 = if *x > self.y { b[0].0 } else { b[1].0 };
+            glide(&mut self.y, *x, b1, output);
+            return;
         }
         for (i, out) in output.iter_mut().enumerate() {
             let x = at(inputs[0], i);
@@ -313,6 +380,32 @@ impl UGen for LagCascade {
                 x = *y;
             }
             *out = x as f32;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// **A lag at rest is the lag, sample for sample**: what the recurrence
+    /// gives taken one step at a time, through a move, its settling and after.
+    #[test]
+    fn what_is_filled_is_what_the_steps_give() {
+        for x in [1.0f32, 0.3, -0.7, 0.0, 1e-30] {
+            let b1 = coeff(0.01, 48_000.0);
+            let (mut y, mut stepped) = (0.5f32, 0.5f32);
+            let mut filled = 0;
+            for _ in 0..400 {
+                let mut out = [0.0f32; 64];
+                glide(&mut y, x, b1, &mut out);
+                for (i, sample) in out.iter().enumerate() {
+                    stepped = x + b1 * (stepped - x);
+                    assert_eq!(*sample, stepped, "{x} at {i}");
+                }
+                filled += usize::from(out[0] == out[63]);
+            }
+            assert!(filled > 100, "{x} comes to rest");
         }
     }
 }
