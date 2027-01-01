@@ -2285,6 +2285,95 @@ fn a_stop_rolls_out_its_ramp_and_then_freezes() {
     );
 }
 
+/// **Kept open, a stop ramps what is read and freezes nothing**: the group
+/// goes on running, what leaves it stays at full level and a reader goes down
+/// by the same ramp; shut while it stands, the level falls and then the group
+/// is frozen.
+#[test]
+#[cfg(feature = "synth")]
+fn an_open_transport_dims_its_readers_and_freezes_nothing() {
+    let (mut engine, mut handle) = fade_engine(100);
+    let frames = vec![1.0; 48_000];
+    let buffer = clausters::dsp::buffer::Buffer::new(frames, 1, 48_000, 48_000.0);
+    let (index, buffer) = (0, Some(Arc::new(buffer)));
+    handle.send(Cmd::SetBuffer { index, buffer }).ok().unwrap();
+    let json = r#"{
+        "name": "reader",
+        "controls": [],
+        "ugens": [
+            {"kind": "TransportBufRd", "inputs": [
+                {"const": 0.0}, {"const": 0.0}, {"const": 0.0}, {"const": 1.0},
+                {"const": 0.0}, {"const": 0.0}]},
+            {"kind": "DC", "inputs": [{"const": 1.0}]},
+            {"kind": "Add", "inputs": [{"ugen": 0}, {"ugen": 1}]},
+            {"kind": "ReplaceOut", "inputs": [{"const": 1.0}, {"ugen": 2}]}
+        ]
+    }"#;
+    let spec: SynthDefSpec = serde_json::from_str(json).unwrap();
+    let reader = Arc::new(compile(spec).unwrap());
+    handle
+        .send(Cmd::AddGroup {
+            id: 10,
+            target: ROOT_NODE_ID,
+            action: AddAction::Head,
+            group: Group::with_capacity(MAX_GROUP_CHILDREN),
+        })
+        .ok()
+        .unwrap();
+    handle
+        .send(Cmd::AddSynth {
+            id: 11,
+            target: 10,
+            action: AddAction::Tail,
+            synth: Box::new(UGenSynth::new(reader, 48_000.0, SEED_STRIDE)),
+            usage: Default::default(),
+        })
+        .ok()
+        .unwrap();
+    let transport = 0;
+    (handle.send(Cmd::TransportGroup { transport, id: 10 }))
+        .ok()
+        .unwrap();
+    // the level on bus 0, and on bus 1 what the group gives: the reader at its
+    // level over a constant one
+    let hear = |engine: &mut clausters::server::engine::Engine| {
+        let mut out = vec![0.0; 2 * BLOCK_SIZE];
+        let mut heard: (Vec<f32>, Vec<f32>) = Default::default();
+        for _ in 0..4 {
+            engine.process_block(&mut out);
+            for frame in out.as_chunks::<2>().0 {
+                heard.0.push(frame[0]);
+                heard.1.push(frame[1]);
+            }
+        }
+        heard
+    };
+    let ramp = |seen: &[f32], from: f32, to: f32| {
+        for (i, x) in seen.iter().enumerate() {
+            let want = from + (to - from) * (i as f32 / 100.0).min(1.0);
+            assert!((x - want).abs() < 1e-4, "sample {i}: {x}, not {want}");
+        }
+    };
+    let open = |open| Cmd::TransportOpen { transport, open };
+    hear(&mut engine);
+    handle.send(open(true)).ok().unwrap();
+    let (level, group) = hear(&mut engine);
+    ramp(&level, 0.0, 1.0);
+    assert_eq!(group.last(), Some(&1.0), "it runs, and reads nothing");
+    run(&mut handle, 0, true);
+    let (level, group) = hear(&mut engine);
+    ramp(&level, 1.0, 1.0);
+    ramp(&group, 1.0, 2.0);
+    run(&mut handle, 0, false);
+    let (level, group) = hear(&mut engine);
+    ramp(&level, 1.0, 1.0);
+    ramp(&group, 2.0, 1.0);
+    handle.send(open(false)).ok().unwrap();
+    let (level, group) = hear(&mut engine);
+    ramp(&level, 1.0, 0.0);
+    assert_eq!((group[0], group.last()), (1.0, Some(&0.0)), "then frozen");
+}
+
 /// **The end mark starts its ramp that long before the mark**, so the level
 /// reaches zero on the mark itself, the pass ends there and goes back, and
 /// the network side is told.

@@ -123,6 +123,15 @@ pub(super) struct TransportState {
     /// The declick level `TransportFade` reads: `1` rolling, `0` stopped, and
     /// a ramp between the two across a stop's stopping phase and a play.
     pub(super) fade: Ramp,
+    /// **Kept open** ([`super::Cmd::TransportOpen`]): what it governs runs
+    /// while it is stopped, and a stop ramps the readers out and not what
+    /// they pass through.
+    pub(super) open: bool,
+    /// How open it is: `open`, ramped as the declick level is.
+    pub(super) opened: Ramp,
+    /// Open no more while it stands, and not yet frozen: what it governs runs
+    /// until [`Self::opened`] is down, so a tail is not cut short.
+    pub(super) shutting: bool,
     /// A stop in its stopping phase: the transport still rolls, and freezes
     /// when the ramp reaches zero.
     pub(super) stopping: Option<Stopping>,
@@ -261,6 +270,9 @@ impl TransportState {
             frozen_from: None,
             fade_len: 0,
             fade: Ramp::level(0.0),
+            open: false,
+            opened: Ramp::level(0.0),
+            shutting: false,
             stopping: None,
             ended: false,
             ran: None,
@@ -605,16 +617,50 @@ impl Engine {
         device: u64,
         pending: Option<Option<Range<u64>>>,
     ) -> TransportCtx {
+        let (roll, roll_step) = (t.fade.at(device), t.fade.step(device));
+        let (open, open_step) = (t.opened.at(device), t.opened.step(device));
+        // **one that is open is at full level whatever it does**, and its
+        // readers take the ramp; what neither moves is exactly as it was
+        let (fade, fade_step, dim, dim_step) = if open == 0.0 && open_step == 0.0 {
+            (roll, roll_step, 0.0, 0.0)
+        } else {
+            let (shut, away) = (1.0 - open, 1.0 - roll);
+            (
+                1.0 - shut * away,
+                roll_step * shut + open_step * away,
+                open * away,
+                open_step * away - open * roll_step,
+            )
+        };
         TransportCtx {
             position: t.position.at(t.at(device)).get(),
             rolling: t.rolling,
-            fade: t.fade.at(device),
-            fade_step: t.fade.step(device),
+            fade,
+            fade_step,
+            dim,
+            dim_step,
             looping: t.looping.as_ref().map(|span| (span.start, span.end)),
             pending_looping: pending.map(|p| p.map(|span| (span.start, span.end))),
             recounted: t
                 .recounted
                 .and_then(|(at, was)| (at == device).then_some(was)),
+        }
+    }
+
+    /// **Every transport that stands and is open no more, at the start of a
+    /// block**: once it is silent, what it governs is frozen, to start again
+    /// on its own memory, since a tail left in it is of the input.
+    pub(super) fn freeze_shut(&mut self) {
+        let here = self.now;
+        for t in &mut self.transports {
+            if !t.shutting || (!t.rolling && t.opened.at(here) > 0.0) {
+                continue;
+            }
+            t.shutting = false;
+            if let (false, Some(group)) = (t.rolling, t.group) {
+                self.tree.set_paused(group, true);
+                self.tree.reset_subtree(group);
+            }
         }
     }
 
@@ -787,11 +833,14 @@ impl Engine {
             // at a stopped transport, so it holds until the next play.
             t.rolling = false;
             t.fade = Ramp::level(0.0);
+            let reset = std::mem::take(&mut t.reset);
             if let Some(group) = t.group {
                 self.tree.release_notes(Some(group), None, offset);
-                self.tree.set_paused(group, true);
-                if std::mem::take(&mut t.reset) {
-                    self.tree.reset_subtree(group);
+                if !t.open {
+                    self.tree.set_paused(group, true);
+                    if reset {
+                        self.tree.reset_subtree(group);
+                    }
                 }
             }
             if t.frozen_from.is_none() {
@@ -799,7 +848,7 @@ impl Engine {
             }
             if let Some(back) = back {
                 t.put_at(back, t.at(here));
-                if let Some(group) = t.group {
+                if let Some(group) = t.group.filter(|_| !t.open) {
                     self.tree.silence_compensation(group);
                 }
             }

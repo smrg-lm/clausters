@@ -904,7 +904,7 @@ fn meter_spec_gated(name: &str, channels: usize, slots: usize, gated: bool) -> V
 /// LFE by their weights.
 ///
 /// The integrated reading and the range take only what sounds while the
-/// transport rolls, its declick above zero, so a stop leaves them where they
+/// transport rolls, its position moving, so a stop leaves them where they
 /// were: the seconds after it are part audio and part silence, over the
 /// absolute gate, and no reading of the programme. The master runs outside what
 /// the transport governs, so nothing resets it as a pass starts, and
@@ -921,12 +921,20 @@ pub fn loudness_def(channels: usize) -> Result<Value, String> {
     let mut ugens: Vec<Value> = (0..channels)
         .map(|channel| json!({"kind": "In", "inputs": [{"control": channel}]}))
         .collect();
-    ugens.push(json!({"kind": "TransportFade", "rate": "kr", "inputs": []}));
+    // whether the position moved since the last block: kept open for an input
+    // that is heard, the declick is up with the transport stopped
+    let gate = channels + 2;
+    ugens.extend([
+        json!({"kind": "TransportPos", "rate": "kr", "inputs": [{"const": 0.0}]}),
+        json!({"kind": "Delay1", "rate": "kr", "inputs": [{"ugen": channels}]}),
+        json!({"kind": "BinaryOpUGen", "op": "ne", "rate": "kr",
+               "inputs": [{"ugen": channels}, {"ugen": channels + 1}]}),
+    ]);
     for reading in 0..LOUDNESS_PORTS.len() {
         // what falls goes on being read, and what is summed does not
         let gate = match reading {
             0 | 1 => json!({"const": 1.0}),
-            _ => json!({"ugen": channels}),
+            _ => json!({"ugen": gate}),
         };
         let mut wired = vec![
             json!({"const": reading as f32}),
@@ -1466,6 +1474,21 @@ pub fn strip_def(inputs: usize, outputs: usize) -> Result<Value, String> {
     }
 
     Ok(json!({ "name": strip_name(inputs, outputs), "controls": controls, "ugens": ugens }))
+}
+
+/// **What a strip gives each of its two channels** of a source `inputs` wide
+/// at `pan` (`-1` to `1`): an equal-power pan of a single channel and a
+/// balance of several, unity at the centre, as [`strip_def`] has them.
+#[must_use]
+pub fn strip_image(inputs: usize, pan: f64) -> [f32; 2] {
+    let pan = pan.clamp(-1.0, 1.0);
+    let (left, right) = if inputs == 1 {
+        let at = (pan + 1.0) * std::f64::consts::FRAC_PI_4;
+        (at.cos(), at.sin())
+    } else {
+        ((1.0 - pan).min(1.0), (1.0 + pan).min(1.0))
+    };
+    [left as f32, right as f32]
 }
 
 /// **A strip of an input past stereo**: `inputs` channels in through the

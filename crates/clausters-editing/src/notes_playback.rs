@@ -868,8 +868,8 @@ impl<M: Medium> NotesPlayback<M> {
                 inputs: Vec::new(),
                 player: Some(player),
                 heard: true,
-                gain: 1.0,
-                pan: 0.0,
+                live: true,
+                width: None,
             })
             .into_iter()
             .collect();
@@ -878,10 +878,11 @@ impl<M: Medium> NotesPlayback<M> {
         steps.extend((self.recorder).hear(
             &mut self.applier,
             ids,
-            EDITOR,
+            &crate::instance::Place::After(EDITOR.into()),
             &inputs,
             outputs,
             &none,
+            &|_| None,
         )?);
         Ok(steps)
     }

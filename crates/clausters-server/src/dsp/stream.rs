@@ -748,6 +748,7 @@ impl UGen for TransportDiskIn {
         let next = ctx.transport.position + output.len() as u64;
         let rolling = ctx.transport.rolling;
         self.play(ctx, inputs, output);
+        ctx.transport.dimmed(output, 1.0);
         self.continues = rolling.then_some(next);
         self.wraps_to = match ctx.transport.looping {
             Some((start, end)) if rolling && next == end => Some(start),

@@ -88,6 +88,7 @@ fn run(processors: Vec<Processor>, workers: usize, split: bool, nested: bool) ->
             domain: 1,
             runtime_usage: StageMask::of(&p.usage()),
             identity: i as u64 + 1,
+            live: false,
         })
         .collect();
     let report = analyze(&nodes);
@@ -241,6 +242,7 @@ fn boundaries_and_capacity_are_reported_without_guessing() {
             domain,
             runtime_usage: StageMask::of(&usage),
             identity: id as u64,
+            live: false,
         }
     };
     let manual = analyze(&[make(1, false, 0, None, 4), make(2, true, 2, Some(4), 0)]);
@@ -250,6 +252,14 @@ fn boundaries_and_capacity_are_reported_without_guessing() {
     assert!(crossing.nodes.is_empty());
     let feedback = analyze(&[make(1, true, 1, Some(5), 4), make(2, true, 1, Some(4), 5)]);
     assert!(feedback.nodes.is_empty());
+    // what nobody writes joins no path to another: a device's input, read by
+    // one that is compensated and by one that is not
+    let input = analyze(&[
+        make(1, false, 0, Some(8), 9),
+        make(2, true, 1, Some(8), 0),
+        make(3, true, 1, None, 0),
+    ]);
+    assert_eq!(input.excluded, [(1, "manual boundary")]);
     let mut dynamic = make(3, true, 1, None, 7);
     dynamic.usage.dynamic = true;
     let dynamic = analyze(&[make(1, true, 1, None, 0), dynamic]);
@@ -361,6 +371,7 @@ fn changed_latency_and_unrelated_topology_publish_without_rt_allocation() {
                     domain: 0,
                     runtime_usage: StageMask::of(&p.usage()),
                     identity: identities[i],
+                    live: false,
                 })
                 .collect::<Vec<_>>(),
         )
@@ -455,6 +466,7 @@ fn a_future_plan_cannot_compensate_a_different_live_tree() {
             domain: 0,
             runtime_usage: StageMask::of(&dry.usage()),
             identity: 1,
+            live: false,
         },
         AnalyzedNode {
             id: 11,
@@ -464,6 +476,7 @@ fn a_future_plan_cannot_compensate_a_different_live_tree() {
             domain: 0,
             runtime_usage: StageMask::of(&wet.usage()),
             identity: 2,
+            live: false,
         },
     ]);
     handle
@@ -698,6 +711,7 @@ fn analyzed(
         runtime_usage: StageMask::of(&usage),
         usage,
         identity: id as u64,
+        live: false,
     }
 }
 
@@ -728,6 +742,42 @@ fn an_insert_on_one_bus_is_aligned() {
         analyzed(5, &[4], &[0], false, 0),
     ]);
     assert!(loops.nodes.is_empty(), "{:?}", loops.nodes);
+}
+
+/// **What is heard live waits for nothing of another path**, and for what is
+/// its own as anything does: an input through an effect that is late, its dry
+/// copy aligned with it, goes into the mix before a track that is later, and
+/// what comes after the mix is in time with the later one.
+#[test]
+fn what_is_live_is_not_made_late() {
+    let plan = |live: bool| {
+        let input = AnalyzedNode {
+            live,
+            ..analyzed(1, &[9], &[4], false, 0)
+        };
+        analyze(&[
+            input,
+            analyzed(2, &[4], &[5], false, 0),
+            analyzed(3, &[4], &[4], true, 20),
+            analyzed(4, &[4, 5], &[4], true, 0),
+            analyzed(5, &[4], &[8], false, 0),
+            // another track, later
+            analyzed(6, &[], &[8], false, 91),
+            // the master, and one beside it
+            analyzed(7, &[8], &[0], false, 0),
+            analyzed(8, &[], &[0], false, 0),
+        ])
+    };
+    for (live, waits) in [(false, 71), (true, 0)] {
+        let report = plan(live);
+        assert!(report.excluded.is_empty(), "{:?}", report.excluded);
+        let spec = |id: i32| report.nodes.iter().find(|n| n.id == id).unwrap();
+        assert_eq!(spec(4).reads, [(4, 0), (5, 20)], "its dry copy waits");
+        assert_eq!(spec(5).writes, [(8, waits)], "live: {live}");
+        assert_eq!(spec(6).writes, [(8, 0)]);
+        assert_eq!(spec(8).writes, [(0, 91)]);
+        assert_eq!(report.late(1), 91);
+    }
 }
 
 /// **A control waits for the sound it is for**: a curve's bus is read as late

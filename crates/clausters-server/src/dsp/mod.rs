@@ -1287,6 +1287,13 @@ pub struct TransportCtx {
     /// here, and the reader clamps to `[0, 1]`: the engine cuts the block
     /// where a falling one ends (the freeze), and a rising one ends at `1`.
     pub fade_step: f32,
+    /// **How far down a reader plays** at this slice's first frame: `0` but
+    /// for a transport kept open (`Cmd::TransportOpen`), whose stop and play
+    /// ramp what is read and not what leaves the mix: there it is `1` less
+    /// the ramp.
+    pub dim: f32,
+    /// How much [`dim`](Self::dim) moves per sample across this slice.
+    pub dim_step: f32,
     /// **The span the position wraps inside**, `[start, end)`, while the
     /// transport loops, or the jump out of the step it is in of a chain, whose
     /// `start` may be past its `end`. A disk reader reads it straight through
@@ -1305,6 +1312,21 @@ pub struct TransportCtx {
     /// jumped and what it plays did not, so a reader goes on from there
     /// rather than reading it as a locate. `None` in every other slice.
     pub recounted: Option<u64>,
+}
+
+impl TransportCtx {
+    /// **`read`, what a reader of this transport read, as far down as it is
+    /// to play** ([`dim`](Self::dim)); `step` is how many of the engine's
+    /// samples one of `read` is.
+    #[inline]
+    pub fn dimmed(&self, read: &mut [f32], step: f32) {
+        if self.dim == 0.0 && self.dim_step == 0.0 {
+            return;
+        }
+        for (i, sample) in read.iter_mut().enumerate() {
+            *sample *= 1.0 - (self.dim + self.dim_step * i as f32 * step).clamp(0.0, 1.0);
+        }
+    }
 }
 
 /// A UGen's request on another node of the tree, by its id: what `Free` and

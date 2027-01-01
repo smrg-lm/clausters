@@ -302,6 +302,8 @@ type PluginSpares = HashMap<
 pub struct CmdTranslator {
     latency: HashMap<i32, usize>,
     compensation_identity: HashMap<i32, u64>,
+    /// The nodes that bring what is heard live ([`Self::live_node`]).
+    live: HashSet<i32>,
     compensation_objects: HashMap<i32, usize>,
     next_compensation_identity: u64,
     audio_bus_count: usize,
@@ -564,6 +566,7 @@ impl CmdTranslator {
         Self {
             latency: HashMap::new(),
             compensation_identity: HashMap::new(),
+            live: HashSet::new(),
             compensation_objects: HashMap::new(),
             next_compensation_identity: 0,
             audio_bus_count: audio_buses,
@@ -1086,6 +1089,7 @@ impl CmdTranslator {
         let parent = self.mirror.parent(id);
         self.latency.remove(&id);
         self.compensation_identity.remove(&id);
+        self.live.remove(&id);
         self.compensation_objects.remove(&id);
         self.node_defs.remove(&id);
         self.born.remove(&id);
@@ -2008,6 +2012,7 @@ impl CmdTranslator {
                     automatic: under.admitted,
                     domain: under.domain,
                     identity: 0,
+                    live: false,
                     runtime_usage: crate::dsp::StageMask::of(&mirror.usage_of(id)),
                 });
             } else if let Some(children) = mirror.children(id) {
@@ -2036,6 +2041,7 @@ impl CmdTranslator {
         };
         visit(&self.mirror, 0, top, &self.latency, &mut nodes);
         for node in &mut nodes {
+            node.live = self.live.contains(&node.id);
             node.identity = self
                 .compensation_identity
                 .get(&node.id)

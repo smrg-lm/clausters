@@ -2125,6 +2125,19 @@ impl EngineMedium {
                 });
                 Ok(())
             }
+            Op::Live { handle, live } => {
+                if let Some(node) = self.node(&handle) {
+                    t.live_node(node, live);
+                }
+                Ok(())
+            }
+            Op::TransportOpen { transport, open } => {
+                cmds.push(Cmd::TransportOpen {
+                    transport: transport as usize,
+                    open,
+                });
+                Ok(())
+            }
             Op::TransportReset { transport } => {
                 cmds.push(Cmd::TransportReset {
                     transport: transport as usize,

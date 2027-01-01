@@ -78,10 +78,13 @@ pub struct Input {
     pub player: Option<Player>,
     /// Whether it is heard.
     pub heard: bool,
-    /// The track's gain.
-    pub gain: f64,
-    /// The track's pan.
-    pub pan: f64,
+    /// Whether it is heard as it comes, whatever an effect of another track
+    /// makes late ([`Op::Live`]): one that is played by.
+    pub live: bool,
+    /// How wide its track is once it holds what comes in, where that is a
+    /// sound: one channel wide and played on more, it is heard at the centre
+    /// of the pan's law, as what is recorded of it will be.
+    pub width: Option<usize>,
 }
 
 /// **What records and monitors for one editor**, and what it has made.
@@ -114,6 +117,8 @@ struct Standing {
     player: Option<Player>,
     /// Whether it has a meter.
     metered: bool,
+    /// Whether it is heard as it comes.
+    live: bool,
 }
 
 impl Standing {
@@ -130,6 +135,12 @@ impl Standing {
         };
         self.def == now.def && made(self) == made(now)
     }
+}
+
+/// Track `track`'s input heard as it comes, or in time with the rest.
+fn heard_live(track: u64, live: bool) -> Op {
+    let handle = input(track);
+    Op::Live { handle, live }
 }
 
 /// The run of buses track `track`'s input writes its level on.
@@ -322,7 +333,9 @@ impl Recorder {
 
     /// **Meters and sounds `inputs`, and no other**: a node per track, made,
     /// told what moved or freed. `meters` is how many channels a track's meter
-    /// has. Their group goes after node `after`.
+    /// has. Their group goes at `place`, and each sounds on the buses `into`
+    /// names for its track, from one on and how many, or on the device's
+    /// outputs.
     ///
     /// **An input's level is on buses of its own** ([`Self::metered`]), which
     /// are what a view of the track reads while it stands: its strip goes on
@@ -333,10 +346,11 @@ impl Recorder {
         &mut self,
         medium: &mut M,
         ids: &mut IdSpaces,
-        after: &str,
+        place: &Place,
         inputs: &[Input],
         outputs: usize,
         meters: &dyn Fn(u64) -> usize,
+        into: &dyn Fn(u64) -> Option<(i32, usize)>,
     ) -> Result<Vec<Step>, IdError> {
         let mut wanted: BTreeMap<u64, Standing> = BTreeMap::new();
         let (mut ops, mut made) = (Vec::new(), Vec::new());
@@ -353,25 +367,31 @@ impl Recorder {
                         ports: Ports::new(),
                         player: one.player.clone(),
                         metered: false,
+                        live: false,
                     };
                     wanted.insert(one.track, standing);
                 }
                 continue;
             }
             let meters = meters(one.track);
-            let name = defs::input_name(channels, outputs, meters);
+            let into = into(one.track);
+            let wide = (into.as_ref()).map_or_else(|| defs::width(outputs), |(_, wide)| *wide);
+            let name = defs::input_name(channels, wide, meters);
             if !self.sent.contains(&name) {
                 ops.extend([
                     Op::Def {
                         family: "synth".into(),
-                        spec: defs::input_def(channels, outputs, meters),
+                        spec: defs::input_def(channels, wide, meters),
                     },
                     Op::Barrier,
                 ]);
                 self.sent.push(name.clone());
             }
-            let gain = if one.heard { one.gain } else { 0.0 };
-            let (left, right) = defs::levels(channels, outputs, gain, one.pan);
+            let amp = match one.width {
+                _ if !one.heard => 0.0,
+                Some(1) if into.is_some() && wide > 1 => std::f32::consts::FRAC_1_SQRT_2,
+                _ => 1.0,
+            };
             let mut ports = Ports::new();
             for k in 0..channels {
                 let from = match &one.player {
@@ -383,8 +403,7 @@ impl Recorder {
                 };
                 ports.insert(format!("in{k}"), from);
             }
-            ports.insert("amp0".into(), Port::from(left as f32));
-            ports.insert("amp1".into(), Port::from(right as f32));
+            ports.insert("amp".into(), Port::from(amp));
             let level = match meters {
                 0 => Port::from(0.0),
                 _ => Port::Bus {
@@ -393,11 +412,15 @@ impl Recorder {
                 },
             };
             ports.insert("level".into(), level);
+            if let Some((bus, _)) = into {
+                ports.insert("out".into(), Port::from(bus as f32));
+            }
             let standing = Standing {
                 def: name,
                 ports,
                 player: one.player.clone(),
                 metered: meters > 0,
+                live: one.heard && one.live,
             };
             if standing.metered
                 && !self
@@ -438,13 +461,16 @@ impl Recorder {
         if !wanted.is_empty() && !self.grouped {
             ops.push(Op::Group {
                 handle: INPUTS.into(),
-                place: Place::After(after.into()),
+                place: place.clone(),
             });
             self.grouped = true;
         }
         for (track, now) in &wanted {
             match self.inputs.get(track).filter(|held| held.stays(now)) {
                 Some(held) => {
+                    if held.live != now.live {
+                        ops.push(heard_live(*track, now.live));
+                    }
                     if held.ports != now.ports {
                         ops.push(Op::Set {
                             handle: input(*track),
@@ -467,6 +493,9 @@ impl Recorder {
                             target: INPUTS.into(),
                             ports: now.ports.clone(),
                         });
+                        if now.live {
+                            ops.push(heard_live(*track, true));
+                        }
                     }
                 }
             }
@@ -504,7 +533,15 @@ impl Recorder {
         ids: &mut IdSpaces,
     ) -> Result<Vec<Step>, IdError> {
         let mut steps = self.close(medium, ids)?;
-        steps.extend(self.hear(medium, ids, "", &[], 0, &|_| 0)?);
+        steps.extend(self.hear(
+            medium,
+            ids,
+            &Place::In(String::new()),
+            &[],
+            0,
+            &|_| 0,
+            &|_| None,
+        )?);
         Ok(steps)
     }
 }
@@ -538,11 +575,12 @@ mod tests {
                 notes: 3,
             }),
             heard,
-            gain: 1.0,
-            pan: 0.0,
+            live: false,
+            width: None,
         };
         let mut hear = |inputs: &[Input]| -> Vec<String> {
-            let steps = recorder.hear(&mut medium, &mut ids, "g", inputs, 2, &|_| 2);
+            let after = Place::After("g".into());
+            let steps = recorder.hear(&mut medium, &mut ids, &after, inputs, 2, &|_| 2, &|_| None);
             (steps.unwrap().iter())
                 .map(|step| match step {
                     Step::Send(m) => m.addr.clone(),

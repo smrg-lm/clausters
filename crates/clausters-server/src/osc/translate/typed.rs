@@ -129,6 +129,20 @@ impl CmdTranslator {
         Ok(())
     }
 
+    /// **Node `id` brings what somebody hears as they play it, or no more**:
+    /// an application's input, which no effect of another path makes late
+    /// ([`AnalyzedNode::live`](crate::dsp::compensation::AnalyzedNode::live)).
+    pub fn live_node(&mut self, id: i32, live: bool) {
+        let moved = match live {
+            true => self.live.insert(id),
+            false => self.live.remove(&id),
+        };
+        if moved {
+            // the next batch plans again
+            self.compensation_revision = None;
+        }
+    }
+
     /// **Runs group `id`'s children side by side**, in stages, or in their
     /// order: `/group_parallel`, typed.
     pub fn parallel_group(

@@ -35,7 +35,9 @@ use clausters_document::{NodeId, SourceId};
 use serde_json::{Value, json};
 
 use crate::apply::{Applier, Endpoint, Medium, Step, steps_json};
-use crate::instance::{Instance, Op};
+use std::collections::BTreeMap;
+
+use crate::instance::{Instance, Op, Place};
 use crate::metronome::{Counts, Metronome};
 use crate::note_curves::{self, NoteCurves};
 use crate::notes_playback::Placement;
@@ -140,6 +142,8 @@ pub struct MultitrackPlayback<M: Medium = Applier> {
     /// was given back since.
     short: Option<IdError>,
     room: bool,
+    /// Whether its transport is kept open ([`Self::hear`]).
+    open: bool,
     /// **The transport it plays on**: taken from the id spaces when the
     /// multitrack is first made and given back when it closes, as every
     /// editor's playback holds its own ([`Held`]).
@@ -242,6 +246,7 @@ impl<M: Medium> MultitrackPlayback<M> {
             unplayed: Vec::new(),
             short: None,
             room: false,
+            open: false,
             tables: Tables::default(),
             metronome: Metronome::default(),
             outputs: 2,
@@ -763,7 +768,13 @@ impl<M: Medium> MultitrackPlayback<M> {
     }
 
     /// **The inputs of its tracks metered and heard** as `inputs` says, and no
-    /// other ([`Recorder::hear`]). Nothing before a [`Self::sync`].
+    /// other ([`Recorder::hear`]), each through its track: on what the track
+    /// is given, ahead of its effects, so its sends, its bus, its fader and
+    /// its mute are the input's too. Nothing before a [`Self::sync`].
+    ///
+    /// **While one is heard the transport is kept open**
+    /// ([`Op::TransportOpen`]), since a stop freezes the tracks and the input
+    /// goes on.
     pub fn hear(&mut self, inputs: &[Input], ids: &mut IdSpaces) -> Result<Vec<Step>, IdError> {
         if self.synced.is_none() {
             return Ok(Vec::new());
@@ -773,14 +784,45 @@ impl<M: Medium> MultitrackPlayback<M> {
             let strip = strips.iter().find(|(id, ..)| *id == track);
             strip.map_or(0, |(_, _, channels)| *channels)
         };
-        self.recorder.hear(
+        // by number, so a track made again is written where it is now
+        let into: BTreeMap<u64, (i32, usize)> = strips
+            .iter()
+            .filter_map(|(id, _, channels)| {
+                let (bus, _) = self.applier.bus(&crate::instance::taps_handle(*id))?;
+                Some((*id, (bus, *channels)))
+            })
+            .collect();
+        let open = inputs.iter().any(|input| {
+            let midi_out = input.player.as_ref().is_some_and(|p| p.channels == 0);
+            input.heard && !midi_out
+        });
+        let mut steps = Vec::new();
+        // open before the input is there, and shut once it is gone
+        if open {
+            steps.extend(self.keep_open(true));
+        }
+        steps.extend(self.recorder.hear(
             &mut self.applier,
             ids,
-            crate::instance::TRANSPORT,
+            &Place::Before(crate::instance::TRACKS.into()),
             inputs,
             self.outputs,
             &meters,
-        )
+            &|track| into.get(&track).copied(),
+        )?);
+        if !open {
+            steps.extend(self.keep_open(false));
+        }
+        Ok(steps)
+    }
+
+    /// The transport kept open or no more, when it was the other.
+    fn keep_open(&mut self, open: bool) -> Vec<Step> {
+        let Some(transport) = self.transport.get().filter(|_| self.open != open) else {
+            return Vec::new();
+        };
+        self.open = open;
+        self.plain(vec![Op::TransportOpen { transport, open }])
     }
 
     /// **The nodes that play the notes that come in**, by track
@@ -1033,6 +1075,7 @@ impl<M: Medium> MultitrackPlayback<M> {
         steps.extend(self.free_lane());
         steps.extend(self.metronome.clear(&mut self.applier, ids)?);
         steps.extend(self.recorder.clear(&mut self.applier, ids)?);
+        steps.extend(self.keep_open(false));
         self.voiced.clear();
         self.synced = None;
         let mut ops = self.curves.teardown();

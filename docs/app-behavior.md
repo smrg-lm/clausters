@@ -1791,8 +1791,10 @@ code that keeps it lives.
   linear phase equalizer, a lookahead limiter) delays the other tracks, the
   boxes of notes and the metronome by as much, bypassed too, so a bypass moves
   nothing. A curve is applied to the sound that was played where it is written,
-  so a hand that holds a parameter with a curve is heard as late as the rest. What comes in at an input is heard at once, and a render has none of
-  it: its first sample is the first of what was asked for.
+  so a hand that holds a parameter with a curve is heard as late as the rest.
+  What comes in at an input waits for the effects of its own track and for no
+  other, and a render has none of it: its first sample is the first of what was
+  asked for.
 - **The sustain pedal holds what it is down over**, played live and played
   back, whatever the instrument: a note let go under it sounds until the pedal
   is let go or its key is struck again, and one that ends as the pedal is
@@ -1852,6 +1854,12 @@ code that keeps it lives.
 - **A take whose track is gone is said.** The file of a track removed while it
   was recorded is a source as the others are, on no track, and the landing says
   so.
+- **An input is heard through its track.** It goes in where what the track holds
+  does, at the level a recording of it will play at, so the effects, the sends,
+  the bus, the fader, the mute and the solo are the input's too, with the
+  transport stopped as with it rolling. While one is heard a stop freezes none
+  of the tracks: what they hold fades out and the input goes on, and the
+  effects ring. A roll's input has no track and goes to the device.
 - **What is armed is the window's; how a track is monitored and whether it is
   record safe are the track's.** Arming writes no history and no file, so a
   document opened again records on nothing until a hand says so. A window

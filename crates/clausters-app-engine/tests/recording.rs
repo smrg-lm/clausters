@@ -1028,6 +1028,141 @@ fn an_input_is_heard_while_nothing_plays() {
     rig.clear();
 }
 
+/// **An input is not made late by an effect of another track**, and it is by
+/// its own track's: what a player hears of what they play.
+#[test]
+fn an_input_waits_for_its_own_track_and_no_other() {
+    use clausters_document::multitrack::Effect;
+    let late = |own: &[&str], other: &[&str]| {
+        let chain = |of: &[&str]| -> Vec<Effect> {
+            (1..)
+                .zip(of)
+                .map(|(id, def)| Effect::new(id, *def))
+                .collect()
+        };
+        let mut multitrack = Multitrack::new();
+        for (id, of) in [(1, own), (3, other)] {
+            let mut track = Track::new(NodeId(id), NodeId(id + 1));
+            track.effects = chain(of);
+            multitrack.tracks.push(track);
+        }
+        let name = format!("live-{}-{}", own.len(), other.len());
+        let mut rig = Rig::over(&name, multitrack, &[LATE]);
+        rig.verb("monitor", json!({"track": 1, "monitor": "on"}));
+        rig.blocks(blocks_of(0.5));
+        let heard = (f64::from(rig.blocks(1)) * RAMP).round() as i64;
+        let late = rig.fed as i64 - 1 - heard;
+        rig.clear();
+        late
+    };
+    let close = |late: i64, to: i64| assert!((late - to).abs() <= 2, "{late} for {to}");
+    close(late(&[], &[]), 0);
+    close(late(&[], &["late"]), 0);
+    close(late(&["late"], &[]), 512);
+    close(late(&["late"], &["late", "late"]), 512);
+}
+
+/// **What was recorded plays as loud as it was heard**: one input on a track
+/// that was two wide, which its take makes one.
+#[test]
+fn a_take_plays_as_loud_as_its_input_was_heard() {
+    let mut rig = Rig::new("as-loud");
+    rig.verb("record_inputs", json!({"track": 1, "inputs": [0]}));
+    rig.verb("arm", json!({"track": 1}));
+    rig.verb("monitor", json!({"track": 1, "monitor": "on"}));
+    rig.act(json!({"verb": "locate", "at": 0.0}));
+    rig.verb("record", json!({}));
+    rig.blocks(blocks_of(1.0));
+    let heard = f64::from(rig.blocks(1)) * RAMP / rig.fed as f64;
+    rig.stop();
+    // heard on as the track is another width
+    rig.blocks(blocks_of(0.2));
+    let after = f64::from(rig.blocks(1)) * RAMP / rig.fed as f64;
+    for level in [heard, after] {
+        assert!((level - 0.5f64.sqrt()).abs() < 0.01, "{heard}, {after}");
+    }
+    rig.verb("monitor", json!({"track": 1, "monitor": "off"}));
+    let multitrack = rig.multitrack();
+    let region = &comp(&multitrack, 0).regions[0];
+    let (samples, start) = rig.read(region, "Track 1.wav");
+    let came = f64::from(samples[start + (0.5 * SR) as usize]) * RAMP;
+    let from = region.position.0 + 0.5;
+    rig.blocks(40);
+    rig.act(json!({"verb": "play", "range": [from, from + 1.0], "looping": false}));
+    let played = f64::from(rig.blocks(40)) * RAMP / (came + 40.0 * BLOCK_SIZE as f64);
+    assert!((played - after).abs() < 0.05, "{played} of {after}");
+    rig.clear();
+}
+
+/// An effect that halves what it is given.
+const HALF: &str = r#"{
+    "name": "half",
+    "controls": [{"name": "in", "default": 0.0}, {"name": "out", "default": 0.0}],
+    "ugens": [
+        {"kind": "In", "inputs": [{"control": 0}]},
+        {"kind": "Mul", "inputs": [{"ugen": 0}, {"const": 0.5}]},
+        {"kind": "ReplaceOut", "inputs": [{"control": 1}, {"ugen": 1}]}
+    ]
+}"#;
+
+/// **An input is heard through its track**, whatever the transport does: its
+/// effects, its sends and its fader are the input's too, and a mute silences
+/// it.
+#[test]
+fn an_input_is_heard_through_its_track() {
+    use clausters_document::multitrack::{Bus, Effect, Feed, Send};
+    // what is heard of track 1 as `of` leaves it, as a part of what comes in:
+    // stopped, playing and stopped again
+    let heard = |name: &str, of: &dyn Fn(&mut Multitrack)| -> [f64; 4] {
+        let mut multitrack = Multitrack::new();
+        for id in [1, 3] {
+            multitrack
+                .tracks
+                .push(Track::new(NodeId(id), NodeId(id + 1)));
+        }
+        multitrack.buses = vec![Bus::new(NodeId(50), 2)];
+        let mut group = Track::new(NodeId(60), NodeId(61));
+        group.feed = Feed::Bus(NodeId(50));
+        multitrack.tracks.push(group);
+        of(&mut multitrack);
+        let mut rig = Rig::over(&format!("through-{name}"), multitrack, &[HALF]);
+        rig.blocks(blocks_of(0.5));
+        rig.verb("monitor", json!({"track": 1, "monitor": "on"}));
+        let part = |rig: &mut Rig| {
+            rig.blocks(blocks_of(0.3));
+            f64::from(rig.blocks(1)) * RAMP / rig.fed as f64
+        };
+        let stopped = part(&mut rig);
+        rig.act(json!({"verb": "play", "range": null, "looping": false}));
+        let playing = part(&mut rig);
+        rig.act(json!({"verb": "stop"}));
+        let again = part(&mut rig);
+        rig.verb("monitor", json!({"track": 1, "monitor": "off"}));
+        let off = part(&mut rig);
+        rig.clear();
+        [stopped, playing, again, off]
+    };
+    let near = |found: [f64; 4], expected: f64| {
+        for (at, found) in found.into_iter().enumerate() {
+            let expected = if at == 3 { 0.0 } else { expected };
+            assert!((found - expected).abs() < 0.01, "{at}: {found}");
+        }
+    };
+    near(heard("plain", &|_| ()), 1.0);
+    near(heard("fader", &|m| m.tracks[0].level = 0.25), 0.25);
+    near(heard("muted", &|m| m.tracks[0].muted = true), 0.0);
+    let half = || vec![Effect::new(1, "half")];
+    near(heard("effect", &|m| m.tracks[0].effects = half()), 0.5);
+    near(heard("master", &|m| m.master.effects = half()), 0.5);
+    near(
+        heard("sent", &|m| {
+            m.tracks[0].effects = half();
+            m.tracks[0].sends = vec![Send::new(1, NodeId(50))];
+        }),
+        1.0,
+    );
+}
+
 /// A multitrack of a track of notes, played by the default def, and one of
 /// sound.
 fn with_notes() -> Multitrack {

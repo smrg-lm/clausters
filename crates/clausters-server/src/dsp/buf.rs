@@ -348,6 +348,7 @@ impl UGen for TransportBufRd {
             };
             *s = reader.read(pos, channel, looping);
         }
+        ctx.transport.dimmed(output, step as f32);
     }
 }
 

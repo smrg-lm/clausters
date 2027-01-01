@@ -1164,8 +1164,11 @@ work with the metronome off.
 what it holds, and **on**, which always sounds it. In a page, a file opened
 with an **I** on does not ask for the microphone by itself: the **I** is lit as
 in auto until a press over it, or arming a track, asks for it. The input goes through the
-track's level and pan and straight to the device, past its effects, so it is
-heard as late as the device is. **Use headphones**: a microphone that hears the
+track, its effects, its sends, its level and its pan, playing or stopped, and
+is heard as loud as what is recorded of it will be. It is as late as the device
+and the effects of its own track are, and no later for the effects of another:
+an effect that takes time, a linear phase equalizer say, is best put on the
+track being recorded once the take is made. **Use headphones**: a microphone that hears the
 loudspeakers it is sounded on howls. With an interface or a mixer that already
 sounds the microphone, leave it off.
 

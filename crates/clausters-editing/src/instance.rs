@@ -446,6 +446,24 @@ pub enum Op {
         /// The transport.
         transport: i32,
     },
+    /// **Node `handle` brings what is heard as it is played, or no more**: no
+    /// effect of another path makes it late. Carried out only in an engine an
+    /// application holds.
+    Live {
+        /// The node.
+        handle: Handle,
+        /// Whether it does.
+        live: bool,
+    },
+    /// **Transport `transport` is kept open, or no more**, while an input is
+    /// heard through the tracks it governs: they run whether it rolls or not.
+    /// Carried out only in an engine an application holds.
+    TransportOpen {
+        /// The transport.
+        transport: i32,
+        /// Whether it is.
+        open: bool,
+    },
     /// **Transport `transport` counts `speed` times as much of what it plays
     /// in each sample from here on**, standing on the same place of it, with
     /// the loop and the end mark as that count has them. Carried out only in
@@ -628,7 +646,7 @@ fn output_handle(track: u64) -> Handle {
 
 /// **The buses a track writes**, one tap after another ([`mixer::Tap`]): this
 /// instance's, so what carries the track anywhere has them to read.
-fn taps_handle(track: u64) -> Handle {
+pub(crate) fn taps_handle(track: u64) -> Handle {
     format!("taps:{track}")
 }
 

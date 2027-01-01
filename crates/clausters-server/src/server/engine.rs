@@ -180,6 +180,18 @@ pub enum Cmd {
     TransportCue {
         transport: usize,
     },
+    /// **Transport `transport` is kept open, or no more**: an application's,
+    /// while an input is heard through what the transport governs. Open, a
+    /// stop freezes nothing: the group goes on running, what leaves it is at
+    /// full level ([`TransportCtx::fade`](crate::dsp::TransportCtx::fade)), and
+    /// the stop's ramp is the readers'
+    /// ([`TransportCtx::dim`](crate::dsp::TransportCtx::dim)). Opened while it
+    /// stands, what was frozen starts again on its own memory, since a tail
+    /// cut short by a stop is of the pass and not of the input.
+    TransportOpen {
+        transport: usize,
+        open: bool,
+    },
     /// **What transport `transport` governs starts again on its own memory**
     /// ([`SynthNode::reset`]), an application's before a pass: an effect's
     /// tail is of the pass it was playing. Of a transport that stands, or as
@@ -518,6 +530,7 @@ pub(crate) fn cmd_target_nodes(cmd: &Cmd) -> [Option<i32>; 2] {
         | Cmd::TransportFollow { .. }
         | Cmd::TransportCue { .. }
         | Cmd::TransportReset { .. }
+        | Cmd::TransportOpen { .. }
         | Cmd::TransportLocate { .. }
         | Cmd::TransportRecount { .. }
         | Cmd::TransportLoop { .. }
@@ -1259,6 +1272,7 @@ impl Engine {
         let phase = stamp();
         self.drain_commands();
         self.land_loop_cues();
+        self.freeze_shut();
         self.meters
             .add_phase(Phase::Commands, phase.elapsed_nanos());
         self.flush_pending_garbage();
@@ -1799,7 +1813,7 @@ impl Engine {
                     if std::mem::take(&mut t.tells_next) {
                         t.ran = Some(rolling);
                     }
-                    if flipped && let Some(group) = t.group {
+                    if flipped && let Some(group) = t.group.filter(|_| !t.open) {
                         self.tree.set_paused(group, !rolling);
                         if rolling {
                             // **Playback comes back where the transport is, not
@@ -1824,7 +1838,7 @@ impl Engine {
                     }
                     if id >= 0 && self.tree.set_governing(id, Some(transport)) {
                         t.group = Some(id);
-                        if !t.rolling {
+                        if !t.rolling && !t.open {
                             self.tree.set_paused(id, true);
                         }
                     }
@@ -1847,8 +1861,28 @@ impl Engine {
                         t.cue = Some(0);
                     }
                 }
+                Cmd::TransportOpen { transport, open } => {
+                    let Some(t) = self.transports.get_mut(transport) else {
+                        return;
+                    };
+                    if t.open == open {
+                        return;
+                    }
+                    t.open = open;
+                    let level = if open { 1.0 } else { 0.0 };
+                    t.opened = t.opened.toward(here, level, t.fade_len);
+                    if t.rolling {
+                        return;
+                    }
+                    let frozen = !std::mem::replace(&mut t.shutting, !open);
+                    if let (true, true, Some(group)) = (open, frozen, t.group) {
+                        self.tree.reset_subtree(group);
+                        self.tree.set_paused(group, false);
+                    }
+                }
                 Cmd::TransportReset { transport } => {
-                    if let Some(t) = self.transports.get_mut(transport) {
+                    // open, what it governs never stopped, and its tails rang
+                    if let Some(t) = self.transports.get_mut(transport).filter(|t| !t.open) {
                         t.reset = t.stopping.is_some();
                         if let (false, Some(group)) = (t.rolling, t.group) {
                             self.tree.reset_subtree(group);

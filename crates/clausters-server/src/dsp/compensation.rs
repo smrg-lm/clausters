@@ -13,6 +13,10 @@
 //! curve that follows the transport is applied to what was played where the
 //! curve is. No sound waits for a control.
 //!
+//! **What is heard live is not made late** ([`AnalyzedNode::live`]): an input
+//! somebody plays by is not kept waiting for an effect of another path, and
+//! what it meets is not hurried for it.
+//!
 //! **A node freed is heard to its end**: what it wrote and is still waiting to
 //! be heard sounds after it (`Tail`), so a node shorter than its delay is
 //! heard whole.
@@ -39,6 +43,10 @@ pub struct AnalyzedNode {
     pub domain: i32,
     pub runtime_usage: StageMask,
     pub identity: u64,
+    /// **It brings what somebody hears as they play it**: that is as late as
+    /// its own path makes it and no later. Where it is summed with what is
+    /// later, it goes in as it comes, and the sum goes on as the later one.
+    pub live: bool,
 }
 
 #[derive(Clone, Default, Debug, PartialEq, Eq)]
@@ -232,7 +240,9 @@ fn sums(nodes: &[AnalyzedNode]) -> Sums {
 /// **A sum nobody reads joins no path to another**: what a device plays, above
 /// all. An excluded writer of one is heard when it is written and the others
 /// are still aligned, whichever group sorts each, since no order between them
-/// is counted on.
+/// is counted on. **Nor does a bus nobody writes**, a device's input: each
+/// reader of it takes what is there as it is, and what one of them does is
+/// nothing to another.
 pub fn analyze(nodes: &[AnalyzedNode]) -> Report {
     if nodes.iter().any(|n| n.usage.dynamic) {
         return Report::none(nodes, "dynamic bus boundary");
@@ -254,11 +264,10 @@ pub fn analyze(nodes: &[AnalyzedNode]) -> Report {
             .entry(i)
             .or_insert("feedback or execution-order boundary");
     }
-    let read = |sum: &&Sum| !sum.readers.is_empty();
+    let read = |sum: &&Sum| !sum.readers.is_empty() && !sum.writers.is_empty();
     for sum in all.iter().filter(read) {
         let on = || sum.writers.iter().chain(&sum.readers);
-        if on().any(|&i| nodes[i].domain != nodes[sum.readers[0]].domain) && !sum.writers.is_empty()
-        {
+        if on().any(|&i| nodes[i].domain != nodes[sum.readers[0]].domain) {
             for &i in on() {
                 excluded.entry(i).or_insert("manual group boundary");
             }
@@ -287,6 +296,9 @@ pub fn analyze(nodes: &[AnalyzedNode]) -> Report {
     // each control bus as whoever wrote it last left it, and how late
     let mut controls: BTreeMap<usize, usize> = BTreeMap::new();
     let mut waits: Vec<Vec<(usize, usize)>> = vec![Vec::new(); nodes.len()];
+    // how late what is live in each sum is, and the nodes that carry it
+    let mut lives: Vec<Option<usize>> = vec![None; all.len()];
+    let mut live = vec![None; nodes.len()];
     for (i, node) in nodes.iter().enumerate() {
         if excluded.contains_key(&i) {
             for bus in node.usage.control_writes() {
@@ -299,6 +311,13 @@ pub fn analyze(nodes: &[AnalyzedNode]) -> Report {
             return Report::none(nodes, "delay storage capacity");
         };
         outputs[i] = output;
+        // a sum with something later in it is of that, and live no more
+        let carried = (reads[i].iter())
+            .filter_map(|&sum| lives[sum].filter(|&at| at == arrivals[sum]))
+            .max();
+        live[i] = carried.or(node.live.then_some(input));
+        // and so is a node that waits for something later than what is live
+        let goes_on = live[i] == Some(input);
         waits[i] = (node.usage.control_reads())
             .filter_map(|bus| Some((bus, input.saturating_sub(*controls.get(&bus)?))))
             .filter(|&(_, wait)| wait > 0)
@@ -306,6 +325,9 @@ pub fn analyze(nodes: &[AnalyzedNode]) -> Report {
         controls.extend(node.usage.control_writes().map(|bus| (bus, output)));
         for &sum in &writes[i] {
             arrivals[sum] = arrivals[sum].max(output);
+            if goes_on {
+                lives[sum] = lives[sum].max(Some(output));
+            }
         }
     }
     let mut history = 0usize;
@@ -315,17 +337,26 @@ pub fn analyze(nodes: &[AnalyzedNode]) -> Report {
             continue;
         }
         let input = outputs[i] - node.latency;
+        // what is live waits only for what is live too
+        let read = |sum: usize| match live[i] {
+            Some(at) if lives[sum] == Some(arrivals[sum]) => at - arrivals[sum],
+            _ => input - arrivals[sum],
+        };
+        let written = |sum: usize| match lives[sum] {
+            Some(at) if live[i] == Some(input) => at - outputs[i],
+            _ => arrivals[sum] - outputs[i],
+        };
         let spec = DelaySpec {
             id: node.id,
             identity: node.identity,
             latency: node.latency,
             reads: reads[i]
                 .iter()
-                .map(|&sum| (all[sum].bus, input - arrivals[sum]))
+                .map(|&sum| (all[sum].bus, read(sum)))
                 .collect(),
             writes: writes[i]
                 .iter()
-                .map(|&sum| (all[sum].bus, arrivals[sum] - outputs[i]))
+                .map(|&sum| (all[sum].bus, written(sum)))
                 .collect(),
             controls: std::mem::take(&mut waits[i]),
         };

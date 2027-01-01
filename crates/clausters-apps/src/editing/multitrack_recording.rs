@@ -1228,9 +1228,8 @@ impl Editing {
 
     /// **What is heard and metered of the inputs, as things now are**: an
     /// armed track's level while it does not play what it holds, and its sound
-    /// as its track's `monitor` says, at the track's gain and pan and silent
-    /// where the track is. Whether a track's level is read elsewhere for it,
-    /// which the window is told.
+    /// as its track's `monitor` says, through the track. Whether a track's
+    /// level is read elsewhere for it, which the window is told.
     pub(super) fn hear(
         &mut self,
         member: MemberId,
@@ -1257,7 +1256,10 @@ impl Editing {
                     continue;
                 };
                 let armed = armed.contains(&id);
-                let heard = track.monitor.heard(armed, rolling, recording);
+                // no strip is after a MIDI output, whose mute is here
+                let shut =
+                    notes && track.midi_output.is_some() && (track.muted || silenced.contains(&id));
+                let heard = !shut && track.monitor.heard(armed, rolling, recording);
                 // notes that nobody hears have no level to show
                 if !heard && (notes || !armed || (rolling && !recording)) {
                     continue;
@@ -1271,16 +1273,24 @@ impl Editing {
                     }),
                     None => None,
                 };
+                let of = match notes {
+                    true => Vec::new(),
+                    false => recording::inputs_of(track, editor.width_of(track), open),
+                };
+                // as wide as what comes in makes it, where it holds nothing
+                let holds = (track.active_take_lane()).is_some_and(|l| !l.regions.is_empty());
+                let width = match holds {
+                    true => editor.width_of(track).max(of.len()),
+                    false => of.len(),
+                };
                 inputs.push(Input {
                     track: id.0,
-                    inputs: match notes {
-                        true => Vec::new(),
-                        false => recording::inputs_of(track, editor.width_of(track), open),
-                    },
+                    inputs: of,
                     player,
-                    heard: heard && !track.muted && !silenced.contains(&id),
-                    gain: track.level,
-                    pan: track.pan,
+                    heard,
+                    // what a track plays beside it stays in time with the rest
+                    live: armed || !holds,
+                    width: (!notes).then_some(width),
                 });
             }
         }

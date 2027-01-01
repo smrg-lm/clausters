@@ -136,6 +136,8 @@ impl Job {
             rolling: false,
             fade: 0.0,
             fade_step: 0.0,
+            dim: 0.0,
+            dim_step: 0.0,
             looping: None,
             pending_looping: None,
             recounted: None,

@@ -593,7 +593,7 @@ impl Multitrack {
                     level,
                     image: pan
                         .filter(|_| channels == 2)
-                        .map(|pan| strip_image(channels, pan)),
+                        .map(|pan| clausters_core::graphs::mixer::strip_image(channels, pan)),
                     gain: None,
                     route: None,
                     channels,
@@ -624,11 +624,13 @@ impl Multitrack {
         let boxed = match (source, own) {
             (1 | 2, 2) => {
                 let pan = self.pans.get(&clip.name).copied().unwrap_or(0.0);
-                strip_image(if wide_track { 2 } else { source }, pan)
+                clausters_core::graphs::mixer::strip_image(if wide_track { 2 } else { source }, pan)
             }
             _ => [1.0; 2],
         };
-        let track = pan.map_or([1.0; 2], |pan| strip_image(own, pan));
+        let track = pan.map_or([1.0; 2], |pan| {
+            clausters_core::graphs::mixer::strip_image(own, pan)
+        });
         Some([boxed[0] * track[0], boxed[1] * track[1]])
     }
 
@@ -851,13 +853,6 @@ impl Multitrack {
         }
         out
     }
-}
-
-/// **What a strip gives each of its two channels** of a source `inputs` wide at
-/// `pan`: the strip's own law, which the core keeps.
-fn strip_image(inputs: usize, pan: f64) -> [f32; 2] {
-    let (left, right) = clausters_core::graphs::recorder::levels(inputs, 2, 1.0, pan);
-    [left as f32, right as f32]
 }
 
 /// **One track that reaches a sum**: its row, the level it is carried at and

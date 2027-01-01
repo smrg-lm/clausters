@@ -163,7 +163,9 @@ kept it out.
   later inside it need not say it again. It is a mode of that command and not
   a command of its own because the three answers exclude each other. The
   monitored inputs stay out of it, on purpose: what a player hears of
-  themselves is not made late by an effect on another track.
+  themselves is not made late by an effect on another track. (They go through
+  their tracks since 2027-01-01, and the plan knows them: see "An input is
+  heard through its track" in `apps.md`.)
 - **A plan was held to the whole tree**, so a note's start suspended the delays
   until the next block. It is held to the nodes it is about.
 

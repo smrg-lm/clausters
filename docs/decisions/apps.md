@@ -3677,3 +3677,33 @@ move inside it.
   the bus held, which the delay compensation reads as another signal. An effect
   whose view draws what it is given, an equalizer's, has its own, since a view
   reads the bus once the block is over.
+
+## An input is heard through its track (2027-01-01)
+
+A monitored input went straight to the device at its track's level and pan,
+because a stop freezes the tracks: it was heard with none of its effects and
+its sends, and sounded otherwise once recorded. It now goes in where the track's
+regions do, ahead of its effects.
+
+- **The transport is kept open while one is heard** (`Cmd::TransportOpen`). Open,
+  a stop freezes nothing, what leaves the mix stays at full level, and the
+  stop's ramp is applied by what reads the takes. A second copy of the track's
+  chain that ran apart was the other way, and would have been another plugin
+  with another state. It is a command of the engine and not of the protocol,
+  since a program that wants the same leaves the group ungoverned.
+- **While it is heard, a stopped multitrack works as a playing one does.** Only
+  the readers have nothing to read. It is what hearing the sends and the buses
+  takes, and it ends when nothing is heard.
+- **The effects start empty when it opens and when it shuts** with the transport
+  stopped: a tail cut by a stop is of the pass, and one of the input is not of
+  the next pass. A pause in which an input is heard loses the tail it kept.
+- **What is played by is not made late by another track's effect**, which was
+  why inputs went round the mix. The planner is told which node brings it
+  (`AnalyzedNode::live`), and what that carries is put in the mix as it comes
+  while everything else stays aligned. Recording programs suspend the
+  compensation of a track armed or monitored in the same way. What such a track
+  holds would be early by as much, so a track that holds something is let out
+  only while it is armed.
+- **A bus nobody writes joins no path to another** for the planner. The input and
+  the file being recorded read one bus of the device, and the file's writer,
+  which is in no order, left the whole mix without compensation.
