@@ -930,7 +930,7 @@ impl EventLanes {
         for (_, event) in &lane.events {
             match event {
                 EventLaneEvent::Note { destination, .. } => match destination {
-                    EventLaneDestination::Def(def) => {
+                    EventLaneDestination::Def(def) | EventLaneDestination::In { def, .. } => {
                         names.insert(def);
                     }
                     EventLaneDestination::Slot { graph, .. } => {
@@ -1105,6 +1105,12 @@ impl EventLanes {
                 // controls instead of starting another: the line goes on.
                 let continued =
                     joins.and_then(|j| self.lanes.get(&id)?.note_nodes.get(&j).copied());
+                let (target, destination) = match destination {
+                    EventLaneDestination::In { def, group } => {
+                        (group, EventLaneDestination::Def(def))
+                    }
+                    other => (target, other),
+                };
                 let message = match (continued, destination) {
                     (Some(node), _) => {
                         let mut args = vec![OscType::Int(node)];
@@ -1114,7 +1120,9 @@ impl EventLanes {
                             args,
                         }
                     }
-                    (None, EventLaneDestination::Node(_)) => unreachable!("handled above"),
+                    (None, EventLaneDestination::Node(_) | EventLaneDestination::In { .. }) => {
+                        unreachable!("handled above")
+                    }
                     (None, EventLaneDestination::Def(def)) => {
                         let mut args = vec![
                             OscType::String(def),

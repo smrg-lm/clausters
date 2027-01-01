@@ -241,7 +241,9 @@ class ServerTransport:
         [[position, *bytes], ...], "ump": [[position, *words], ...]}``,
         every position a sample of the
         transport's position and every list optional. A note's ``voice`` is a
-        def's name, or ``{"graph": id, "slot": name}`` for one more of a slot
+        def's name, a synth in the lane's group, or ``{"def": name, "group":
+        id}``, one in that group, or ``{"graph": id, "slot": name}`` for one
+        more of a slot
         of a running graph instance, the controls its ports -- how a note
         carries the curves that shape it -- or ``{"node": id}`` for a note of
         a node that reads notes (a `clausters.defs.node.Voices` or a

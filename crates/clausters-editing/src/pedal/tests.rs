@@ -51,7 +51,7 @@ fn a_note_under_the_pedal_ends_with_it() {
     };
     assert_eq!(ends(&placement), [0.5, 4.0, 4.5, 1.5]);
     // and the lane is told so
-    let lane = data(&placement, RATE, &[]);
+    let lane = data(&placement, RATE, &[], &|_| None);
     assert_eq!(lane.notes[1].end, 400);
     assert!(lane.messages.is_empty(), "a synth is told no controller");
 }
@@ -101,7 +101,7 @@ fn a_node_is_told_the_controller() {
         ],
         curves: vec![pedal(&[(0.0, 0.0), (1.0, 127.0), (3.0, 0.0)])],
     };
-    let lane = data(&placement, RATE, &[]);
+    let lane = data(&placement, RATE, &[], &|_| None);
     assert!(
         lane.notes
             .iter()

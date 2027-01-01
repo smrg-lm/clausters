@@ -291,7 +291,15 @@ pub struct SlotNote {
 /// runs as written. A rest sounds nothing. **The sustain pedal** lengthens the
 /// notes that are synths and slots, and is sent to the nodes that hold their
 /// own (`crate::pedal`).
-pub fn data(placement: &Placement, rate: f64, slots: &[Option<SlotNote>]) -> EventLaneData {
+///
+/// `group` names the group a note's synth is made in, where it is not the
+/// lane's.
+pub fn data(
+    placement: &Placement,
+    rate: f64,
+    slots: &[Option<SlotNote>],
+    group: &dyn Fn(&Placed) -> Option<i32>,
+) -> EventLaneData {
     let sample = |secs: f64| (secs.max(0.0) * rate).round() as u64;
     let mut data = EventLaneData {
         messages: pedal::messages(placement, rate),
@@ -353,7 +361,10 @@ pub fn data(placement: &Placement, rate: f64, slots: &[Option<SlotNote>]) -> Eve
                             slot: slot.slot.clone(),
                         }
                     }
-                    None => EventLaneDestination::Def(def),
+                    None => match group(event) {
+                        Some(group) => EventLaneDestination::In { def, group },
+                        None => EventLaneDestination::Def(def),
+                    },
                 };
                 let id = data.notes.len() as u32;
                 let joins = joined(&event.keys, &by_id);
@@ -704,7 +715,9 @@ impl<M: Medium> NotesPlayback<M> {
         let ops = self.curves.ops(&plan, EDITOR, pass);
         steps.extend(self.applier.apply(ops, ids)?);
         let slots = self.curves.slots(&plan, &self.applier);
-        let given = self.held.give(lane, data(&placement, rate, &slots));
+        let given = self
+            .held
+            .give(lane, data(&placement, rate, &slots, &|_| None));
         steps.extend(self.plain(given.into_iter().collect()));
         Ok(steps)
     }

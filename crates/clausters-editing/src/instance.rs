@@ -602,7 +602,16 @@ pub const TRACKS: &str = "tracks";
 /// nodes read the transport, and outside the tracks', so a stop releases a
 /// note rather than freezing it. Made the first time a plan holds a box of
 /// notes.
+///
+/// **What it holds runs side by side**, as the tracks do: an instrument that is
+/// one node, and for the notes of a synth's def a group of each track's
+/// ([`voices_handle`]), since those of one box sum into one bus.
 pub const VOICES: &str = "voices";
+
+/// **The group the notes of a track's boxes are made in**, in [`VOICES`].
+fn voices_handle(track: u64) -> Handle {
+    format!("voices:{track}")
+}
 
 /// **The bus a box's voices sound into**, by its region: what the box's clip
 /// reads, and what whoever plays its notes tells them as their `out`.
@@ -867,6 +876,9 @@ pub struct Instance {
     /// Whether the voices' group is up.
     #[serde(default)]
     voice_group: bool,
+    /// The tracks with a group for their notes ([`voices_handle`]).
+    #[serde(default)]
+    voicing: BTreeSet<u64>,
     /// The boxes of notes holding a bus for their voices, by region.
     #[serde(default)]
     voices: BTreeSet<u64>,
@@ -1386,6 +1398,9 @@ impl Instance {
             ops.push(Op::Group {
                 handle: VOICES.into(),
                 place: Place::Before(TRACKS.into()),
+            });
+            ops.push(Op::Parallel {
+                handle: VOICES.into(),
             });
             self.voice_group = true;
         }
@@ -2274,6 +2289,8 @@ impl Instance {
             if voice_group {
                 under.push(VOICES.into());
             }
+            let voicing = std::mem::take(&mut self.voicing);
+            under.extend(voicing.into_iter().map(voices_handle));
             ops.push(Op::Free {
                 handle: TRANSPORT.into(),
                 forget: under,
@@ -2426,6 +2443,13 @@ impl Instance {
             self.curves_on(&handle, false, id, making, &track.shown, false, ops);
             self.route(track, master, &track.curves, ops);
             self.instrument(track, &effects, ops);
+            if track.clips.iter().any(|clip| clip.voices > 0) && self.voicing.insert(id) {
+                ops.push(Op::Group {
+                    handle: voices_handle(id),
+                    place: Place::In(VOICES.into()),
+                });
+                ops.push(named(&voices_handle(id), &track_label(track)));
+            }
             self.clips((id, channels), &track.clips, &clips, ops);
             self.feed_on(
                 &track_handle(id),
@@ -2455,6 +2479,18 @@ impl Instance {
         for id in silent {
             self.free_instrument(id, ops);
         }
+        // kept while its track is there, for the notes that ring on past
+        // their box
+        self.voicing.retain(|id| {
+            let stays = seen.contains(id);
+            if !stays {
+                ops.push(Op::Free {
+                    handle: voices_handle(*id),
+                    forget: Vec::new(),
+                });
+            }
+            stays
+        });
     }
 
     /// **A track's instrument, when it is one node**: made in the voices'
@@ -3261,6 +3297,12 @@ impl Instance {
         self.curves.keys().map(|id| curve_handle(*id)).collect()
     }
 
+    /// The group the notes of box `region` are made in, by its track.
+    pub(crate) fn voices_of(&self, region: u64) -> Option<Handle> {
+        let track = self.clips.get(&region)?.track;
+        (self.voicing.contains(&track)).then(|| voices_handle(track))
+    }
+
     /// A clip leaves the table, and its readers with it. `freeing` is false
     /// when its track's group is going, since freeing a group frees what is
     /// inside it: **the handles of everything the clip held are answered**, for
@@ -3716,6 +3758,15 @@ mod tests {
             }),
             "the voices' group, before the tracks: {ops:?}"
         );
+        let parallel = |handle: &str| {
+            ops.iter()
+                .any(|op| matches!(op, Op::Parallel { handle: of } if of == handle))
+        };
+        assert!(parallel(VOICES), "the instruments run side by side");
+        assert!(ops.contains(&Op::Group {
+            handle: "voices:1".into(),
+            place: Place::In(VOICES.into()),
+        }));
         let bus = ops
             .iter()
             .position(|op| {

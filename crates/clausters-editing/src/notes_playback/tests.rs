@@ -74,7 +74,7 @@ fn given(steps: &[Step], command: &str) -> Option<Value> {
 /// as its message.
 #[test]
 fn a_sequence_becomes_lane_data_in_samples() {
-    let data = json!(data(&placed(&sequence()), SR, &[]));
+    let data = json!(data(&placed(&sequence()), SR, &[], &|_| None));
     // Two beats a second at 100 samples a second: beat 2 is sample 100.
     let notes = data["notes"].as_array().unwrap();
     assert_eq!(notes.len(), 2);
@@ -108,7 +108,7 @@ fn a_midi_event_becomes_a_lane_midi_message() {
         ),
     ]);
     seq.tempo_map = Some(TempoMap::new(2.0));
-    let data = json!(data(&placed(&seq), SR, &[]));
+    let data = json!(data(&placed(&seq), SR, &[], &|_| None));
     assert_eq!(
         data["midi"],
         json!([[50, 0x90, 60, 100], [100, 0xB2, 7, 64]])

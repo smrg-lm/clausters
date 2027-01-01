@@ -18,7 +18,9 @@
 //!
 //! Every list may be absent, and an empty one is not written. A note's
 //! destination (`voice` above, its place on the wire) is a def's name, played
-//! as a synth; `{"graph": id, "slot": name}`, one more of a slot of a running
+//! as a synth in the lane's group; `{"def": name, "group": id}`, as a synth in
+//! that group, which is how the notes of two instruments are told apart for the
+//! server to run them side by side; `{"graph": id, "slot": name}`, one more of a slot of a running
 //! graph instance, its controls the slot's ports -- a graph is how a note
 //! carries more than its def: the curves that shape it, read beside it; or
 //! `{"node": id}`, a note of a node that reads notes (a plugin's or a
@@ -65,6 +67,8 @@ pub enum EventLaneDestination {
     Node(i32),
     /// A synth of this def (`/synth_new`), its controls the def's.
     Def(String),
+    /// A synth of `def` in `group`, and not in the lane's own.
+    In { def: String, group: i32 },
     /// One more of `slot` in the graph instance `graph` (`/graph_addSlot`),
     /// its controls the slot's ports.
     Slot { graph: i32, slot: String },
@@ -468,6 +472,9 @@ impl Serialize for NoteEntry<'_> {
         match &self.note.destination {
             EventLaneDestination::Node(node) => out.serialize_element(&json!({"node": node})),
             EventLaneDestination::Def(def) => out.serialize_element(def),
+            EventLaneDestination::In { def, group } => {
+                out.serialize_element(&json!({"def": def, "group": group}))
+            }
             EventLaneDestination::Slot { graph, slot } => {
                 out.serialize_element(&json!({"graph": graph, "slot": slot}))
             }
@@ -557,6 +564,14 @@ fn read_note(note: &Value, index: Option<u32>) -> Result<EventLaneNote, String> 
                 .filter(|n| *n > 0)
                 .ok_or("a note on a node needs a positive node id")?,
         ),
+        Value::Object(to) if to.contains_key("def") => EventLaneDestination::In {
+            def: (to["def"].as_str())
+                .ok_or("a note's def is a name")?
+                .to_string(),
+            group: (to.get("group").and_then(Value::as_i64))
+                .and_then(|g| i32::try_from(g).ok())
+                .ok_or("a note's group is a node id")?,
+        },
         Value::Object(slot) => EventLaneDestination::Slot {
             graph: slot
                 .get("graph")

@@ -121,6 +121,34 @@ fn a_lanes_note_sounds_on_its_exact_samples() {
     assert_eq!(sounding(&out), vec![(4808, 9608)]);
 }
 
+/// **A note made in a group of its own** is in that one and not in the lane's,
+/// and sounds as any other.
+#[test]
+fn a_lanes_note_is_made_in_the_group_it_names() {
+    const OWN: i32 = GROUP + 1;
+    let mut server = server();
+    send(
+        &mut server,
+        "/group_new",
+        vec![OscType::Int(OWN), OscType::Int(1), OscType::Int(0)],
+    );
+    let notes = format!(
+        r#"{{"notes": [[4808, 9608, {{"def": "dc", "group": {OWN}}}, {{"level": 0.5}}, "free"]]}}"#
+    );
+    send(
+        &mut server,
+        "/lane_set",
+        vec![OscType::Int(LANE), OscType::String(notes)],
+    );
+    play(&mut server);
+    let out = pull(&mut server, 100);
+    assert_eq!(sounding(&out), vec![(4808, 100 * BLOCK_SIZE)]);
+    assert_eq!(subtree(&mut server, OWN), 1);
+    assert_eq!(subtree(&mut server, GROUP), 0);
+    pull(&mut server, 100);
+    assert_eq!(subtree(&mut server, OWN), 0);
+}
+
 /// **A note is in the tree while it sounds**, one released by a free as one
 /// released through its gate, and is out of it once it ended: what the server
 /// keeps of the tree is what is playing, not what was built.

@@ -359,8 +359,8 @@ impl<M: Medium> MultitrackPlayback<M> {
     /// was written to, outside the track.
     ///
     /// The voices are made in a group before the tracks
-    /// (`crate::instance::VOICES`), so a voice writes its bus in the block
-    /// the clip reads it; and **the curves are heard through graphs**
+    /// (`crate::instance::VOICES`), one of its track's in it, so a voice
+    /// writes its bus in the block the clip reads it; and **the curves are heard through graphs**
     /// (`crate::note_curves`) made in the same group, allocating from `ids`.
     ///
     /// A MIDI message and a command are not voices of this: they go where
@@ -407,7 +407,10 @@ impl<M: Medium> MultitrackPlayback<M> {
             .ops(&plan, parent, std::mem::take(&mut self.passed));
         steps.extend(self.applier.apply(ops, ids)?);
         let slots = self.curves.slots(&plan, &self.applier);
-        let data = crate::notes_playback::data(&routed, self.rate, &slots);
+        let of_its_track = |event: &crate::notes_playback::Placed| {
+            self.applier.node(&self.instance.voices_of(box_of(event)?)?)
+        };
+        let data = crate::notes_playback::data(&routed, self.rate, &slots, &of_its_track);
         let given = self.held.give(group, data);
         steps.extend(self.plain(given.into_iter().collect()));
         Ok(steps)
@@ -1943,6 +1946,12 @@ mod tests {
             notes[0][3]["out"],
             json!(f64::from(bus)),
             "the box's note sounds into the box, not where its key said"
+        );
+        let of_its_track = playback.applier.node("voices:10").unwrap();
+        assert_eq!(
+            notes[0][2],
+            json!({"def": "default", "group": of_its_track}),
+            "made in its track's group, which runs beside the others'"
         );
         assert!(
             notes[1][3].get("out").is_none(),

@@ -42,7 +42,7 @@ fn on_node(mut event: Placed) -> Placed {
 /// What the output's node is told, as `(sample, event)`.
 fn said(placement: &Placement) -> Vec<(u64, Value)> {
     let mut out: Vec<(u64, Value)> = Vec::new();
-    for message in data(placement, RATE, &[]).messages {
+    for message in data(placement, RATE, &[], &|_| None).messages {
         let [Arg::Int(40), Arg::Str(events)] = &message.args[..] else {
             panic!("{message:?}");
         };
