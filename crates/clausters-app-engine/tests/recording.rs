@@ -691,24 +691,28 @@ fn a_pass_written_after_a_late_effect_is_heard_where_the_hand_was() {
     let play = |rig: &mut Rig| {
         rig.act(json!({"verb": "play", "range": null, "looping": false}));
     };
-    // the block it is first heard at, from the play on
-    let heard = |rig: &mut Rig, from: usize| {
-        let mut blocks = from..blocks_of(0.8);
-        blocks.find(|_| rig.blocks(1) > 1e-3).expect("it is heard")
+    // where the transport is as it is first heard, in blocks: a play takes
+    // what the machine gives it to start, which is no part of where the pass is
+    let transport = rig.transport();
+    let heard = |rig: &mut Rig| {
+        let found = (0..blocks_of(0.8)).any(|_| rig.blocks(1) > 1e-3);
+        assert!(found, "it is heard");
+        let held = rig.held.lock().unwrap();
+        held.transport_position(transport) / BLOCK_SIZE as u64
     };
     play(&mut rig);
-    let before = blocks_of(0.4);
-    assert!(rig.blocks(before) < 1e-3, "the curve holds it down");
+    let held = rig.blocks(blocks_of(0.4));
+    assert!(held < 1e-3, "the curve holds it down");
     hand(&mut rig, "begin", json!(7));
     hand(&mut rig, "value", json!(1.0));
-    let by_hand = heard(&mut rig, before);
+    let by_hand = heard(&mut rig);
     hand(&mut rig, "end", json!(7));
     rig.stop();
     rig.blocks(blocks_of(0.2));
     let points = &rig.multitrack().tracks[0].automation[0].points;
     assert!(points.iter().any(|p| p.value == 1.0), "{points:?}");
     play(&mut rig);
-    let by_curve = heard(&mut rig, 0);
+    let by_curve = heard(&mut rig);
     let apart = by_hand.abs_diff(by_curve);
     assert!(apart <= 3, "{by_hand} by hand, {by_curve} by its curve");
     rig.clear();
