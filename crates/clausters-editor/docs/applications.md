@@ -465,7 +465,7 @@ changes: with more, **Start** is the state before the oldest one kept.
 in the audio editor, boxes in the multitrack, notes in the roll and in the
 score. A paste lands at the position cursor, or in a score where the notes are
 [written](score.md#copying-and-pasting), and is taken only where what was
-copied fits: as many channels for samples, for instance.
+copied fits: samples in a take, notes in a roll or a score.
 
 ## Asking before work is lost
 

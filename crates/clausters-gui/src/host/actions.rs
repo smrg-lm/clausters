@@ -152,7 +152,6 @@ pub(crate) fn unfit(target: PasteTarget, mix: bool, clip: &Clip) -> Option<Strin
     };
     let (fits, wants) = match target {
         PasteTarget::Samples {
-            channels: wanted,
             rate,
             connection,
             generation,
@@ -165,29 +164,10 @@ pub(crate) fn unfit(target: PasteTarget, mix: bool, clip: &Clip) -> Option<Strin
                 {
                     Some("the clipboard's copy is on another server connection".into())
                 }
-                Content::Samples {
-                    channels,
-                    sample_rate,
-                    ..
-                }
-                | Content::Buffer {
-                    channels,
-                    sample_rate,
-                    ..
-                }
-                | Content::Segments {
-                    channels,
-                    sample_rate,
-                    ..
-                } => {
-                    if *channels != wanted {
-                        Some("the clipboard holds another number of channels".into())
-                    } else if mix && *sample_rate != rate {
-                        Some("a mix needs the clipboard at the same rate".into())
-                    } else {
-                        None
-                    }
-                }
+                Content::Samples { sample_rate, .. }
+                | Content::Buffer { sample_rate, .. }
+                | Content::Segments { sample_rate, .. } => (mix && *sample_rate != rate)
+                    .then(|| "a mix needs the clipboard at the same rate".into()),
                 _ => Some("the clipboard holds no samples".into()),
             };
         }

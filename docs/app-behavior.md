@@ -2035,8 +2035,8 @@ code that keeps it lives.
   typing addresses the field, never the document.
   A paste is offered only where the clipboard fits the destination, with
   something on it: boxes in a multitrack, notes in a roll, a passage on a
-  page, and samples in a take of as many
-  channels, the same rate for a mix, a server copy on the same connection --
+  page, and samples in a take, whatever the width of either (the take fits the block to
+  its channels), the same rate for a mix, a server copy on the same connection --
   read against the platform's clipboard as it is at the paste, so text
   another program copied since is what does not fit. An action refused from
   its key or a script's verb is said on the window's status line with its

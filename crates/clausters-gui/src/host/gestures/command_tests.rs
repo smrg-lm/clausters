@@ -885,15 +885,15 @@ fn a_menu_marks_switches_and_choices_from_their_readings() {
     );
 }
 
-/// **A paste is offered only where the clipboard fits**: as many channels,
-/// the same rate for a mix, and a server copy on the destination's
-/// connection.
+/// **A paste is offered only where the clipboard fits**: samples of any
+/// width, which the take fits to its own, at the same rate for a mix, and a
+/// server copy on the destination's connection.
 #[test]
 fn a_paste_is_read_against_the_clipboard_and_its_destination() {
     use clausters_document::clipboard::{BufferLocation, Clipboard, Content};
     let mut host = host_from(r#"{"type":"window","children":[]}"#);
     let mut paste = reading("command");
-    paste["paste"] = serde_json::json!({"kind": "samples", "channels": 2, "rate": 48000.0,
+    paste["paste"] = serde_json::json!({"kind": "samples", "rate": 48000.0,
             "connection": 7, "generation": 1});
     publish_actions(&mut host, serde_json::json!({"paste": paste, "mix": paste}));
     let enabled = |host: &Host, name: &str| host.action_state(1, name, &host.clipboard).unwrap();
@@ -921,7 +921,8 @@ fn a_paste_is_read_against_the_clipboard_and_its_destination() {
     let mix = enabled(&host, "mix");
     assert!(!mix.enabled && mix.reason.unwrap().contains("rate"));
     host.clipboard.put(copy(1, 48000.0, 7), Vec::new());
-    assert!(!enabled(&host, "paste").enabled, "another channel count");
+    assert!(enabled(&host, "paste").enabled, "another channel count");
+    assert!(enabled(&host, "mix").enabled, "and mixed");
     host.clipboard.put(copy(2, 48000.0, 8), Vec::new());
     assert!(!enabled(&host, "paste").enabled, "another connection");
     // a copy of spans of files, which an audio editor's copy is
@@ -977,7 +978,7 @@ fn a_paste_is_offered_only_where_the_clipboard_lands() {
 fn a_paste_refused_for_the_clipboard_says_why() {
     let mut host = host_from(r#"{"type":"window","children":[]}"#);
     let mut paste = reading("command");
-    paste["paste"] = serde_json::json!({"kind": "samples", "channels": 1, "rate": 48000.0,
+    paste["paste"] = serde_json::json!({"kind": "samples", "rate": 48000.0,
             "connection": 7, "generation": 1});
     publish_actions(&mut host, serde_json::json!({ "paste": paste }));
     host.clipboard.set_text("status()");

@@ -75,10 +75,9 @@ pub enum ActionTarget {
 #[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum PasteTarget {
-    /// Samples, as an audio take holds them.
+    /// Samples, as an audio take holds them. A block of another width is
+    /// fitted to the take's (`ChannelMatrix::fit`), so no width is refused.
     Samples {
-        /// The destination's channels; a paste needs as many.
-        channels: u32,
         /// The destination's rate; a mix needs the same one.
         rate: f64,
         /// The server connection the destination's samples live on.

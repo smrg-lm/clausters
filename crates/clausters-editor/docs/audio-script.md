@@ -147,8 +147,10 @@ await editor.convertBitDepth("int16", { dither: "shaped" });   // and what a sav
 ```
 
 What was copied stays available in every audio editor of the program, so a
-copy in one file and a paste in another moves samples between them; a paste
-needs the same number of channels, and a mix the same sample rate too.
+copy in one file and a paste in another moves samples between them. A copy of
+one channel goes on every channel of the file, one of several into a file of one
+is their average, and otherwise the channels go one by one from the first. A mix
+needs the same sample rate.
 `selected` reads the selection as a `Segment` over the file (its `start` a
 frame), and `select(segment)` sets it.
 

@@ -106,8 +106,10 @@ The Edit menu works on the selection: **Cut**, **Copy**, **Paste**, **Paste
 mixed** (`Ctrl+Shift+V`, which adds what was copied to what is there),
 **Delete** and **Select all**. A paste goes in at the position cursor, and the
 cursor goes to the end of what was pasted or mixed, so the same again follows
-it. A mix that runs past the end of the take makes it longer. A paste needs the same number of
-channels; a mix also needs the same sample rate. What was copied stays
+it. A mix that runs past the end of the take makes it longer. What was copied
+need not have as many channels as the take: one channel goes on every channel,
+several pasted into a take of one are averaged, and otherwise they go one by one
+from the first. A mix needs the same sample rate. What was copied stays
 available in every audio editor of the program, even after its window closed.
 
 **A file is not edited while it plays.** Stop it first; another file of the
@@ -128,9 +130,8 @@ selection.
 With channels chosen, every edit acts on them and leaves the others as they
 are:
 
-- **Copy** takes as many channels as are chosen, and a paste needs a block as
-  wide as the channels it lands on: the left channel copied goes over the
-  right one.
+- **Copy** takes as many channels as are chosen, and a paste goes over the
+  ones chosen then: the left channel copied goes over the right one.
 - **Cut** and **Delete** leave silence in them, and nothing after it moves.
 - **Paste** goes over what they hold from the position cursor on, and moves
   no marker. One that runs past the end of the take makes it longer, the other
