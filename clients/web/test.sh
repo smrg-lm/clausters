@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# The web client's single test entry: type-check, lint (biome.json), the node
+# The web client's single test entry: type-check (the pages of examples/
+# included, against the built package), lint (biome.json), the node
 # suites (OSC, def, GuiDef and clock/RNG parity with the Python reference +
 # the WS carriers against a real `clausters --ws` server and a real
 # `clausters-gui --ws` host), and the page-carrier acceptances (client.html,
@@ -57,6 +58,7 @@ PROFILES="$PWD/browser-profiles"
 if command -v setsid >/dev/null; then LEAD=setsid; else LEAD=""; fi
 
 npm run --silent check
+npm run --silent check:examples
 npm run --silent lint
 npm test
 

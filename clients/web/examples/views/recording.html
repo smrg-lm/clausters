@@ -3,189 +3,70 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>clausters: takes drawn while they record</title>
+    <title>clausters: recording</title>
     <link rel="icon" href="data:," />
-    <style>
-      html, body { margin: 0; min-height: 100%; background: #0d0d12;
-                   color: #dddddd; font-family: system-ui, sans-serif; }
-      main { padding: 16px; display: flex; flex-direction: column; gap: 12px;
-             align-items: flex-start; max-width: 76rem; }
-      #note, #log { max-width: 52rem; }
-      #note { font-size: 13px; line-height: 1.5; }
-      button { font: inherit; padding: 4px 10px; }
-      pre { background: #1a1a22; padding: 8px 12px; font-size: 12px;
-            white-space: pre-wrap; align-self: stretch; }
-      .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-      #stage { align-self: stretch; height: min(60vh, 480px); }
-      #stage canvas { display: block; width: 100%; height: 100%; }
-    </style>
   </head>
   <body>
-    <main>
-      <div id="note">
-<p>Four takes drawn while they are recorded. The web twin of the Python
-client's <code>recording_mapped.py</code>.</p>
-
-<p>Press <b>start</b>, then <b>record 4 takes</b>: four glissandi play and each
-is recorded into its own buffer. A native host reads those buffers from memory
-it shares with the server; a page cannot, so the server sends a summary of what
-was just recorded (<code>/buffer_stream</code>) and the page draws it. The audio
-itself is never sent.</p>
-
-<p><b>Zoom</b> with the wheel and <b>pan</b> by dragging. Zoomed in, the page
-asks for the samples of the span on screen.</p>
-
-<p>The second button stands for another client editing a take: it silences the
-middle of the first one and says which span changed
-(<code>/buffer_touch</code>). The page reads back only that span.</p>
-
-<p>Everything runs in the page: no server process.</p></div>
-
-      <div class="row">
-        <button id="start">start</button>
-      </div>
-
-      <div id="stage"></div>
-      <pre id="log"></pre>
-    </main>
-
     <!--
-      The web sibling of clients/python/examples/views/recording_mapped.py,
-      call for call.
+      The web twin of clients/python/examples/views/recording.py, call for call.
 
-      Serve clients/web (the package root) and open
-      /examples/views/recording.html. Build it first: ./build.sh
+      Build the package (./build.sh), serve clients/web and open
+      /examples/views/recording.html.
     -->
     <script type="module">
-      import {
-        Buffer, Session, Synth, SynthDef, gui,
-      } from "../../dist/index.js";
-      import { control, out, recordBuf, sine } from "../../dist/defs/index.js";
-      import { line } from "../../dist/defs/ugens/index.js";
+      import { Buffer, Session, Synth, SynthDef } from "../../dist/index.js";
+      import { control, out, sine } from "../../dist/defs/index.js";
+      import { line, recordBuf } from "../../dist/defs/ugens/index.js";
+      import { timeruler, view, waveform } from "../../dist/gui/index.js";
+      import { cell, page, stage, wait } from "../cells.js";
 
-      const $ = (id) => document.getElementById(id);
-      const log = (text) => { $("log").textContent += text + "\n"; };
+      page("Recording: takes drawn while they are recorded", `
+      <p>A view of a buffer with <code>fills</code> draws as far as has been written and no
+      further, so a take being recorded grows with its sound:</p>
+      <ul>
+      <li>several at once, over one time axis;</li>
+      <li>a part written over by somebody else, and drawn again.</li>
+      </ul>`);
 
-      const TAKES = 4;              // lanes recording at once
-      const SECONDS = 8.0;          // how long each one runs
-      const RATE = 48000.0;
-      // The navigation group the four lanes and their ruler share.
-      const LANES = 1;
+      const takes = [];
 
-      async function run() {
-        $("start").disabled = true;
-
-        // One server owning the engine and one host over it. Every buffer is
-        // the engine's; what a page cannot do is map it, which is why the
-        // pictures below are sent rather than read.
-        const session = await Session.embed();
-        const server = session.server;
+      cell("As they are written", `
+      <p>A buffer is empty when it is allocated, which is not the same as silent: nothing is
+      drawn of it. <code>recordBuf</code> gives what it records, so the take is heard too. When
+      it is done, <code>fills</code> off draws all there is.</p>`,
+      async () => {
+        const session = (await Session.embed()).activate();
         await session.gui();
 
-        const takes = [];
-        for (let i = 0; i < TAKES; i++) {
-          takes.push(await Buffer.alloc(Math.round(SECONDS * RATE), 1, { server }));
+        const TAKES = 4, SECONDS = 4.0, RATE = 48_000;
+        for (let i = 0; i < TAKES; i++) takes.push(await Buffer.alloc(SECONDS * RATE, 1));
+        const glide = sine(line(control("start", 440.0, { rate: "ir" }), control("end", 880.0, { rate: "ir" }),
+          SECONDS));
+        await new SynthDef("recording_glide", out(0, recordBuf(
+          control("buf", 0.0, { rate: "ir" }), 0.0, glide.mul(line(0.02, 0.2, SECONDS)), { doneAction: 2 }))).send();
+        await session.server.sync();
+
+        const lanes = await view({ title: "Takes", w: 900, h: 420, layout: "col" },
+          ...takes.map((take, i) => waveform({ name: `take${i}`, buffer: take.bufnum, sampleRate: RATE,
+            fills: true, ruler: "off", rulerY: "off", link: 1 })),
+          timeruler({ ruler: "time", dir: "up", sampleRate: RATE, link: 1, h: 22.0 }),
+        ).open(stage(900, 420));
+
+        for (const [i, end] of [330.0, 660.0, 880.0, 1320.0].entries()) {
+          new Synth("recording_glide", { buf: takes[i].bufnum, end });
         }
+        await wait(SECONDS + 0.3);
+        for (let i = 0; i < TAKES; i++) lanes.widget(`take${i}`).set({ fills: false });
+      });
 
-        // The window. `fills` is the one thing the host cannot work out for
-        // itself: it says *these samples are being written*, so a lane stops at
-        // the frontier and leaves the axis past it empty rather than inking the
-        // buffer's own zeros.
-        //
-        // The one argument the script has no counterpart for is where a page
-        // draws: the view opens into `#stage` and its canvas follows that box.
-        const win = await gui.view(
-          { title: "the page's window", w: 980, h: 560, layout: "col" },
-          gui.panel(
-            { layout: "row", gap: 8.0, h: 34 },
-            gui.button({ name: "record", label: "record 4 takes" }),
-            gui.button({ name: "edit",
-                         label: "another peer silences the middle of take 1" }),
-            gui.label("press record", { name: "log" }),
-          ),
-          ...takes.map((take, i) => gui.waveform({
-            name: `take${i}`, buffer: take.bufnum, sampleRate: RATE,
-            fills: true, ruler: "off", rulerY: "off", link: LANES,
-          })),
-          // Under the lanes, so its marks point **up** at them: a tick and the
-          // samples it names have to touch.
-          gui.timeruler({ ruler: "time", dir: "up", sampleRate: RATE, link: LANES, h: 22 }),
-        ).open($("stage"));
-
-        // What the buttons do. **Record** plays four glissandi and records them
-        // at once; `recordBuf` passes its input through, so the same signal
-        // reaches the buffers and the output, and `doneAction: 2` frees each
-        // node at the end of its take -- which is what stops the pictures
-        // growing. **Silence** is the edit: the server writes the span in
-        // place, and this page announces it with `touch`, which the server
-        // broadcasts to every other client -- the host among them -- as the
-        // span and never the samples.
-        await new SynthDef(
-          "mapped_glissando",
-          out(0.0, recordBuf(
-            control("buf", 0.0, "ir"), 0.0,
-            sine(line(control("from", 220.0, "ir"),
-                      control("to", 880.0, "ir"), SECONDS))
-              .mul(line(0.02, 0.2 / Math.sqrt(TAKES), SECONDS)),
-            { doneAction: 2 },
-          )),
-        ).send(server);
-        await server.sync();
-
-        /** Puts a line in the window's own log and in the page's. */
-        const say = (text) => {
-          win.widget("log").set({ text });
-          log(text);
-        };
-
-        // What tells the lanes their takes are written, once the recorders
-        // have freed themselves. The script calls it from a cell when it likes;
-        // a page has no prompt, so `record` schedules it.
-        let onTakesDone = null;
-
-        /** Four takes at once, heard and recorded. */
-        const record = () => {
-          for (const take of takes) {
-            let octaves = Math.random() * 4.0 - 2.0;
-            while (Math.abs(octaves) < 0.25) {   // nothing that sits on the start
-              octaves = Math.random() * 4.0 - 2.0;
-            }
-            new Synth("mapped_glissando", {
-              buf: take.bufnum, from: 220.0, to: 220.0 * 2.0 ** octaves,
-            }, { server });
-          }
-          say("recording: the traces grow with the sound, and nothing is sent");
-          setTimeout(() => onTakesDone(), (SECONDS + 0.5) * 1000);
-        };
-
-        /** Silence the middle third of the first take, and say where. */
-        const peerEdit = async () => {
-          const start = Math.round(takes[0].frames / 3);
-          const frames = Math.round(takes[0].frames / 3);
-          await takes[0].fill([[start, frames, 0.0]]);   // a mono take: a frame is a sample
-          takes[0].touch(0, start, frames);
-          say(`another peer silenced frames ${start}..${start + frames} of `
-            + "take 1 -- the lane re-summarizes that span and nothing else");
-        };
-
-        win.widget("record").onClick(record);
-        win.widget("edit").onClick(() => peerEdit().catch((e) => log(`error: ${e}`)));
-
-        // Clear `fills` when a take is finished. A recorder frees itself at the
-        // end of its buffer, so the frontier stops moving and what was written
-        // is all there is. `fills` comes off then, and the lane goes back to
-        // drawing the whole of its samples -- the same lane, a different claim
-        // about what it holds.
-        const finished = () => {
-          for (let i = 0; i < TAKES; i++) {
-            win.widget(`take${i}`).set({ fills: false });
-          }
-          say("the lanes now draw the whole of what they hold");
-        };
-        onTakesDone = finished;
-      }
-
-      $("start").onclick = () => run().catch((e) => log(`error: ${e}`));
+      cell("A part written over", `
+      <p>A buffer is the server's, and any program can write in it. <code>touch</code> says
+      which part changed, and that part alone is read again.</p>`,
+      async () => {
+        const third = Math.floor(takes[0].frames / 3);
+        await takes[0].fill([[third, third, 0.0]]);
+        takes[0].touch(0, third, third);
+      });
     </script>
   </body>
 </html>

@@ -29,20 +29,13 @@ scripts/audit-example-pairs.py views/rulers    # one pair, by name
 scripts/audit-example-pairs.py --verbose io    # with both sequences printed
 ```
 
-It is not a CI job — nothing in this repository runs an example, and this does
-not run one either; it reads them. `docs/contributing.md` lists it with the
-other checks a person runs by hand.
-
-## The pairs that are not spelled alike
-
-A pair is found by its path: `views/rulers.py` is `views/rulers.html`, with
-`_` becoming `-`. These are the ones where that does not hold.
-
-| Python example | Page | Why |
-|---|---|---|
-| `views/recording_mapped` | `views/recording.html` | the same three pictures, by the two data paths: the script's host **maps** the engine's memory and reads everything locally; the page's is sent the overview instead. That difference is the whole of both files, so they are one example |
+CI runs it too. It runs neither example, it reads them: what runs them is in
+`docs/contributing.md`, "Running every example".
 
 ## Examples with no twin
+
+A pair is found by its path: `views/rulers.py` is `views/rulers.html`, with
+`_` becoming `-`.
 
 An example with no counterpart is a gap unless there is a reason it cannot have
 one. Each row says which.
@@ -50,8 +43,6 @@ one. Each row says which.
 | Example | Why |
 |---|---|
 | `basics/server_info` | half of it reads `/server_load` and `/server_profile`, whose whole content is time the server measured on itself, and an engine in a page cannot: it runs in an AudioWorklet, whose scope has no clock fine enough to time a block, so every `busy` is `null` there |
-| `views/recording` | the stress-test form of the first of `views/recording.html`'s three pictures: a take count and a follow-block off the command line, so the same file is a demonstration and a load test. The picture itself is in the pair above |
-| `views/bulk` | maps a multi-gigabyte take through the bulk cache with an mmap; a page fetches ranges instead |
 | `basics/engine.html` | booting the wasm engine in an AudioWorklet — the page's half of what `Session.embed` does for a script, with no script counterpart |
 | `basics/worker.html` | a session in a Worker on the page's engine, and ending one that hangs. A script is a process of its own already: the same separation is any script attached with `Session.live` to a server something else booted |
 | `basics/synth.html` | the smallest page there is: one def, one node, one slider. It is the web book's opening example and has no script twin by design |
@@ -96,7 +87,6 @@ to.
 | — | `sub` | `idiom` — a number minus a signal. Python's `__rsub__` makes `1.0 - spread` an operator like any other; TypeScript has no reversed operator, so the free function takes both operands |
 | `IdShare` | — | `idiom` — the slice of an id space two clients divide. Python's is a class that validates its pair; TypeScript's is an **interface**, so the same value is the object literal it describes (`{ index: 0, of: 2 }`) and there is nothing to construct |
 | `subscribe` | `onMessage` | `idiom` — listening to every inbound host message, ahead of the per-widget callbacks. A script hands over a function of `(addr, args)`, the decoded pair its OSC layer already carries; a page's host carries whole `OscMessage` objects and hands one over, so the same seam takes the message rather than its two halves |
-| `samples_to_file` | `source` | `idiom` — handing a take to a view. A script writes a `.f32` file the host maps and names the path; the page's host maps no file -- the page's storage is not the host's -- so a page hands the samples straight over as a `gui.source`. One call either way, in the same place |
 | — | `writeFile` | `idiom` — writing a file a page keeps. A page's files live in its origin private file system, through the client's `opfs`; a script writes its file with the language's own `pathlib`, which is no call on the client surface |
 | — | `readFile` | `idiom` — the other half of the row above: reading that file back |
 | — | `item` | `idiom` — an event of a sequence by its index. Python subscripts the live collection (`notes.events[1]`), which is no call; TypeScript has no `__getitem__`, so the same reach is `events.item(1)` |
@@ -167,30 +157,6 @@ in the middle of an example.
 | web | `freeBundle` | the other half of the row above |
 | web | `pagePools` ×4 | the ids two instances in one page share out, which a program of its own has to itself |
 
-### `views/nodetree`
-
-| Only in | Call | Why |
-|---|---|---|
-| python | `free` | the script's ending: it frees the group it made before closing the session |
-
-### `views/plot`
-
-| Only in | Call | Why |
-|---|---|---|
-| python | `stop` | the script's ending, as in `panels/dock` |
-
-### `views/scope`
-
-| Only in | Call | Why |
-|---|---|---|
-| python | `free` | the script's ending: it frees the synth it made before closing the session |
-
-### `views/window`
-
-| Only in | Call | Why |
-|---|---|---|
-| python | `stop` | the script's ending, as in `panels/dock` |
-
 ### `io/midi`
 
 | Only in | Call | Why |
@@ -230,39 +196,6 @@ in the middle of an example.
 |---|---|---|
 | web | `rsub` (×3) | a number minus a signal: Python's `1.0 - x` is an operator, and TypeScript's is a method of the signal |
 | web | `rdiv` | a number over a signal, the same way |
-
-### `views/loudness`
-
-| Only in | Call | Why |
-|---|---|---|
-| web | `onClosed` | the script holds the window with `win.wait()` and frees its synth after it, which the page cannot do -- a tab may not block -- so the close is a callback there |
-
-### `views/meters`
-
-| Only in | Call | Why |
-|---|---|---|
-| python | `send_msg` | `/buffer_allocRead`: the script writes a WAV to a temp file with Python's own `wave` module, which no client wraps, and asks the server to read it. The page makes the same samples and writes them into the buffer it allocated |
-| web | `setSamples` | the other half of the row above |
-| web | `onClosed` | the script's animation loop asks `win.closed` on every turn, which is a property and no call at all; a page's interval has to be told when to stop |
-
-### `views/truepeak`
-
-| Only in | Call | Why |
-|---|---|---|
-| web | `onClosed` | the script holds the window with `win.wait()`, which the page cannot do -- a tab may not block -- so the close is a callback there |
-
-### `views/vumeter`
-
-| Only in | Call | Why |
-|---|---|---|
-| web | `onClosed` | the script's ramp loop asks `win.closed` on every turn, which is a property and no call at all; a page's interval has to be told when to stop |
-
-### `views/editor`
-
-| Only in | Call | Why |
-|---|---|---|
-| python | `peaks_cache_file` | a peak cache written beside the take, for a host that **maps** it. A page's host maps nothing: it is sent the overview instead, and builds its pyramid from that |
-| python | `free` ×3 | the script's ending: it frees the clipboard voice, the clipboard buffer and the take before closing the session |
 
 ### `editors/edit_audio`
 

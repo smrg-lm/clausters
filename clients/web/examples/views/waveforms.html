@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>clausters: waveforms</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <!--
+      The web twin of clients/python/examples/views/waveforms.py, call for call.
+
+      Build the package (./build.sh), serve clients/web and open
+      /examples/views/waveforms.html.
+    -->
+    <script type="module">
+      import { Buffer, Session, Synth, SynthDef, render } from "../../dist/index.js";
+      import { control, out, sine } from "../../dist/defs/index.js";
+      import { playBuf } from "../../dist/defs/ugens/index.js";
+      import {
+        peaksCacheFile, samplesToFile, source, spectrogram, view, waveform,
+      } from "../../dist/gui/index.js";
+      import { opfs } from "../../dist/page.js";
+      import { cell, log, page, stage, wait } from "../cells.js";
+
+      page("Waveforms: a take drawn, from wherever its samples are", `
+      <p>A waveform and a spectrogram draw the same things and take their samples the same ways.
+      What is drawn is a summary of them, so a long take costs what a short one does:</p>
+      <ul>
+      <li>samples of the program, changed by it and by a hand;</li>
+      <li>files, which the host reads by itself: raw samples, their summary, and pieces of one
+      in another order;</li>
+      <li>a buffer that plays under its picture, a selection, and a copy of one.</li>
+      </ul>
+      <p><a href="rulers.html">rulers</a> has their axes and <a
+      href="measures.html">measures</a> what else they can draw.</p>`);
+
+      // Where a run leaves its files: a folder of the page's own storage.
+      const OUT = "out";
+      const SR = 48_000;
+      const path = `${OUT}/waveforms.w64`;
+      let session = null;
+
+      cell("Samples of the program", `
+      <p>A <code>source</code> holds them, and given others, every view of it draws those. Close
+      enough to tell them apart, a sample is a point a hand can drag: the view says which one
+      and where to, and draws it when the program has changed it. <code>ack</code> says that it
+      did.</p>`,
+      async () => {
+        session = (await Session.embed()).activate();
+        const gui = await session.gui();
+        await opfs.makeDirectory(OUT);
+
+        // A sine that dies away.
+        function decay(cycles) {
+          return Array.from({ length: 8000 },
+            (_, i) => Math.sin(2 * Math.PI * cycles * i / 8000) * Math.exp(-3 * i / 8000));
+        }
+
+        const held = source(decay(120.0));
+        const points = Array.from({ length: 64 }, (_, i) => 0.8 * Math.sin(i * 2 * Math.PI / 32));
+        const given = await view({ title: "Samples of the program", w: 720, h: 360, layout: "col" },
+          waveform({ data: held, label: "given others while it is open" }),
+          waveform({ data: points, gestures: { drag: "sample" }, name: "points", label: "drag a sample" }),
+        ).open(stage(720, 360));
+        held.set(decay(40.0));
+
+        // Put the sample where the hand left it, and give the picture back.
+        function onSample(tag, ...payload) {
+          if (tag === "sample") {
+            const [, frame, value] = payload;
+            points[frame] = value;
+            given.widget("points").set({ data: points });
+            gui.ack(gui.lastSeq);
+          }
+        }
+
+        given.widget("points").onEvent(onSample);
+        onSample("sample", 0, 16, -0.5, 0.0);
+      });
+
+      cell("Files", `
+      <p>The host reads a file by its path, and nothing is sent. <code>samplesToFile</code>
+      writes the samples and <code>peaksCacheFile</code> the summary of them alone, which has
+      the peaks and the level within. <code>segments</code> is a take made of pieces of files,
+      each with its fades: here the halves of one, changed over.</p>`,
+      async () => {
+        const swell = sine(sine(3.0).mul(220.0).add(660.0)).mul(sine(0.25).mul(0.4).add(0.45));
+        const take = await render(swell, { dur: 4.0, sampleRate: SR, channels: 1, path });
+        const { samples } = await render(swell, { dur: 4.0, sampleRate: SR, channels: 1 });
+        const raw = await samplesToFile(samples, `${OUT}/waveforms.f32`);
+        const peaks = await peaksCacheFile(samples, `${OUT}/waveforms.peaks`);
+
+        // So many frames of the take, from one of them on.
+        function piece(start, frames, fadeIn = 0, fadeOut = 0) {
+          return { path, start, frames, fade_in: fadeIn, fade_out: fadeOut,
+            source_channels: 1, source_frames: take.frames, source_rate: SR };
+        }
+
+        const half = Math.floor(take.frames / 2);
+        const swapped = { channels: 1, sample_rate: SR,
+          parts: [piece(half, half, 0, 480), piece(0, half, 480)] };
+        await view({ title: "Files", w: 720, h: 560, layout: "col" },
+          waveform({ path: raw, sampleRate: SR, label: "raw samples" }),
+          waveform({ cache: peaks, sampleRate: SR, measure: "peak rms", label: "their summary" }),
+          waveform({ segments: swapped, sampleRate: SR, label: "its halves, changed over" }),
+          spectrogram({ segments: swapped, sampleRate: SR, label: "the same" }),
+        ).open(stage(720, 560));
+      });
+
+      cell("A take that plays", `
+      <p>The line of the cursor is given the sample of the server's clock where the take began,
+      and follows it by itself. A drag selects, and with Ctrl, a height too. Ctrl+C copies the
+      selection with nobody being asked; Ctrl+V asks the program, with what was copied, and here
+      it is heard.</p>`,
+      async () => {
+        const buffer = await Buffer.read(path);
+        const which = control("buf", 0.0, { rate: "ir" });
+        await new SynthDef("waveforms_player",
+          out(0, Array(2).fill(playBuf(which, 0).mul(0.4)))).send();
+        await session.server.sync();
+        const PLAN = { drag: "select", shift: "pan", ctrl: "select_box select" };
+        const playing = await view({ title: "A take that plays", w: 720, h: 420, layout: "col" },
+          waveform({ name: "wave", buffer: buffer.bufnum, sampleRate: SR, link: 1, gestures: PLAN }),
+          spectrogram({ name: "bins", buffer: buffer.bufnum, sampleRate: SR, link: 1, gestures: PLAN,
+            dbFloor: -70.0, colormap: 1 }),
+        ).open(stage(720, 420));
+
+        // Play a buffer, and answer the sample of the clock it began at.
+        async function hear(what) {
+          const { args } = await session.server.request("/clock_query", [],
+            { expect: ["/clock_query.reply"] });
+          new Synth("waveforms_player", { buf: what.bufnum });
+          return Number(args[0]);
+        }
+
+        // A selection, or a paste with what was copied.
+        async function onWave(tag, ...payload) {
+          if (tag === "selection") {
+            log("selected:", ...payload.map((value) => Number(value).toFixed(3)));
+          } else if (tag === "paste" && payload[1] === "samples") {
+            const block = JSON.parse(payload[2]).content;
+            await hear(await Buffer.fromSamples(
+              new Float32Array(Uint8Array.from(payload[3]).buffer), block.channels));
+          }
+        }
+
+        playing.widget("wave").onEvent(onWave);
+        playing.widget("wave").set({ playheadAt: await hear(buffer) });
+        playing.widget("wave").set({ selStart: SR, selLen: SR });
+        await wait(1.5);
+      });
+    </script>
+  </body>
+</html>

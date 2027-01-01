@@ -3,192 +3,145 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>clausters: configurable editor rulers</title>
+    <title>clausters: rulers</title>
     <link rel="icon" href="data:," />
-    <style>
-      html, body { margin: 0; min-height: 100%; background: #0d0d12;
-                   color: #dddddd; font-family: system-ui, sans-serif; }
-      main { padding: 16px; display: flex; flex-direction: column; gap: 12px;
-             align-items: flex-start; max-width: 62rem; }
-      #note { font-size: 13px; line-height: 1.5; max-width: 46rem; }
-      button { font: inherit; padding: 4px 10px; }
-      pre { background: #1a1a22; padding: 8px 12px; font-size: 12px;
-            white-space: pre-wrap; align-self: stretch; max-height: 14rem;
-            overflow-y: auto; }
-      #stage { width: 960px; max-width: 100%; height: 720px; }
-    </style>
   </head>
   <body>
-    <main>
-      <div id="note">Configurable editor rulers, switched live from widgets in
-the same GUI.
-
-Every axis of the two heavy views is a ruler with selectable units, each drawn
-in its <b>own strip</b> beside the view, each optional per axis, and each
-retunable at runtime through <code>set</code> -- which is what the menus in this
-window do. The <b>time axis</b> reads <code>time</code>, <code>samples</code> or
-<code>beats</code> (musical time on the client's grid: <code>tempo</code>,
-<code>beatAt</code>, <code>quant</code>); the waveform's <b>amplitude axis</b>
-reads <code>norm</code>, <code>db</code>, <code>bits</code> or
-<code>percent</code>; the spectrogram's <b>frequency axis</b> follows
-<code>freqScale</code> -- <code>log</code>, <code>linear</code>,
-<code>mel</code> or <code>bark</code>.
-
-Every axis also <b>navigates vertically</b>: the wheel over a y-ruler strip
-zooms that axis around the cursor, dragging pans it, <b>R</b> resets. The
-visible window is the <code>yStart</code>/<code>yLen</code> pair, reported back
-as <code>view_y</code>, and the tick layout is adaptive -- it measures its own
-labels, so zooming keeps revealing finer, non-colliding rungs.</div>
-
-      <button id="run">open the views</button>
-      <div id="stage"></div>
-      <pre id="log"></pre>
-    </main>
-
     <!--
-      The web sibling of clients/python/examples/views/rulers.py, call for call:
-      the offline phrase at a known tempo, the two heavy views over one payload,
-      the three menus and the toggle, and the handlers that translate each pick
-      into the matching `set`.
+      The web twin of clients/python/examples/views/rulers.py, call for call.
 
-      The one difference is the payload's carrier, as in `linked`: the script
-      maps a `.f32` file and the page hands the samples over as a `source`.
-
-      Serve clients/web (the package root) and open /examples/views/rulers.html.
-      Build it first: ./build.sh
+      Build the package (./build.sh), serve clients/web and open
+      /examples/views/rulers.html.
     -->
     <script type="module">
-      import { Session, bar, beatInBar, builtins, gui, seq } from "../../dist/index.js";
+      import { Session, TempoMap, bar, beatInBar, render, tempoEnv } from "../../dist/index.js";
+      import { sine } from "../../dist/defs/index.js";
+      import {
+        bpf, choice, label, number, panel, spectrogram, table, timeruler, view, waveform,
+      } from "../../dist/gui/index.js";
+      import { cell, log, page, stage } from "../cells.js";
 
-      const $ = (id) => document.getElementById(id);
-      const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
-      const log = (line) => {
-        $("log").textContent += line + "\n";
-        $("log").scrollTop = $("log").scrollHeight;
-      };
+      page("Rulers: the axes of a view, what they count in, and the views that share one", `
+      <ul>
+      <li>views linked by their time axis, which move and select as one;</li>
+      <li>the unit of each axis, and a part of it;</li>
+      <li>a tempo that changes, and the beats it makes of the seconds.</li>
+      </ul>`);
 
-      const SR = 48000.0;
-      const TEMPO = 2.0;   // beats per second (120 BPM), the grid the beats ruler shows
-      const QUANT = 4.0;   // beats per bar
+      const SR = 48_000;
+      let samples = null;
 
-      const TIME_UNITS = ["time", "samples", "beats"];
-      const AMP_UNITS = ["norm", "db", "bits", "percent"];
-      const FREQ_SCALES = ["log", "linear", "mel", "bark"];
-
-      // The two heavy views take a full row each; the unit controls share one
-      // compact row underneath, so the views keep most of the window. Every
-      // widget is *named*, so the script drives it by name.
-      const scene = (phrase) => gui.view(
-        { title: "Rulers: units per axis", w: 960, h: 720, layout: "col" },
-        gui.waveform({
-          name: "wave", data: phrase, channels: 2, sampleRate: SR,
-          tempo: TEMPO, quant: QUANT, bitDepth: 16,
-        }),
-        gui.spectrogram({
-          name: "spect", data: phrase, channels: 2, sampleRate: SR,
-          windowSize: 1024, tempo: TEMPO, quant: QUANT,
-        }),
-        gui.panel(
-          // `hug` is the strip saying "I am as tall as what I hold": the menus
-          // know their own height and the panel composes them, so no number
-          // here has to be kept in step with the controls.
-          { layout: "row", hug: true },
-          gui.choice(TIME_UNITS, { name: "time", label: "time axis" }),
-          gui.choice(AMP_UNITS, { name: "amp", label: "amplitude axis" }),
-          gui.choice(FREQ_SCALES, { name: "freq", label: "frequency scale" }),
-          gui.toggle({ name: "yaxis", label: "vertical rulers", value: true }),
-        ),
-      );
-
-      let ampUnit = "norm";   // remembered so the toggle can restore it
-
-      async function run() {
-        $("run").disabled = true;
-
-        const nrt = await Session.nrt();
-        nrt.clock.setTempo(TEMPO);
-        nrt.play(seq.pbind({
-          degree: seq.pseq([0, 2, 4, 7], 8),
-          dur: 0.5,
-          amp: seq.pwhite(0.3, 0.7),
-        }));
-        const take = await nrt.render({ sampleRate: SR, channels: 2 });
-        log(`rendered ${take.frames} frames (${(take.frames / SR).toFixed(2)} s, `
-          + `${(take.frames / SR * TEMPO).toFixed(1)} beats) offline`);
-
-        // The samples as a **source**: what a page has instead of the `.f32`
-        // file the script writes for the host to map.
-        const phrase = gui.source(take.samples);
-
-        const session = await Session.embed();
+      cell("One axis for several views", `
+      <p>Views with the same <code>link</code> have one time axis and one selection: what a hand
+      does in one is seen in all, and is said once. A <code>timeruler</code> is an axis alone.
+      Taken out of the group, a view keeps what it was showing; back in it, it takes the
+      group's.</p>`,
+      async () => {
+        const session = (await Session.embed()).activate();
         await session.gui();
-        const win = await scene(phrase).open($("stage"));
-        log(`opened window ${win.id} -- click the menus to cycle each axis' unit`);
 
-        win.widget("time").onEvent((index) => {
-          const unit = TIME_UNITS[Number(index)];
-          win.widget("wave").set({ ruler: unit });
-          win.widget("spect").set({ ruler: unit });
-          log(`time axis -> ${unit}`);
-        });
-        win.widget("amp").onEvent((index) => {
-          ampUnit = AMP_UNITS[Number(index)];
-          win.widget("wave").set({ rulerY: ampUnit });
-          log(`amplitude axis -> ${ampUnit}`);
-        });
-        win.widget("freq").onEvent((index) => {
-          const scale = FREQ_SCALES[Number(index)];
-          win.widget("spect").set({ freqScale: scale });
-          log(`frequency scale -> ${scale}`);
-        });
-        win.widget("yaxis").onEvent((value) => {
-          const on = Boolean(Number(value));
-          win.widget("wave").set({ rulerY: on ? ampUnit : "off" });
-          win.widget("spect").set({ rulerY: on ? "hz" : "off" });
-          log(`vertical rulers -> ${on ? "on" : "off"}`);
-        });
+        const take = await render(
+          sine(sine(0.5).mul(220.0).add(660.0)).mul(sine(2.0).mul(0.4).add(0.4)),
+          { dur: 8.0, sampleRate: SR, channels: 1 });
+        samples = take.samples;
+        const linked = await view({ title: "One axis", w: 800, h: 400, layout: "col" },
+          timeruler({ ruler: "time", sampleRate: SR, link: 1, h: 20.0 }),
+          waveform({ name: "wave", data: samples, sampleRate: SR, link: 1, ruler: "off" }),
+          spectrogram({ name: "bins", data: samples, sampleRate: SR, link: 1, ruler: "off" }),
+        ).open(stage(800, 400));
 
-        // The views themselves report their vertical window as a `view_y`
-        // edit-back when the wheel or a strip drag zooms them.
-        const onViewY = (tag, ...vals) => {
-          if (tag === "view_y" && vals.length >= 2) {
-            log(`vertical window: start=${vals[0].toFixed(3)} len=${vals[1].toFixed(3)}`);
+        // Where the group looks, or what is selected in it.
+        function onGroup(tag, ...payload) {
+          if (tag === "view" || tag === "selection") log(tag, ...payload.slice(0, 2).map(Math.round));
+        }
+
+        linked.widget("wave").onEvent(onGroup);
+        linked.widget("bins").onEvent(onGroup);
+        linked.widget("wave").set({ viewStart: 2.0 * SR, viewLen: 4.0 * SR });
+        linked.widget("bins").set({ selStart: 3.0 * SR, selLen: 1.0 * SR });
+        linked.widget("bins").set({ link: -1 });
+        linked.widget("wave").set({ viewLen: 1.0 * SR });
+        linked.widget("bins").set({ link: 1 });
+      });
+
+      cell("Units", `
+      <p>Time is counted in seconds, samples or beats, which need a <code>tempo</code> and the
+      beats of a bar. The axis of a waveform is amplitude, decibels, bits or a percentage, and
+      the one of a spectrogram has a scale. <code>yStart</code> and <code>yLen</code> are the
+      part of it that is shown, from 0 to 1.</p>`,
+      async () => {
+        const TIME = ["time", "samples", "beats"];
+        const LEVEL = ["norm", "db", "bits", "percent"];
+        const SCALE = ["log", "linear", "mel", "bark"];
+        const TEMPO = 2.0, BAR = 4.0;
+
+        const units = await view({ title: "Units", w: 800, h: 480, layout: "col" },
+          panel({ layout: "row", hug: true },
+            choice(TIME, { name: "time", label: "time", index: 2 }),
+            choice(LEVEL, { name: "level", label: "level", index: 1 }),
+            choice(SCALE, { name: "scale", label: "frequency", index: 2 })),
+          waveform({ name: "wave", data: samples, sampleRate: SR, tempo: TEMPO, quant: BAR, bitDepth: 16,
+            ruler: "beats", rulerY: "db" }),
+          spectrogram({ name: "bins", data: samples, sampleRate: SR, tempo: TEMPO, quant: BAR,
+            ruler: "beats", freqScale: "mel" }),
+        ).open(stage(800, 480));
+
+        // Both views count in it.
+        function onTime(index) {
+          for (const name of ["wave", "bins"]) units.widget(name).set({ ruler: TIME[Number(index)] });
+        }
+
+        units.widget("time").onEvent(onTime);
+        units.widget("level").onEvent((index) => units.widget("wave").set({ rulerY: LEVEL[Number(index)] }));
+        units.widget("scale").onEvent((index) => units.widget("bins").set({ freqScale: SCALE[Number(index)] }));
+        units.widget("bins").set({ yStart: 0.2, yLen: 0.5 });
+        log("beat 9.5 is in bar", bar(9.5, BAR) + 1, "on its beat", beatInBar(9.5, BAR) + 1);
+      });
+
+      cell("A tempo that changes", `
+      <p>A <code>TempoMap</code> is where each beat falls. Given one, a ruler in beats draws
+      them as far apart as they sound. The curve under it is the tempo, and moving a corner
+      makes another map. The fields read and write the ruler named in <code>ruler</code>: its
+      cursor, its tempo and its markers.</p>`,
+      async () => {
+        const SECONDS = 60.0;
+        const RULER = 40;
+
+        // The map of a curve of tempos, its corners in seconds.
+        function tempoOf(corners, bpm) {
+          const lengths = corners.slice(1).map((b, i) => b - corners[i]);
+          const tempo = new TempoMap(bpm[0] / 60.0);
+          tempoEnv(tempo, 0.0, bpm.map((value) => value / 60.0), lengths, lengths.map(() => "lin"), "seconds");
+          return tempo;
+        }
+
+        const first = tempoOf([0.0, SECONDS], [30.0, 90.0]);
+        log(`${first.beatsAt(SECONDS).toFixed(1)} beats, and the 9th at ${first.secsAt(8.0).toFixed(2)} s`);
+        const curved = await view({ title: "A tempo that changes", w: 900, h: 480, layout: "col" },
+          timeruler({ id: RULER, name: "beats", ruler: "beats", link: 2, sampleRate: SR, tempo: 0.5,
+            tempoMap: first, quant: 1.0, markers: [[0.0, "start"], [24.0 * SR, "faster"]] }),
+          bpf({ name: "tempo", points: [[0.0, 30.0, "lin"], [SECONDS * SR, 90.0, "lin"]], min: 30.0, max: 90.0,
+            duration: SECONDS * SR, weight: 1.0,
+            axes: { x: { unit: "time", sample_rate: SR, link: 2 }, y: { unit: "value" } } }),
+          panel({ layout: "row", hug: true },
+            number({ label: "cursor", ruler: RULER, shows: "playhead", w: 160.0 }),
+            label("", { ruler: RULER, shows: "tempo", w: 120.0 })),
+          table({ ruler: RULER, shows: "markers", h: 90.0 }),
+        ).open(stage(900, 480));
+
+        // Make the map the curve says now, if its corners go forward from zero.
+        function onCurve(tag, ...payload) {
+          if (tag !== "points") return;
+          const corners = payload.filter((_, i) => i % 4 === 0).map((at) => Number(at) / SR);
+          if (corners[0] === 0.0 && corners.every((at, i) => i === 0 || corners[i - 1] < at)) {
+            curved.widget("beats").set({
+              tempoMap: tempoOf(corners, payload.filter((_, i) => i % 4 === 1).map(Number)).dump() });
           }
-        };
-        win.widget("wave").onEvent(onViewY);
-        win.widget("spect").onEvent(onViewY);
+        }
 
-        // The same reading the script prints: the grid a ruler draws is
-        // `bar`/`beatInBar` and the perceptual scales are `cpsmel`/`cpsbark`,
-        // so a client reads the identical numbers the window is drawing
-        // without asking the host what it drew.
-        const pos = 9.5;   // beats
-        log(`beat ${pos} on a ${QUANT.toFixed(0)}-beat grid is bar `
-          + `${Math.trunc(bar(pos, QUANT)) + 1}, beat ${beatInBar(pos, QUANT) + 1}`);
-        log(`1 kHz is ${builtins.cpsmel(1000).toFixed(0)} mel, `
-          + `${builtins.cpsbark(1000).toFixed(2)} bark`);
-
-        // Everything is also settable directly: the menus are a convenience,
-        // and any client can retune an axis at any time.
-        log("demo: spectrogram -> mel, waveform -> beats + dBFS (3 s) ...");
-        win.widget("spect").set({ freqScale: "mel" });
-        win.widget("wave").set({ ruler: "beats", rulerY: "db" });
-        await sleep(3000);
-        win.widget("spect").set({ freqScale: "log" });
-        win.widget("wave").set({ ruler: "time", rulerY: "norm" });
-
-        // The same `yStart`/`yLen` window the wheel and the strip drag move is
-        // a plain live prop: zoom the waveform into its top half (watch the
-        // ticks refine) and the spectrogram into the low mids, then reset both.
-        log("demo: vertical zoom on both views (3 s), then back to the full axes ...");
-        win.widget("wave").set({ yStart: 0.5, yLen: 0.5 });     // the upper half
-        win.widget("spect").set({ yStart: 0.2, yLen: 0.35 });   // a low-mid band
-        await sleep(3000);
-        win.widget("wave").set({ yLen: 0.0 });                  // <= 0 resets
-        win.widget("spect").set({ yLen: 0.0 });
-      }
-
-      $("run").onclick = () => run().catch((e) => log(`error: ${e}`));
+        curved.widget("tempo").onEvent(onCurve);
+        curved.widget("beats").onEvent(log);
+      });
     </script>
   </body>
 </html>

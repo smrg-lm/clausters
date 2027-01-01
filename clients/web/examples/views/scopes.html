@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>clausters: scopes</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <!--
+      The web twin of clients/python/examples/views/scopes.py, call for call.
+
+      Build the package (./build.sh), serve clients/web and open
+      /examples/views/scopes.html.
+    -->
+    <script type="module">
+      import { Session, Synth, SynthDef, scope } from "../../dist/index.js";
+      import { control, lag, out, sine } from "../../dist/defs/index.js";
+      import {
+        panel, phasescope, scope as scopeElement, signal, spectrum as spectrumElement, view,
+      } from "../../dist/gui/index.js";
+      import { cell, log, page, stage, wait } from "../cells.js";
+
+      page("Scopes: what a bus carries, as it sounds", `
+      <p>A scope reads a bus of the server and draws it as it changes:</p>
+      <ul>
+      <li><code>scope</code> opens one: the signal, two channels against each other, the
+      spectrum;</li>
+      <li>a trigger, which holds a wave still;</li>
+      <li>a window of several, with a spectrum to move along and the last seconds kept.</li>
+      </ul>`);
+
+      let drone = null;
+
+      cell("Three ways of looking at a bus", `
+      <p>The first is the signal over the last milliseconds. <code>phase</code> draws the left
+      channel against the right: a line is mono, and an open field, two signals. The spectrum
+      has the scale of its axis and the length of its analysis.</p>`,
+      async () => {
+        const session = (await Session.embed()).activate();
+        await session.gui();
+
+        const freq = control("freq", 440.0, { lag: 0.05 });
+        const spread = lag(control("spread", 0.0), 0.1);
+        const amp = lag(control("amp", 0.1), 0.1);
+        const left = sine(freq);
+        const right = left.mul(spread.neg().add(1.0)).add(sine(freq.mul(1.5)).mul(spread));
+        await new SynthDef("scopes_drone", out(0, left.mul(amp)), out(1, right.mul(amp))).send();
+        await session.server.sync();
+        drone = new Synth("scopes_drone");
+
+        const wave = await scope(0, { channels: 2, element: stage(480, 360) });
+        wave.set({ windowMs: 5.0, overlay: 1 });
+        await scope(0, { view: "phase", element: stage(480, 400) });
+        drone.set({ spread: 1.0 });
+        const bins = await scope(0, { view: "spectrum", channels: 2, element: stage(480, 280) });
+        bins.set({ freqScale: "mel", fftSize: 4096 });
+        await wait(1.0);
+      });
+
+      cell("A wave held still", `
+      <p>A trace begins where the signal crosses <code>trigger</code> upwards. At zero a wave
+      stands still while its pitch moves; at a level it never reaches, each trace begins
+      anywhere.</p>`,
+      async () => {
+        await view({ title: "A trigger", w: 560, h: 360, layout: "col" },
+          scopeElement(0, { windowMs: 15.0, trigger: 0.0, label: "from zero up" }),
+          scopeElement(0, { windowMs: 15.0, trigger: 9.0, label: "from anywhere" }),
+        ).open(stage(560, 360));
+        for (let step = 0; step < 50; step++) {
+          drone.set({ freq: 440.0 + 110.0 * Math.sin(step * 0.13) });
+          await wait(0.03);
+        }
+      });
+
+      cell("An analyzer", `
+      <p>The same readings as elements of one window. <code>navigable</code> lets a hand zoom an
+      axis and move along it, and it is set from here too. With a <code>retention</code> the
+      spectrogram keeps that many seconds, to be looked at as a file is.</p>`,
+      async () => {
+        const analyzer = await view({ title: "An analyzer", w: 760, h: 560, layout: "col" },
+          panel({ layout: "row", h: 220 },
+            phasescope(0, { label: "left against right" }),
+            spectrumElement(0, { name: "spectrum", fftSize: 2048, logFreq: true, peakHold: true,
+              navigable: true, label: "left" })),
+          signal({ view: "spectrogram", bus: 0, retention: 8.0, navigable: true, name: "waterfall",
+            windowSize: 1024, freqScale: "log", label: "the last seconds of left",
+            axes: { x: { ruler: "time" }, y: { ruler: "hz" } } }),
+        ).open(stage(760, 560));
+
+        // The part of the axis that is shown, as a hand moves it: from 0 to 1.
+        function onSpectrum(tag, ...payload) {
+          if (tag === "view_x") log("shown:", ...payload.map((value) => value.toFixed(2)));
+        }
+
+        analyzer.widget("spectrum").onEvent(onSpectrum);
+        for (let step = 0; step < 60; step++) {
+          const angle = Math.PI * step / 60;
+          drone.set({ spread: Math.sin(angle), freq: 440.0 * 2.0 ** Math.sin(angle) });
+          await wait(0.03);
+        }
+        drone.set({ spread: 0.6 });
+        analyzer.widget("spectrum").set({ viewStart: 0.4, viewLen: 0.6 });
+        analyzer.widget("waterfall").set({ retention: 4.0 });
+      });
+    </script>
+  </body>
+</html>

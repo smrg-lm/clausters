@@ -1,231 +1,144 @@
 #!/usr/bin/env python3
-"""Configurable editor rulers, switched live from widgets in the same GUI.
+"""Rulers: the axes of a view, what they count in, and the views that share one.
 
-Every axis of the two heavy views is a ruler with selectable units, each drawn
-in its **own strip** beside the view (no overlap with the traces or the cursor
-readout), each optional per axis, and each retunable at runtime through
-``GuiHost.set`` -- which is what the menus in this window do:
+- views linked by their time axis, which move and select as one;
+- the unit of each axis, and a part of it;
+- a tempo that changes, and the beats it makes of the seconds.
 
-- the **time axis** (both views) reads ``"time"`` (``h:mm:ss.mmm``),
-  ``"samples"``, or ``"beats"`` -- musical time labeled ``bar:beat`` on the
-  client's grid: ``tempo`` (beats/second, the `Clock` convention), ``beat_at``
-  (the beat at sample 0) and ``quant`` (beats per bar);
-- the waveform's **amplitude axis** reads ``"norm"`` ([-1, 1]), ``"db"``
-  (dBFS), ``"bits"`` (integer sample values at ``bit_depth``), ``"percent"``,
-  or ``"off"``;
-- the spectrogram's **frequency axis** follows ``freq_scale`` -- ``"log"``,
-  ``"linear"``, ``"mel"`` or ``"bark"`` (the perceptual scales; the shader's
-  display mapping and the ruler share the closed forms in the native core).
+Needs a display and a sound card. Run it cell by cell (``# %%``) or whole::
 
-Every axis also **navigates vertically**: the mouse wheel over a y-ruler strip
-zooms that axis around the cursor (amplitude on the waveform, frequency on the
-spectrogram), dragging the strip pans it, and ``R`` resets. The visible window
-is the ``y_start``/``y_len`` prop pair (normalized display units, ``0, 1`` =
-the full axis) -- settable from the script, reported back as
-``/gui_event id "view_y" y_start y_len`` -- and the tick layout is adaptive:
-it measures its actual labels, so zooming any axis keeps revealing finer,
-non-colliding rungs in whatever unit is active.
-
-A stereo phrase is rendered offline at a known tempo, mapped as one raw file,
-and shown in both views; three menus and a toggle drive the units. The script
-drains ``/gui_event`` and translates each choice into the matching
-``gui.set`` -- the "wire a button to the display" path, no recompute anywhere
-(rulers are painter chrome; the frequency scale is a shader uniform).
-
-Run it like the other GUI examples (see ``editor.py`` for the install):
-interactively cell by cell, or as a plain script. Needs a display and a GPU
-adapter.
+    python clients/python/examples/views/rulers.py
 """
 
 # %%
-import os
 import sys
-import tempfile
-import time
 
-from clausters import Session
-from clausters.gui import choice, panel, samples_to_file, spectrogram, toggle, view, waveform
-from clausters.seq import pbind, pseq, pwhite
-
-SR = 48_000.0
-TEMPO = 2.0  # beats per second (120 BPM), the grid the beats ruler shows
-QUANT = 4.0  # beats per bar
+from clausters import Session, TempoMap, bar, beat_in_bar, render
+from clausters.defs import sine
+from clausters.gui import (
+    bpf, choice, label, number, panel, spectrogram, table, timeruler, view, waveform)
 
 # %% [markdown]
-# ## Render a stereo phrase offline at a known tempo
-# The beats ruler is only meaningful against a grid, so the phrase is rendered
-# at ``TEMPO`` and the same value is handed to the views below.
+# ## One axis for several views
+# Views with the same ``link`` have one time axis and one selection: what a hand does
+# in one is seen in all, and is said once. A `timeruler` is an axis alone. Taken out
+# of the group, a view keeps what it was showing; back in it, it takes the group's.
 
 # %%
-nrt = Session.nrt()
-nrt.clock.set_tempo(TEMPO)
-nrt.play(pbind(degree=pseq([0, 2, 4, 7], repeats=8), dur=0.5,
-               amp=pwhite(0.3, 0.7)))
-take = nrt.render(sample_rate=SR, channels=2)
-inter, frames = take.samples, take.frames
-print(f"rendered {frames} frames ({frames / SR:.2f} s, "
-      f"{frames / SR * TEMPO:.1f} beats) offline")
+session = Session.live().activate()
+session.gui()
 
-_tmp = tempfile.mkdtemp(prefix="clausters_rulers_")
-raw_path = os.path.join(_tmp, "phrase.f32")
-samples_to_file(list(inter), raw_path)
+SR = 48_000
+take = render(sine(sine(0.5) * 220.0 + 660.0) * (sine(2.0) * 0.4 + 0.4), dur=8.0,
+              sample_rate=SR, channels=1)
+samples = take.samples
+linked = view(
+    timeruler(ruler="time", sample_rate=SR, link=1, h=20.0),
+    waveform(name="wave", data=samples, sample_rate=SR, link=1, ruler="off"),
+    spectrogram(name="bins", data=samples, sample_rate=SR, link=1, ruler="off"),
+    title="One axis", w=800, h=400, layout="col").open()
+
+
+def on_group(tag, *payload) -> None:
+    """Where the group looks, or what is selected in it."""
+    if tag in ("view", "selection"):
+        print(tag, *(round(value) for value in payload[:2]))
+
+
+linked["wave"].on_event(on_group)
+linked["bins"].on_event(on_group)
+linked["wave"].set(view_start=2.0 * SR, view_len=4.0 * SR)
+linked["bins"].set(sel_start=3.0 * SR, sel_len=1.0 * SR)
+linked["bins"].set(link=-1)
+linked["wave"].set(view_len=1.0 * SR)
+linked["bins"].set(link=1)
 
 # %% [markdown]
-# ## The window: both views plus the unit controls
-# The views start with the defaults -- time ruler in clock time, amplitude in
-# normalized units, frequency in log Hz -- and carry the beat grid so switching
-# to ``"beats"`` is just a unit change. Each chooser's options are ordered so its
-# reported index maps straight to the prop value.
+# ## Units
+# Time is counted in seconds, samples or beats, which need a ``tempo`` and the beats
+# of a bar. The axis of a waveform is amplitude, decibels, bits or a percentage, and
+# the one of a spectrogram has a scale. ``y_start`` and ``y_len`` are the part of it
+# that is shown, from 0 to 1.
 
 # %%
-TIME_UNITS = ["time", "samples", "beats"]
-AMP_UNITS = ["norm", "db", "bits", "percent"]
-FREQ_SCALES = ["log", "linear", "mel", "bark"]
+TIME = ["time", "samples", "beats"]
+LEVEL = ["norm", "db", "bits", "percent"]
+SCALE = ["log", "linear", "mel", "bark"]
+TEMPO, BAR = 2.0, 4.0
 
-def scene(path: str):
-    # The two heavy views take a full row each; the unit controls share one
-    # compact row underneath (a nested `row` panel), so the views keep most of
-    # the window. Every widget is *named*, so the script drives it by name.
-    return view(
-        waveform(name="wave", path=path, channels=2, sample_rate=SR,
-                 tempo=TEMPO, quant=QUANT, bit_depth=16),
-        spectrogram(name="spect", path=path, channels=2, sample_rate=SR,
-                    window_size=1024, tempo=TEMPO, quant=QUANT),
-        panel(choice(name="time", options=TIME_UNITS, label="time axis"),
-              choice(name="amp", options=AMP_UNITS, label="amplitude axis"),
-              choice(name="freq", options=FREQ_SCALES, label="frequency scale"),
-              toggle(name="yaxis", label="vertical rulers", value=True),
-              # `hug` is the strip saying "I am as tall as what I hold": the
-              # menus know their own height and the panel composes them, so no
-              # number here has to be kept in step with the controls.
-              layout="row", hug=True),
-        title="Rulers: units per axis", w=960, h=720, layout="col",
-    )
+units = view(
+    panel(choice(TIME, name="time", label="time", index=2),
+          choice(LEVEL, name="level", label="level", index=1),
+          choice(SCALE, name="scale", label="frequency", index=2),
+          layout="row", hug=True),
+    waveform(name="wave", data=samples, sample_rate=SR, tempo=TEMPO, quant=BAR, bit_depth=16,
+             ruler="beats", ruler_y="db"),
+    spectrogram(name="bins", data=samples, sample_rate=SR, tempo=TEMPO, quant=BAR,
+                ruler="beats", freq_scale="mel"),
+    title="Units", w=800, h=480, layout="col").open()
 
 
-session = Session.live()
-gui = session.gui()
-win = scene(raw_path).open()
-print(f"opened window {win} -- click the menus to cycle each axis' unit")
+def on_time(index) -> None:
+    """Both views count in it."""
+    for name in ("wave", "bins"):
+        units[name].set(ruler=TIME[int(index)])
+
+
+units["time"].on_event(on_time)
+units["level"].on_event(lambda index: units["wave"].set(ruler_y=LEVEL[int(index)]))
+units["scale"].on_event(lambda index: units["bins"].set(freq_scale=SCALE[int(index)]))
+units["bins"].set(y_start=0.2, y_len=0.5)
+print("beat 9.5 is in bar", bar(9.5, BAR) + 1, "on its beat", beat_in_bar(9.5, BAR) + 1)
 
 # %% [markdown]
-# ## Wire the widgets to the rulers, by name
-# The host reports every choice as an index (and the toggle as 0|1); each
-# handle callback answers with the ``set`` that retunes the matching axis. This
-# is script glue by design: the same events could equally drive a synth, and the
-# same ``set`` calls could come from anywhere. The views themselves report their
-# vertical window as a ``"view_y"`` edit-back when the wheel/strip zooms them.
+# ## A tempo that changes
+# A `TempoMap` is where each beat falls. Given one, a ruler in beats draws them as far
+# apart as they sound. The curve under it is the tempo, and moving a corner makes
+# another map. The fields read and write the ruler named in `ruler`: its cursor, its
+# tempo and its markers.
 
 # %%
-_amp_unit = "norm"  # remembered so the toggle can restore it
+SECONDS = 60.0
+RULER = 40
 
 
-def on_time(index):
-    unit = TIME_UNITS[int(index)]
-    win["wave"].set(ruler=unit)
-    win["spect"].set(ruler=unit)
-    print(f"time axis -> {unit}")
+def tempo_of(corners: list[float], bpm: list[float]) -> TempoMap:
+    """The map of a curve of tempos, its corners in seconds."""
+    lengths = [b - a for a, b in zip(corners, corners[1:])]
+    tempo = TempoMap(bpm[0] / 60.0)
+    tempo.env(0.0, [value / 60.0 for value in bpm], lengths, ["lin"] * len(lengths), unit="seconds")
+    return tempo
 
 
-def on_amp(index):
-    global _amp_unit
-    _amp_unit = AMP_UNITS[int(index)]
-    win["wave"].set(ruler_y=_amp_unit)
-    print(f"amplitude axis -> {_amp_unit}")
+first = tempo_of([0.0, SECONDS], [30.0, 90.0])
+print(f"{first.beats_at(SECONDS):.1f} beats, and the 9th at {first.secs_at(8.0):.2f} s")
+curved = view(
+    timeruler(id=RULER, name="beats", ruler="beats", link=2, sample_rate=SR, tempo=0.5,
+              tempo_map=first, quant=1.0, markers=[(0.0, "start"), (24.0 * SR, "faster")]),
+    bpf(name="tempo", points=[(0.0, 30.0, "lin"), (SECONDS * SR, 90.0, "lin")], min=30.0, max=90.0,
+        duration=SECONDS * SR, weight=1.0,
+        axes={"x": {"unit": "time", "sample_rate": SR, "link": 2}, "y": {"unit": "value"}}),
+    panel(number(label="cursor", ruler=RULER, shows="playhead", w=160.0),
+          label(ruler=RULER, shows="tempo", w=120.0), layout="row", hug=True),
+    table(ruler=RULER, shows="markers", h=90.0),
+    title="A tempo that changes", w=900, h=480, layout="col").open()
 
 
-def on_freq(index):
-    scale = FREQ_SCALES[int(index)]
-    win["spect"].set(freq_scale=scale)
-    print(f"frequency scale -> {scale}")
+def on_curve(tag, *payload) -> None:
+    """Make the map the curve says now, if its corners go forward from zero."""
+    if tag != "points":
+        return
+    corners = [at / SR for at in payload[::4]]
+    if corners[0] == 0.0 and all(a < b for a, b in zip(corners, corners[1:])):
+        curved["beats"].set(tempo_map=tempo_of(corners, list(payload[1::4])).dump())
 
 
-def on_yaxis(value):
-    on = bool(int(value))
-    win["wave"].set(ruler_y=_amp_unit if on else "off")
-    win["spect"].set(ruler_y="hz" if on else "off")
-    print(f"vertical rulers -> {'on' if on else 'off'}")
-
-
-def on_view_y(tag, *vals):
-    if tag == "view_y" and len(vals) >= 2:
-        print(f"vertical window: start={vals[0]:.3f} len={vals[1]:.3f}")
-
-
-win["time"].on_event(on_time)
-win["amp"].on_event(on_amp)
-win["freq"].on_event(on_freq)
-win["yaxis"].on_event(on_yaxis)
-win["wave"].on_event(on_view_y)
-win["spect"].on_event(on_view_y)
-
-# %% [markdown]
-# ## The same math from the client
-# The grid the beats ruler draws (`bar`/`beat_in_bar`) and the perceptual
-# scales the frequency ruler uses (`cpsmel`/`cpsbark`, named the way
-# SuperCollider names a conversion) are the same native-core functions the
-# client exposes -- a headless script reads the identical numbers the GUI
-# shows.
+curved["tempo"].on_event(on_curve)
+curved["beats"].on_event(print)
 
 # %%
-from clausters import bar, beat_in_bar, builtins  # noqa: E402
-
-pos = 9.5  # beats
-print(f"beat {pos} on a {QUANT:.0f}-beat grid is bar "
-      f"{int(bar(pos, QUANT)) + 1}, beat {beat_in_bar(pos, QUANT) + 1:g}")
-print(f"1 kHz is {builtins.cpsmel(1000.0):.0f} mel, "
-      f"{builtins.cpsbark(1000.0):.2f} bark")
-
-# %% [markdown]
-# ## Everything is also settable directly
-# The menus are a convenience; any client can retune an axis at any time.
-# (As a plain script this cell runs right after the window opens, so it
-# announces itself and restores the defaults -- the menus still read index 0.)
-
-# %%
-print("demo: spectrogram -> mel, waveform -> beats + dBFS (3 s) ...")
-win["spect"].set(freq_scale="mel")
-win["wave"].set(ruler="beats", ruler_y="db")
-time.sleep(3.0)
-win["spect"].set(freq_scale="log")
-win["wave"].set(ruler="time", ruler_y="norm")
-
-# %% [markdown]
-# ## Vertical navigation from the script
-# The same ``y_start``/``y_len`` window the wheel and the strip-drag drive is
-# a plain live prop: zoom the waveform into its top half (watch the ticks
-# refine) and the spectrogram into the low mids, then reset both.
-
-# %%
-print("demo: vertical zoom on both views (3 s), then back to the full axes ...")
-win["wave"].set(y_start=0.5, y_len=0.5)     # amplitude axis: the upper half
-win["spect"].set(y_start=0.2, y_len=0.35)   # frequency axis: a low-mid band
-time.sleep(3.0)
-win["wave"].set(y_len=0.0)                  # <= 0 resets to the full axis
-win["spect"].set(y_len=0.0)
-
-# %% [markdown]
-# ## Plain-script run
-# Cell-by-cell keeps the window open under your hands; as a script this block
-# services the chooser's events for a while, then tears everything down.
-
-# %%
-def teardown():
-    gui.close(win)
+if __name__ == "__main__" and not hasattr(sys, "ps1"):
+    curved.wait()
     session.close()
-    # The host writes a sibling peaks cache next to the mapped file; sweep the
-    # whole temp dir.
-    for name in os.listdir(_tmp):
-        os.remove(os.path.join(_tmp, name))
-    os.rmdir(_tmp)
-
-
-if __name__ == "__main__":
-    try:
-        # No deadline: the axes are here to be navigated, so the run ends
-        # when you close the window. The gestures arrive on the host's own
-        # event loop, so this only holds the main thread.
-        win.wait()
-        teardown()
-    except (OSError, RuntimeError, ConnectionError) as e:
-        sys.exit(str(e))
+else:
+    print("up - close the windows, or session.close() to end")

@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>clausters: monitors</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <!--
+      The web twin of clients/python/examples/views/monitors.py, call for call.
+
+      Build the package (./build.sh), serve clients/web and open
+      /examples/views/monitors.html.
+    -->
+    <script type="module">
+      import { AddAction, Bus, Group, Session, Synth, SynthDef } from "../../dist/index.js";
+      import { control, in_, out, sine } from "../../dist/defs/index.js";
+      import { clipCount, outCtl, truePeak } from "../../dist/defs/ugens/index.js";
+      import { meter, nodetree, scope, view } from "../../dist/gui/index.js";
+      import { cell, page, stage, wait } from "../cells.js";
+
+      page("Monitors: the levels of a server, its control buses and its nodes", `
+      <p>What a server is doing, in windows that ask it nothing and read its memory:</p>
+      <ul>
+      <li>meters in decibels, with the peak held, a lamp for what clipped and the peak between
+      the samples;</li>
+      <li>a control bus as a level and as a trace;</li>
+      <li>the tree of its nodes, with their controls.</li>
+      </ul>`);
+
+      let session = null;
+
+      cell("Levels", `
+      <p>A meter falls slower than the sound does and holds its peak a while. The lamp is a
+      count of the samples past full scale, kept on a control bus by a synth after the others,
+      and a click on the meter turns it off. The last one reads the peak the signal has between
+      its samples, which another synth finds.</p>`,
+      async () => {
+        session = (await Session.embed()).activate();
+        await session.gui();
+
+        const freq = control("freq", 440.0);
+        await new SynthDef("monitors_tone", out(0, [sine(freq).mul(control("gain", 0.03)),
+          sine(freq.mul(1.5)).mul(control("gain", 0.03))])).send();
+        await new SynthDef("monitors_overs", outCtl(control("out", 0.0), clipCount(in_(0))),
+          outCtl(control("out", 0.0).add(1.0), clipCount(in_(1)))).send();
+        await new SynthDef("monitors_peaks", outCtl(control("out", 0.0), truePeak(in_(0))),
+          outCtl(control("out", 0.0).add(1.0), truePeak(in_(1)))).send();
+        await session.server.sync();
+
+        const tone = new Synth("monitors_tone");
+        const overs = Bus.control(2);
+        const peaks = Bus.control(2);
+        new Synth("monitors_overs", { out: overs.index }, { action: AddAction.TAIL });
+        new Synth("monitors_peaks", { out: peaks.index }, { action: AddAction.TAIL });
+
+        await view({ title: "Levels", w: 560, h: 420, layout: "row" },
+          meter(0, { channels: 2, w: 120.0, label: "as it comes" }),
+          meter(0, { channels: 2, bits: 24, ruler: "right", clip: overs.index, w: 120.0,
+            label: "of 24 bits" }),
+          meter(0, { channels: 2, ruler: false, readout: false, clip: overs.index, w: 120.0,
+            label: "bare" }),
+          meter(peaks.index, { rate: "control", channels: 2, scale: "db", peak: "true", w: 120.0,
+            label: "true peak" }),
+        ).open(stage(560, 420));
+        for (const gain of [0.3, 0.7, 1.2]) {
+          tone.set({ gain });
+          await wait(0.05);
+          tone.set({ gain: 0.03 });
+          await wait(0.5);
+        }
+      });
+
+      cell("A control bus", `
+      <p>It has one value, which a program or a synth writes. At the <code>control</code> rate
+      the meter and the scope take the range it moves in.</p>`,
+      async () => {
+        const slow = Bus.control();
+        await view({ title: "A control bus", w: 560, h: 260, layout: "row" },
+          meter(slow.index, { rate: "control", min: -1.0, max: 1.0, w: 80.0, label: "now" }),
+          scope(slow.index, { rate: "control", min: -1.0, max: 1.0, label: "before" }),
+        ).open(stage(560, 260));
+        for (let step = 0; step < 60; step++) {
+          slow.set(Math.sin(step * 0.15));
+          await wait(0.03);
+        }
+      });
+
+      cell("The node tree", `
+      <p>The groups and synths of the server, in the order they run, with their controls as they
+      are set. It follows what any program does to it.</p>`,
+      async () => {
+        const group = new Group();
+        await view({ title: "The node tree", w: 420, h: 420 }, nodetree({ group: 0, controls: true }))
+          .open(stage(420, 420));
+        await new SynthDef("monitors_beep",
+          out(0, sine(control("freq", 440.0)).mul(control("amp", 0.05)))).send();
+        await session.server.sync();
+        const first = new Synth("monitors_beep", {}, { target: group.id, action: AddAction.TAIL });
+        const second = new Synth("monitors_beep", { freq: 660.0 },
+          { target: group.id, action: AddAction.TAIL });
+        await wait(0.5);
+        first.set({ freq: 550.0 });
+        second.free();
+      });
+    </script>
+  </body>
+</html>

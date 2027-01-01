@@ -228,7 +228,7 @@ that same commit:
   `scripts/gate.sh workers` on ARM, macOS and Windows, the DSP workers' suite
   many times over and then what waking them takes, printed and not judged. A
   port adds its checks there, each a script of the repository.
-- **example pairs** — *not a CI job*: `scripts/audit-example-pairs.py`, which
+- **example pairs** — a step of the `python` job: `scripts/audit-example-pairs.py`, which
   reads a Python example and its page twin and compares the **ordered sequence
   of calls** each makes on the client surface. The non-divergence rule says the
   two are one example in two languages; this is the only thing that checks it,

@@ -147,10 +147,10 @@ async function run(path) {
     try {
         // the picture once it is still: a window draws its samples as they are read
         let { data } = await tab.send("Page.captureScreenshot", { format: "png" });
-        for (let i = 0; i < 8; i++) {
+        for (let i = 0, same = 0; i < 9 && same < 2; i++) {
             await sleep(1000);
             const next = (await tab.send("Page.captureScreenshot", { format: "png" })).data;
-            if (next === data) break;
+            same = next === data ? same + 1 : 0;
             data = next;
         }
         writeFileSync(join(out, `${name}.png`), Buffer.from(data, "base64"));

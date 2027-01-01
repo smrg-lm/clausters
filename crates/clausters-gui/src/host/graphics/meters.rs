@@ -1309,7 +1309,7 @@ mod tests {
     /// of them -- a second count of the *channels* shadowed that here, so an
     /// overlaid scope drew both traces into row 0 of two, leaving the bottom
     /// half of the body empty with the value ruler squeezed into the top.
-    /// Found by eye on `views/loudness`, the first example to overlay a scope.
+    /// Found by eye on the first example to overlay a scope.
     #[test]
     fn an_overlaid_live_trace_fills_its_lane() {
         use super::*;

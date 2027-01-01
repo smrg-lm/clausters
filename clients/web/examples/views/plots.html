@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>clausters: plots</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <!--
+      The web twin of clients/python/examples/views/plots.py, call for call.
+
+      Build the package (./build.sh), serve clients/web and open
+      /examples/views/plots.html.
+    -->
+    <script type="module">
+      import { Session, plot, render } from "../../dist/index.js";
+      import { DoneAction, Env, GraphDef, SynthDef, control, envGen, out, sine } from "../../dist/defs/index.js";
+      import { plot as plotElement, source, view } from "../../dist/gui/index.js";
+      import { EventSequence, pwhite } from "../../dist/seq/index.js";
+      import { cell, page, stage } from "../cells.js";
+
+      page("Plots: looking at a def, an envelope, a pattern or notes", `
+      <p><code>plot</code> opens a window on whatever it is given, and is also an element of a
+      view:</p>
+      <ul>
+      <li>a def rendered offline, and the spectrum of a graph of them;</li>
+      <li>an envelope, and a pattern as the values it gives;</li>
+      <li>a sequence of notes, as a roll and as a page;</li>
+      <li>samples of the program in a plot of a view, beside another.</li>
+      </ul>
+      <p><a href="scopes.html">scopes</a> looks at what sounds now and <a
+      href="waveforms.html">waveforms</a> at a take.</p>`, { isolated: true });
+
+      cell("What a def sounds like", `
+      <p>A def is rendered offline, with no server, and its signal drawn. <code>view</code> and
+      the scale of an axis are properties of the window, changed while it is open. A
+      <code>GraphDef</code> is sent nowhere either: <code>defs</code> has the ones it names.</p>`,
+      async () => {
+        const session = (await Session.embed()).activate();
+        await session.gui();
+
+        const env = envGen(Env.perc(0.01, 0.4), { doneAction: DoneAction.FREE_SELF });
+        const tone = sine(control("freq", 660.0)).mul(env).mul(0.4);
+        const ping = new SynthDef("ping", out(0, [tone, tone]));
+        await plot(ping, { dur: 0.6, channels: 2, element: stage(720, 360) });
+
+        const chain = new GraphDef("ping_chain");
+        chain.add("ping", { freq: 880.0 });
+        const spectrum = await plot(chain, { defs: [ping], dur: 0.6, channels: 2, view: "spectrum",
+          freqScale: "log", element: stage(720, 360) });
+        spectrum.set({ freqScale: "mel" });
+      });
+
+      cell("Values", `
+      <p>An envelope is the curve its UGen plays. A pattern, a list or a generator is values
+      over their index, as many as <code>n</code> says; the axis fits them until it is given an
+      end, and <code>"auto"</code> fits it again.</p>`,
+      async () => {
+        const curve = await plot(Env.adsr(0.05, 0.2, 0.6, 0.4), { element: stage(720, 240) });
+        curve.set({ min: -1.0 });
+
+        const values = await plot(pwhite(40.0, 4700.0), { n: 100_000, element: stage(720, 240) });
+        values.set({ min: -4700.0 });
+        values.set({ min: "auto" });
+      });
+
+      cell("Notes", `
+      <p>An <code>EventSequence</code> is drawn as a roll that is not edited, or engraved.</p>`,
+      async () => {
+        const melody = EventSequence.fromRows([72, 74, 76, 77, 79, 77, 76, 74, 72].map((note) => [note, 0.5]));
+        await plot(melody, { element: stage(720, 360) });
+        await plot(melody, { view: "score", element: stage(720, 360) });
+      });
+
+      cell("In a view", `
+      <p>The element takes its samples from a <code>source</code>, which every element given it
+      follows: given others, all of them draw those.</p>`,
+      async () => {
+        const take = await render(sine(660.0).mul(sine(3.0)).mul(0.5), { dur: 0.5, channels: 1 });
+        const samples = source(take.samples);
+        await view({ title: "Two plots of one source", w: 720, h: 360, layout: "row" },
+          plotElement({ data: samples, min: -1.0, max: 1.0, label: "the signal" }),
+          plotElement({ data: samples, view: "spectrum", sampleRate: take.sampleRate, label: "its spectrum" }),
+        ).open(stage(720, 360));
+        samples.set((await render(sine(1320.0).mul(sine(6.0)).mul(0.5), { dur: 0.5, channels: 1 })).samples);
+      });
+    </script>
+  </body>
+</html>

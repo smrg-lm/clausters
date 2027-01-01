@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>clausters: measures</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <!--
+      The web twin of clients/python/examples/views/measures.py, call for call.
+
+      Build the package (./build.sh), serve clients/web and open
+      /examples/views/measures.html.
+    -->
+    <script type="module">
+      import { Buffer, Session, Synth, SynthDef, data } from "../../dist/index.js";
+      import { control, out, sine } from "../../dist/defs/index.js";
+      import { panel, scope, slider, spectrogram, view, waveform } from "../../dist/gui/index.js";
+      import { cell, log, page, stage, wait } from "../cells.js";
+
+      page("Measures: what a view can draw of a signal besides its samples", `
+      <ul>
+      <li>layers, several pictures in one view;</li>
+      <li>loudness as the ear has it, over a take and over a bus;</li>
+      <li>the peak a signal has between its samples.</li>
+      </ul>`);
+
+      let session = null;
+
+      cell("Layers", `
+      <p>A view of a signal is a list of pictures, the first at the back: each with how much it
+      shows, and whether it is read on the axis or fills the box. One layer has the axis, and
+      the ruler is its own, so a list where two ask for it is refused and the view keeps what it
+      had.</p>`,
+      async () => {
+        session = (await Session.embed()).activate();
+        await session.gui();
+
+        const RATE = 16_000;
+        const sweep = Float32Array.from({ length: 4 * RATE }, (_, i) =>
+          (i < 2 * RATE ? 0.9 : 0.25) * Math.sin(4000.0 * (Math.exp(i / RATE / 2.0) - 1.0)));
+        const take = await Buffer.fromSamples(sweep, 1);
+        const shown = { spectrogram: 1.0, peak: 0.7, rms: 0.5 };
+
+        /**
+         * The pictures, back to front, with the axis to the one at the back.
+         * @returns {import("../../dist/gui/index.js").SignalLayer[]}
+         */
+        function layers() {
+          return Object.entries(shown).map(([name, alpha]) => ({
+            draw: name, alpha, visible: alpha > 0.0, y: name === "spectrogram" ? "axis" : "box" }));
+        }
+
+        const stacked = await view({ title: "Layers", w: 800, h: 420, layout: "col" },
+          spectrogram({ buffer: take.bufnum, sampleRate: RATE, name: "stack", layers: layers(),
+            windowSize: 512, freqScale: "linear", weight: 1.0 }),
+          panel({ layout: "row", h: 56.0 },
+            ...Object.entries(shown).map(([name, value]) => slider({ name, label: name, value }))),
+        ).open(stage(800, 420));
+
+        // One picture, more or less of it.
+        function fade(name, alpha) {
+          shown[name] = alpha;
+          stacked.widget("stack").set({ layers: layers() });
+        }
+
+        stacked.widget("spectrogram").onEvent((alpha) => fade("spectrogram", alpha));
+        stacked.widget("peak").onEvent((alpha) => fade("peak", alpha));
+        stacked.widget("rms").onEvent((alpha) => fade("rms", alpha));
+        stacked.widget("peak").set({ value: 0.4 });
+        fade("peak", 0.4);
+        stacked.widget("stack").set({ layers: ["spectrogram", "peak"] });
+      });
+
+      cell("Loudness", `
+      <p>The same tone at two levels, and the curve of how loud it is, in LUFS: over the last
+      400 ms with <code>momentary</code>, over three seconds with <code>short</code>.
+      <code>loudnessStats</code> writes the numbers of the take, or of the selection. A scope
+      draws the same measure of what sounds now.</p>`,
+      async () => {
+        const SLOW = 8_000;
+        const [quiet, loud] = [-30.0, -17.0].map((db) => 10 ** (db / 20));
+        const steps = Float32Array.from({ length: 6 * SLOW }, (_, i) =>
+          (i < 3 * SLOW ? quiet : loud) * Math.sin(2 * Math.PI * 1000.0 * i / SLOW));
+        const tone = await Buffer.fromSamples(steps, 1);
+        const breath = sine(control("freq", 440.0)).mul(sine(0.5).mul(0.1).add(0.12));
+        await new SynthDef("measures_breath", out(0, [breath, breath])).send();
+        await session.server.sync();
+
+        await view({ title: "Loudness", w: 800, h: 420, layout: "col" },
+          waveform({ buffer: tone.bufnum, sampleRate: SLOW, measure: "peak momentary", overlay: true, loudnessStats: true, label: "a take" }),
+          scope(0, { channels: 2, measure: "peak momentary", windowMs: 80.0, overlay: true, label: "a bus" }),
+        ).open(stage(800, 420));
+        const breathing = new Synth("measures_breath");
+        await wait(2.0);
+        breathing.free();
+      });
+
+      cell("Between the samples", `
+      <p>A tone at a quarter of the sample rate can have all its samples at full scale and its
+      crests past it, where what plays it clips. With <code>signal</code> among its measures,
+      and close enough to see the samples, the view draws the curve through them and marks where
+      it goes over; <code>data.truePeak</code> is the number.</p>`,
+      async () => {
+        const over = Float32Array.from({ length: 240 }, (_, i) => Math.floor(i / 2) % 2 === 0 ? 1.0 : -1.0);
+        const clean = over.map((value) => value * 0.5);
+
+        // A level from 0 to 1, in decibels.
+        function decibels(value) {
+          return Number((20 * Math.log10(value)).toFixed(2));
+        }
+
+        for (const [name, samples] of /** @type {const} */ ([["over", over], ["clean", clean]])) {
+          log(name, decibels(data.channelStats(samples, 1, 0)[0]), decibels(data.truePeak(samples, 1, 0)));
+        }
+        const crests = await view({ title: "Between the samples", w: 800, h: 360, layout: "col" },
+          waveform({ data: over, name: "over", measure: "peak signal", label: "at full scale" }),
+          waveform({ data: clean, name: "clean", measure: "peak signal", label: "6 dB under it" }),
+        ).open(stage(800, 360));
+        crests.widget("over").set({ viewStart: 100.0, viewLen: 24.0 });
+        crests.widget("clean").set({ viewStart: 100.0, viewLen: 24.0 });
+      });
+    </script>
+  </body>
+</html>

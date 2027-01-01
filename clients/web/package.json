@@ -138,6 +138,7 @@
   ],
   "scripts": {
     "check": "tsc",
+    "check:examples": "node tools/check-examples.mjs",
     "lint": "biome lint --error-on-warnings .",
     "build": "tsc -p tsconfig.build.json",
     "test": "node --test --test-concurrency=1 'tests/*.test.ts'",

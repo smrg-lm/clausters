@@ -218,6 +218,11 @@ jobs:
       # full staged package (build_native) would be a job of its own.
       - name: The smokes
         run: ./scripts/smoke-web.sh
+      # The scripts of the example pages, which no compiler reads, against the
+      # package just built. The baseline is zero.
+      - name: The example pages' calls
+        working-directory: clients/web
+        run: npm run check:examples
       # The code editor as a page: its application built for wasm32 with its
       # glue, and the page around it (crates/clausters-editor/page).
       - name: The editor's page
@@ -285,6 +290,10 @@ jobs:
       - name: pyright
         working-directory: clients/python
         run: npx --yes pyright@1.1.414
+      # A script and its page are one example in two languages: the calls each
+      # makes, in order, against docs/example-parity.md.
+      - name: example pairs
+        run: python scripts/audit-example-pairs.py
       # Diagnostic for the intermittent Faust SIGILL (see docs/decisions.md):
       # capture the trapping instruction the next time it fires, so the cause
       # stops being guessed at.

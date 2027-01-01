@@ -312,7 +312,8 @@ on trust, so that is where drift accumulates:
   (`docs/contributing.md`, "Running every example"). Run the ones a change
   touches, by their path; the server's own `examples/` are run by hand.
   `clients/web/tools/check-examples.mjs` type-checks the pages' scripts, which
-  no compiler reads. **After changing
+  no compiler reads, and `scripts/audit-example-pairs.py` reads a script
+  against its page; CI runs these two. **After changing
   any Python signature, also run `npx pyright` in `clients/python`** (nothing
   vendors it; npm's cache is the install) — its
   `pyrightconfig.json` turns every rule off but the five that catch exactly

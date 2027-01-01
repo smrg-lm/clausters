@@ -5,10 +5,25 @@ description: How to write a Clausters example — which of the three directories
 
 # Writing a Clausters example
 
-The examples are the **manual-test surface** — there is no separate smoke
-checklist, so an example that exercises new behavior *is* the test, and nothing
-in CI runs any of them. That makes two things true at once: an example must
-actually run, and it must read like something the reader would have written.
+The examples are the **manual-test surface**: there is no separate smoke
+checklist, so an example that exercises new behavior *is* the test. Each one of
+the clients' is read two ways, and is written for both: **by hand**, a cell at a
+time in `clausters-editor` or a button at a time in a page, and **whole**, by
+the two runners that run them all with no window and keep what each one drew
+(below, "Before you call it done"). So everything it shows happens in a whole
+run, with no hand in it, and nothing waits behind a button that only a person
+would press.
+
+## One file for a subject, not for a feature
+
+A directory is a category and a file is a subject of it: what somebody opens it
+to learn about (how a take is drawn, what a ruler counts in, how a control is
+bound), in a few titled parts that each show one thing. **A new feature goes
+into the file of its subject**, as a part or as a line of one; a file is added
+only for a subject none of them has. An example of one widget, one option or one
+fix is the form to avoid: a reader has to open ten to learn what one would say.
+Read the directory before adding to it, and delete what the change makes
+obsolete in the same commit.
 
 ## The rule: an example is written in its package's idiom
 
@@ -48,31 +63,33 @@ reader still wants to build the def in one cell, change it, and re-render in the
 next without re-running the file. There is no "it only produces a file"
 exception — if it lives under `clients/python/examples/`, it is a notebook.
 
+Each part is a `# %% [markdown]` cell that begins with its title (`# ## Files`)
+and says in a few lines what the part shows, and then its code. The first cell
+of code is the imports and the session, `Session.live().activate()` and
+`session.gui()` where windows are opened. A part may use what an earlier one
+made and never what a later one will.
+
 The cells pair with the **dual-mode guard** as the last cell, so the same file
 is both a script and a REPL session:
 
 ```python
 # %%
 if __name__ == "__main__" and not hasattr(sys, "ps1"):
-    try:
-        run(30.0)
-    finally:
-        session.close()
+    takes.wait()
+    session.close()
 else:
-    print("up - run(10) to drive it, session.close() to end")
+    print("up - session.close() ends it")
 ```
 
-`hasattr(sys, "ps1")` is the interactive-interpreter test: run as a script it
-drives itself and tears down; imported into a REPL it leaves the objects live
-and tells you what to call. For an example that just renders and stops, the
-guard is smaller — the render call and the teardown inside it, the `else`
-naming what to call by hand.
+`hasattr(sys, "ps1")` is the interactive-interpreter test: run as a script the
+file waits and tears down; stepped through, it leaves the objects live and says
+what to call. What sounds and ends has played by then, in its own cell, and an
+offline example has only the teardown there.
 
 **An example that exists to be looked at ends when the person looking at it
-says so.** The `run(30.0)` above is the shape for something that *finishes* — a
-render, a sequence that plays out. A GUI example is the manual test surface for
-whatever it draws, so a script run holds until the **window** is closed. A
-window that times out ends the test before the reader has finished reading it,
+says so.** A GUI example is the manual test surface for whatever it draws, so a
+script run holds until the **window** is closed, with one wait at the end of the
+file and none before it. A window that times out ends the test before the reader has finished reading it,
 which is the one failure a by-eye check cannot recover from.
 
 **Holding the window open is one call, and a notebook makes none.** Opening a
@@ -94,20 +111,21 @@ So a cell takes no `seconds` argument, but where it genuinely wants a bounded
 hold. Work that repeats in time — an animation, a periodic
 read-out, a timed sequence of `set` calls — goes on the **application clock**
 (`gui.clock.sched`, which reschedules a function by the number it returns), not
-into a `while` loop with a stopwatch in it. `views/linked.py` and `panels/style.py`
-are the shape.
-
-A few older examples end with plain top-level teardown and no guard
-(`verbs.py`, `scoping.py`). That is the earlier form, not a second idiom: the
-guard is what keeps the file from tearing itself down under the reader's feet
-when it is imported.
+into a `while` loop with a stopwatch in it. A short run of `set` calls that the
+part exists to show is a bounded loop in its cell, and it ends.
 
 ### The web client's examples are pages, and its generators are node scripts
 
 An `.html` the reader opens — that is the form, and it stays the form for
-anything a page can do. The header comment carries what a module docstring
-would. Remember `dist/` is git-ignored: `./build.sh` from `clients/web` before
-the page will load anything.
+anything a page can do. `examples/cells.js` is what makes it cells:
+`page(title, prose)` writes the page and its "run all", `cell(title, prose,
+code)` a part with its own run button and its code to read, `stage(w, h)` the
+box a window of the part is drawn in, and `log` and `wait` the rest. The prose
+is the Python example's, part by part. A signal or a handle that several cells
+use is declared in the page's own state above them, nothing is awaited outside a
+cell, and a page that opens an application says `{ isolated: true }`, since an
+application runs over shared memory. Remember `dist/` is git-ignored:
+`./build.sh` from `clients/web` before the page will load anything.
 
 The exception is **authoring**, and it is a real one rather than a
 convenience: writing a bundle is not something a page does, because a bundle is
@@ -208,9 +226,8 @@ reason and its verdict (`idiom`, `n/a`, `gap`) — and a difference you cannot
 write a reason for is the defect the audit exists to find. Never quiet one by
 declaring it; the tables are decisions, not an ignore list.
 
-The audit is not a CI job and it does not run either example — it reads them, so
-it is no substitute for running the pair. `docs/contributing.md` lists it with
-the other checks a person runs by hand.
+The audit runs neither example, it reads them, so it is no substitute for
+running the pair.
 
 ## The idiom rules
 
@@ -227,7 +244,7 @@ These are what a generated example gets wrong, every time.
    `time.sleep(gap)` is hand-rolled scheduling on the main thread: no logical
    time, no timetags, and a `TempoClock` sitting there doing nothing. Where
    `time.sleep` *is* right: the main thread waiting while the clock thread
-   plays, between actions (`timeline.py`). Inside a routine it is a
+   plays, between actions. Inside a routine it is a
    defect — the routine runs *on* the clock thread and would freeze the
    timeline.
 3. **Show both ends of a client/server feature.** If a server-side action has a
@@ -329,11 +346,20 @@ family; a topic page may point at *one* example that shows what it explains.
 
 ## Before you call it done
 
-- **Run it.** Nothing in CI does. A signature change breaks examples at a call
-  site no build ever reaches.
-- **Audit the pair** if the example has a twin:
-  `scripts/audit-example-pairs.py <pair>`. Nothing in CI does that either, and a
-  port that drifted stops testing what its other half tests.
+- **Run it whole**, with no window on the screen and no sound:
+
+  ```sh
+  .venv/bin/python scripts/run-examples.py views/rulers.py   # or a folder, or all
+  cd clients/web && node tools/run-examples.mjs views/rulers.html
+  ```
+
+  Each says which ran to their end, and keeps the log and a picture of every
+  window the run had open (`target/examples/`, and `examples/out/look/` for a
+  script). **Look at the pictures**: an empty view ends as well as a full one.
+- **Type-check the page**: `node tools/check-examples.mjs <folder>` in
+  `clients/web`, since no build reads a page's script.
+- **Audit the pair**: `scripts/audit-example-pairs.py <pair>`. A port that
+  drifted stops testing what its other half tests.
 - **Refresh the binaries first** for anything launched through Python
   (`scripts/refresh-bin.sh` with an editable client; for a full install see
   [[clausters-python]], "Testing through the launcher"): the copy inside the
