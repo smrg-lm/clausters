@@ -869,3 +869,15 @@ device's name, its rate, its period, its loss and its return are cpal's work on
 every platform, and a second backend for one desktop would be a copy of that to
 keep in step. The ports are the ones the server or the applications have, and
 they are there from the start.
+
+## An application's engine is opened as the server's program opens its own (2027-01-01)
+
+**Context.** The editors hold an engine in their own process. It was built with the audio backend alone, without `rtprio` and without `pipewire`, so its audio thread and its workers were ordinary threads. With every core busy, a multitrack of 24 stereo tracks came late in 323 blocks of 4500, and the applications are used beside other programs.
+
+**What was wrong is a design error, not a missing flag.** The scheduling was arranged by the device's start, but its guard and its report by the server's program, so an engine opened anywhere else had to remember them. `backend::start` now does all of it: it arms the SIGXCPU guard (`adopt_sigxcpu_guard`, which leaves a handler the process already has), arranges the threads and says what the callback got.
+
+**Why PipeWire comes with it.** cpal refuses a real-time thread to an ALSA device another program answers for, since such a device may block on that program. On a PipeWire desktop that is every default device, so the priority alone changes nothing there. Promoting the thread ourselves would undo a refusal that has a reason.
+
+**What it costs.** The host and the code editor link `libpipewire`, as the server does. cpal's PipeWire host needs 0.3.53, which Ubuntu 22.04 does not have, so the editor's wheel is built on Ubuntu 24.04, where the client's already was.
+
+**What it gives.** The same session on the same machine, every core busy: no late block of 4500.

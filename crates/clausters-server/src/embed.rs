@@ -718,11 +718,6 @@ impl Clausters {
         use crate::osc::server::OscServer;
 
         let segment = Segment::in_memory();
-        // The audio callback runs under RTKit's RLIMIT_RTTIME watchdog here
-        // too; arm the SIGXCPU guard unless the host process already decided
-        // what that signal does.
-        #[cfg(feature = "rtprio")]
-        crate::server::rt::adopt_sigxcpu_guard();
         // Embedded hosts follow the device's default rate and take the
         // machine's default devices under whatever name the audio graph gives
         // them: naming ports is a deployment choice, and this one is inside

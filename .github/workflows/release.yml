@@ -258,13 +258,14 @@ jobs:
       - uses: pypa/gh-action-pypi-publish@release/v1
 
   build-editor:
-    name: clausters-editor wheel (manylinux_2_35)
-    # No event guard, as `build` has none. Built on the oldest Ubuntu the
-    # runners offer: the wheel's tag is the build machine's glibc, so a wheel
-    # built here runs on every distribution since. It carries libverovio,
+    name: clausters-editor wheel (manylinux_2_39)
+    # No event guard, as `build` has none. Built on the system the client's
+    # wheel is, which is the oldest whose PipeWire the audio device is opened
+    # through: the wheel's tag is the build machine's glibc, so a wheel built
+    # here runs on every distribution since. It carries libverovio,
     # staged from the prefix the composite restores or builds.
     needs: verify
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
@@ -275,7 +276,7 @@ jobs:
       - name: System deps
         run: |
           sudo apt-get update
-          sudo apt-get install -y pkg-config libasound2-dev libdbus-1-dev libx11-dev clang
+          sudo apt-get install -y pkg-config libasound2-dev libpipewire-0.3-dev libdbus-1-dev libx11-dev clang
       - uses: ./.github/actions/verovio
         with:
           prefix: ${{ env.VEROVIO_PREFIX }}

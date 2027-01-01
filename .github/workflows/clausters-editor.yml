@@ -83,9 +83,9 @@ jobs:
   # restored or built by the composite the client's jobs use. Kept as an
   # artifact; publishing it is a release step.
   wheel:
-    name: Python wheel (manylinux_2_35)
+    name: Python wheel (manylinux_2_39)
     if: github.event_name != 'schedule'
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     env:
       VEROVIO_PREFIX: /home/runner/.local
     steps:
@@ -97,7 +97,7 @@ jobs:
       - name: System deps
         run: |
           sudo apt-get update
-          sudo apt-get install -y pkg-config libasound2-dev libdbus-1-dev libx11-dev clang
+          sudo apt-get install -y pkg-config libasound2-dev libpipewire-0.3-dev libdbus-1-dev libx11-dev clang
       - uses: ./.github/actions/verovio
         with:
           prefix: ${{ env.VEROVIO_PREFIX }}

@@ -13,6 +13,10 @@ faust = ["clausters/faust"]
 # The audio device: without it the engine is driven by hand, block by block,
 # which is what the tests do.
 realtime = ["clausters/realtime"]
+# The machine's device as the server's program opens it: PipeWire where it
+# runs, and the threads that compute the audio at real-time priority.
+pipewire = ["realtime", "clausters/pipewire"]
+rtprio = ["realtime", "clausters/rtprio"]
 # Native plugins (Linux), passed through to the engine: off by default, as
 # the server's, and each with the matching helper beside the binary
 # (BUILD.md, "plugin-clap").

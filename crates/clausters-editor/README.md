@@ -114,8 +114,8 @@ Linux, the process that hosts the plugins (`clausters-plugin-host`, beside the
 binary, which is built with `plugin-clap` and `plugin-vst3`) and libverovio
 with its data (`_libs/`, which the binary's run path names);
 its version is the workspace's. The Linux tag is the build machine's glibc
-(`manylinux_X_Y`), so the published wheel is built on the oldest Ubuntu CI
-offers.
+(`manylinux_X_Y`), so the published wheel is built on the system the client's
+is, the oldest whose PipeWire the engine opens the audio device through.
 
 ### A test installation
 

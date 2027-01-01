@@ -645,9 +645,6 @@ fn realtime_main(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         ..Default::default()
     };
     let (backend, mut handle) = clausters::server::backend::start(&opening)?;
-    // Log the scheduling the callback actually got once it has run.
-    #[cfg(feature = "rtprio")]
-    clausters::server::rt::spawn_diag_report();
     // a host that could not honor the rate asked for runs at the device's own
     if let Some(asked) = sample_rate
         && asked as f32 != backend.sample_rate

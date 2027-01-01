@@ -24,8 +24,8 @@
 //!   between cycles -- makes the kernel raise SIGXCPU, which by default kills
 //!   the process with a core dump. [`install_sigxcpu_guard`] replaces that
 //!   with a demotion of the audio thread back to SCHED_OTHER: the audio
-//!   degrades, the server survives. An embedded server arms it through
-//!   [`adopt_sigxcpu_guard`], which leaves a disposition the host process
+//!   degrades, the server survives. The device's own start arms it, in
+//!   whatever program it is, through [`adopt_sigxcpu_guard`], which leaves a disposition the host process
 //!   chose in place.
 //!
 //! Linux only; every entry point is a documented no-op elsewhere. The CPU
@@ -188,6 +188,8 @@ fn core_group(command: libc::c_int, tid: i32) -> bool {
 /// deadline to keep and takes no core from anybody.
 #[cfg(target_os = "linux")]
 pub fn arrange(workers: &[DspThread]) {
+    // the stream about to be opened says its own
+    POLICY.store(-1, Ordering::Relaxed);
     let refused = workers.iter().find_map(|w| w.promote().err());
     if !workers.is_empty() {
         lift_rttime();
@@ -547,8 +549,8 @@ pub fn lift_rttime() {}
 /// handler instead demotes the audio thread back to SCHED_OTHER -- the audio
 /// degrades, the server survives (a restart re-promotes it). Call once at
 /// boot, before the audio stream exists. A signal disposition is
-/// process-global, so the server binary installs it unconditionally and an
-/// embedded server goes through [`adopt_sigxcpu_guard`] instead.
+/// process-global, so only the server binary installs it unconditionally; the
+/// device's own start goes through [`adopt_sigxcpu_guard`].
 #[cfg(target_os = "linux")]
 pub fn install_sigxcpu_guard() {
     // SAFETY: replacing the disposition of a signal only RTKit's watchdog
@@ -565,9 +567,10 @@ pub fn install_sigxcpu_guard() {
 #[cfg(not(target_os = "linux"))]
 pub fn install_sigxcpu_guard() {}
 
-/// The embedded server's form of [`install_sigxcpu_guard`]: installs the
-/// guard only while SIGXCPU still has its default disposition. The process
-/// belongs to whoever embeds the server, so a handler it set (or an
+/// [`install_sigxcpu_guard`] for a process that may be somebody else's, which
+/// the device's own start calls: installs the guard only while SIGXCPU still
+/// has its default disposition. The process belongs to whoever embeds the
+/// server, or to the application that holds the engine, so a handler it set (or an
 /// explicit ignore) is left alone; what is replaced is only the default,
 /// which would kill that process with a core dump.
 #[cfg(target_os = "linux")]
@@ -618,7 +621,7 @@ audio threads demoted to SCHED_OTHER, expect glitches until restart\n";
     }
 }
 
-/// Logs, a moment after boot, the scheduling the audio callback thread
+/// Logs, a moment after a stream opens, the scheduling the audio callback thread
 /// **actually** got (the callback publishes it after cpal's real-time
 /// promotion attempt) -- the way to verify the server's real-time permissions:
 /// SCHED_FIFO/SCHED_RR is healthy, SCHED_OTHER means the promotion failed and

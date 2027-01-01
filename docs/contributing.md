@@ -314,8 +314,8 @@ that same commit:
   `clients/python` would not contain. The wheel carries the client's book as
   Markdown, so its build needs `pydoc-markdown` for the API pages.
 - **clausters-editor rides the same tag and the same version.** The `v*` tag
-  also builds the editor's wheel (on Ubuntu 22.04, so its manylinux tag is an
-  old glibc; libverovio staged in it) and uploads it after the client's; the
+  also builds the editor's wheel (on the client's own Ubuntu, the oldest whose
+  PipeWire it can link; libverovio staged in it) and uploads it after the client's; the
   editor is a crate of the workspace and takes its version, so every release
   publishes it, and a repeated run skips the version PyPI already has. Its PyPI project, `clausters-editor`, needs the same
   trusted publisher as `clausters` (workflow `release.yml`, environment

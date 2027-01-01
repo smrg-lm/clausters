@@ -468,6 +468,10 @@ pub fn start(
             after: opening.after.clone(),
         });
         engine.set_dispatch(Dispatch::Deadline);
+        // Real-time scheduling comes with a watchdog, so its guard is armed
+        // before any thread is promoted, whoever's program this is.
+        #[cfg(feature = "rtprio")]
+        crate::server::rt::adopt_sigxcpu_guard();
         #[cfg(all(feature = "rtprio", target_os = "linux"))]
         crate::server::rt::arrange(&engine.workers().dsp_threads());
         #[cfg(all(feature = "rtprio", not(target_os = "linux")))]
@@ -522,6 +526,9 @@ pub fn start(
                     None => None,
                 };
                 wait_until_sounding(&handle);
+                // Says the scheduling the callback got, once it has run.
+                #[cfg(feature = "rtprio")]
+                crate::server::rt::spawn_diag_report();
                 return Ok((
                     AudioBackend {
                         sample_rate: rate as f32,

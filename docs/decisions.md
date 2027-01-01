@@ -41,6 +41,7 @@ quoted title lands here, on the link to the entry.
 - [The audio thread's core is the server's while it computes (2026-12-26)](decisions/engine.md#the-audio-threads-core-is-the-servers-while-it-computes-2026-12-26)
 - [The server's MIDI ports are fixed at boot, and no command makes one (2026-12-31)](decisions/engine.md#the-servers-midi-ports-are-fixed-at-boot-and-no-command-makes-one-2026-12-31)
 - [cpal keeps the audio devices, and an input and an output are two boxes (2026-12-31)](decisions/engine.md#cpal-keeps-the-audio-devices-and-an-input-and-an-output-are-two-boxes-2026-12-31)
+- [An application's engine is opened as the server's program opens its own (2027-01-01)](decisions/engine.md#an-applications-engine-is-opened-as-the-servers-program-opens-its-own-2027-01-01)
 
 ## [Time, clocks and transports](decisions/time.md)
 

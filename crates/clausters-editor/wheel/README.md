@@ -20,8 +20,9 @@ signatures and hover help come from it.
 The editor draws its window with the GPU, through the system's Vulkan, Metal
 or Direct3D driver (OpenGL where none of them is there), and carries
 everything else it draws with: its faces, its icons and the engraver of the
-score editor. On Linux it also needs the system's ALSA library
-(`libasound2`), which desktop distributions install.
+score editor. On Linux it also needs the system's audio libraries, ALSA's
+(`libasound2`) and PipeWire's (`libpipewire-0.3`), which desktop distributions
+install, and it runs on Ubuntu 24.04, Debian 13 or later.
 
 ## License
 
