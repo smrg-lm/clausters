@@ -38,6 +38,26 @@ type GraphBusAlloc = (
     Vec<(usize, usize)>,
 );
 
+/// **What each nested graph of an instance is called** in the tree: its def's
+/// name, and where several members are of one def which of them it is, from 0
+/// as a bus counts its channels.
+fn child_names(def: &GraphDefSpec, children: &[(usize, Planned)]) -> Vec<String> {
+    let of = |mi: usize| def.members[mi].def.as_str();
+    (children.iter().enumerate())
+        .map(|(at, (mi, _))| {
+            let same = |kids: &[(usize, Planned)]| {
+                kids.iter()
+                    .filter(|(other, _)| of(*other) == of(*mi))
+                    .count()
+            };
+            match same(children) {
+                1 => of(*mi).to_string(),
+                _ => format!("{}:{}", of(*mi), same(&children[..at])),
+            }
+        })
+        .collect()
+}
+
 impl CmdTranslator {
     /// The ids of a GraphDef instantiation, all or nothing: the group (auto
     /// when `id_arg` is -1, the client's otherwise) plus one per member. A
@@ -475,6 +495,13 @@ impl CmdTranslator {
         Ok(plan)
     }
 
+    /// Names a node this graph made, where it is a group and the name is a
+    /// legal one: a name is a way to read the tree, so one that cannot be
+    /// given is left out and refuses nothing.
+    fn born_named(&mut self, group: i32, name: &str) {
+        let _ = self.mirror.set_name(group, &name.replace('/', "-"));
+    }
+
     /// Builds a planned instantiation: the group, its members, its nested
     /// graphs, and the resolved surface. Infallible by construction -- every
     /// fallible step happened in [`CmdTranslator::plan_instance`] -- so an
@@ -530,10 +557,18 @@ impl CmdTranslator {
         }
         // The nested graphs, inside this group. Each registers itself, which is
         // what makes its surface reachable when this one's ports resolve.
+        let called = child_names(&def, &children);
         let mut child_of = HashMap::new();
-        for (mi, child) in children {
+        for ((mi, child), name) in children.into_iter().zip(called) {
             let id = self.build_plan(child, place.0, place.1, None, cmds);
             child_of.insert(mi, id);
+            if !alone {
+                self.born_named(id, &name);
+            }
+        }
+        // what a slot holds is the slot's, until a caller calls it otherwise
+        if let Some((_, name)) = slot {
+            self.born_named(group_id, &format!("{name}:{group_id}"));
         }
         // **The def's own order, whatever each member is**: the sort keeps the
         // order it finds among members on a cycle (an effect and its blend,

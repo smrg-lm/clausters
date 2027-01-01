@@ -224,6 +224,9 @@ impl Default for PlannedMaster {
 pub struct PlannedClip {
     /// The region this plays, which is the identity the editor knows it by.
     pub region: NodeId,
+    /// What it is called, for whoever reads the server's tree.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
     /// The slot of its track it is added to -- the source's width picks it,
     /// and a box of notes has one of its own (`mixer::VOICE_SLOT`).
     pub slot: String,
@@ -268,6 +271,10 @@ fn is_zero(n: &usize) -> bool {
 pub struct PlannedEffect {
     /// The effect, by its id in its chain.
     pub id: u64,
+    /// What it is called, for whoever reads the server's tree: its own def,
+    /// whatever graph fits it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
     /// **The def the slot holds**: the effect's own, or for one of another
     /// width than its bus the graph that fits it (`mixer::fitted_graph`,
     /// made by [`Plan::fit_effects`]).
@@ -385,6 +392,7 @@ pub fn planned_chain(chain: &[crate::multitrack::Effect], channels: usize) -> Ve
         .iter()
         .map(|effect| PlannedEffect {
             id: effect.id,
+            name: effect.def.clone(),
             def: effect.def.clone(),
             ports: ports_of(effect),
             defaults: BTreeMap::new(),
@@ -553,6 +561,10 @@ pub struct Plan {
     /// width: what the caller allocates and hands to both ends.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub buses: Vec<PlannedRoute>,
+    /// What each bus of the session that has a name is called, by its id, for
+    /// whoever reads the server's tree.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub bus_names: BTreeMap<u64, String>,
     /// **The strips a send or an instrument plays through**, `(from, to)`
     /// widths (`mixer::routing_def`), each sent before one is made.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1624,6 +1636,7 @@ fn planned(
                 };
                 clips.push(PlannedClip {
                     region: region.id,
+                    name: region.name.clone().unwrap_or_default(),
                     slot: mixer::VOICE_SLOT.to_string(),
                     gain: region.level as f32,
                     pan: region.pan as f32,
@@ -1731,6 +1744,7 @@ fn planned(
             }
             clips.push(PlannedClip {
                 region: region.id,
+                name: region.name.clone().unwrap_or_default(),
                 slot: mixer::clip_slot(width),
                 gain: region.level as f32,
                 pan: region.pan as f32,
@@ -1772,6 +1786,9 @@ fn planned(
         graphs: Vec::new(),
         routes: Default::default(),
         buses: Vec::new(),
+        bus_names: (multitrack.buses.iter())
+            .filter_map(|bus| Some((bus.id.0, bus.name.clone()?)))
+            .collect(),
         strips: Vec::new(),
         master: PlannedMaster::default(),
     };
@@ -1865,6 +1882,7 @@ pub fn plan_fed(
                 );
                 track.clips.push(PlannedClip {
                     region: region.id,
+                    name: region.name.clone().unwrap_or_default(),
                     slot: mixer::fed_clip_slot(channels, track.channels),
                     gain: 1.0,
                     pan: region.pan as f32,

@@ -1256,6 +1256,7 @@ mod tests {
             .sync(7, 12, 2, 48_000, 48_000.0, 48_000.0, &mut ids)
             .unwrap();
         let chain = [PlannedEffect {
+            name: String::new(),
             id: 1,
             def: "comp".into(),
             ports: Vec::new(),

@@ -819,6 +819,39 @@ fn a_nested_graph_writes_to_the_bus_its_parent_named() {
     assert_eq!(t.mirror.children(600).unwrap(), &[child, sink]);
 }
 
+/// **The groups a graph makes have names**: a nested graph its def's, and
+/// which one it is where several are of one def, and what a slot is given the
+/// slot's and its id, until a client calls it something else.
+#[test]
+fn the_groups_a_graph_makes_are_named() {
+    let mut t = CmdTranslator::new(SR);
+    load_nested(&mut t);
+    let pair = FIXED
+        .replace("\"fixed\"", "\"pair\"")
+        .replace("gsink", "sub")
+        .replace(
+            "\"in\": \"mix\", \"out\": \"OUT\"}",
+            "\"out\": \"OUT\"}, \"kind\": \"graph\"",
+        );
+    t.d_graph(&[OscType::String(pair)]).unwrap();
+    for (name, id) in [("fixed", 600), ("pair", 700), ("host", 800)] {
+        let made = [name.into(), OscType::Int(id), 0.into(), 0.into()];
+        run(&mut t, "/graph_new", made.to_vec());
+    }
+    let slot = [OscType::Int(800), "parts".into(), OscType::Int(801)];
+    run(&mut t, "/graph_addSlot", slot.to_vec());
+    let children = |t: &CmdTranslator, id: i32| t.graph_instances[&id].children.clone();
+    let path = |t: &CmdTranslator, id: i32| t.mirror.path_of(id).unwrap();
+    assert_eq!(path(&t, children(&t, 600)[&1]), "/600/sub");
+    let two = children(&t, 700);
+    assert_eq!(path(&t, two[&0]), "/700/sub:0");
+    assert_eq!(path(&t, two[&1]), "/700/sub:1");
+    assert_eq!(path(&t, 801), "/800/parts:801");
+    let renamed = [OscType::Int(801), "intro".into()];
+    run(&mut t, "/group_name", renamed.to_vec());
+    assert_eq!(path(&t, 801), "/800/intro");
+}
+
 /// **A re-exported port is one `/node_set`, and the two scalings compose.** The
 /// nesting is of authoring: what a port resolves to is the control of a node,
 /// however many levels down it was written.

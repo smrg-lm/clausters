@@ -3713,19 +3713,6 @@ finished work, where a pending item reads as done.
   silent track costs what a sounding one does (4 to 7 us), and the ways out
   run while stopped (36 to 53 us). Each is a design to decide.
 
-- ⬜ **A send taken before the effects changes when its track is frozen**
-  *(2027-01-01, a review of the applications' graphs)*. The render is taken
-  after the effects, and the send then reads it.
-
-- ⬜ **A mono input on an empty panned track is heard up to 3 dB under the take
-  it records** *(2027-01-01, a review of the applications' graphs)*.
-
-- ⬜ **Names missing or hard to read in the node tree** *(2027-01-01, a review
-  of the applications' graphs)*. The group of each channel of a mono effect
-  and of each note under a channel's curve have none, `sum:12`, `fx:1` and
-  `clip:9` name an id alone, and the group of curves is made with no curves in
-  it.
-
 - ⬜ **The host's memory grows over many cycles of opening and closing**
   *(2027-01-01, a review of the applications' graphs)*. 152 to 211 MB
   resident, slowing; not explained.

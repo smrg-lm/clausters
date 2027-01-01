@@ -522,12 +522,14 @@ impl NoteCurves {
                 )
                 .collect();
             self.uses.insert(handle.clone(), played);
+            // no other instance of the channel has its generation
+            let called = format!("{}:{generation}", channel.key.replace('/', "-"));
             ops.push(Op::Graph {
                 handle,
                 parent: parent.to_string(),
                 graph: name.to_string(),
                 ports: Ports::new(),
-                name: None,
+                name: Some(called),
             });
             self.channels
                 .insert(channel.key.clone(), (name.to_string(), generation));

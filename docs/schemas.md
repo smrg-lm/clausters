@@ -416,6 +416,8 @@ A group can carry a **name**: a referenceable label, not a new identity. The nod
 
 A group is **born named**: `/group_new` takes an optional string after each `(id, addAction, targetID)` triple, so the label travels with the creation, in one message, at the moment the client knows what it is building. `/group_name <groupID> <name>` is for **renaming** afterwards (repeatable `groupID name` pairs), and an **empty name clears it**. A group's label is free to change; its ID is not.
 
+**A graph names the groups it makes**: a nested graph is called by its def's name, with which one it is from 0 where several members are of one def (`echo:0`, `echo:1`), and what is added to a slot by the slot and its ID (`voice:1052`). The group `/graph_new` makes is the client's to name, and `/group_name` renames any of them.
+
 The label is what makes the tree navigable by **path**. Every group contributes one path segment — its name if it has one, its **decimal ID** if it does not — so `/mixer/drums` and `/1000/drums` are both valid paths and *every* group is reachable, named or not. The root group is `/`. **`/group_query <path>...`** resolves one, replying `/group_query.reply <path> <nodeID>` per path, with **`nodeID = -1`** when nothing answers to it (absence is a state, the same rule `/node_query` follows). A path is never accepted where a node ID goes: resolve it once, then command the group by the ID you got back.
 
 Paths are composed on the walk and never stored, so renaming a group re-paths its whole subtree at once. Three rules the server enforces, each replying `/fail` and changing nothing:

@@ -1871,6 +1871,10 @@ code that keeps it lives.
   effects ring. A track with no strip (a folder that sums nothing, a VCA, one
   there was no room for) has no input heard: it would reach the device past
   every level and mute. A roll's input has no track and goes to the device.
+- **A track that holds nothing is as wide as what comes into it**, armed or
+  monitored: that is how wide its take will make it, so one input is panned
+  before it is recorded as it is after. The document's width is left as it is.
+  Checked by `an_input_is_panned_as_its_take_will_be`.
 - **What is armed is the window's; how a track is monitored and whether it is
   record safe are the track's.** Arming writes no history and no file, so a
   document opened again records on nothing until a hand says so. A window
@@ -2991,6 +2995,10 @@ code that keeps it lives.
   effect's echo, a note's release) is in its render, up to the multitrack's end
   (`render::rings`). Checked by
   `a_frozen_track_plays_its_render_and_unfreezes_to_what_it_was`.
+- **What reads a frozen track reads its render.** The render stands for its
+  boxes and its effects together, so a send taken before the effects has them
+  too while the track is frozen, and is as it was once it is not. The fader,
+  the pan, the mute and the sends stay the hand's.
 - **What a depth of integers cut is said, by every write.** A save and an
   export say by how much what passed full scale was cut
   (`kinds::cut_at_full_scale`). Checked by `a_render_says_what_its_depth_cut`.

@@ -85,8 +85,29 @@ pub(super) struct Tracks {
     /// **The players of what comes in that have their plugin's state**, by
     /// track and node (`Editing::hear`).
     pub(super) players: Vec<(u64, i32)>,
+    /// **How many inputs come into each track that holds nothing**, heard or
+    /// armed: it plays as wide as they are, which is how wide the take they
+    /// leave makes it ([`Editing::hear`]).
+    pub(super) entering: BTreeMap<NodeId, usize>,
     /// The engine's clock when the window was last told of what grows in it.
     pub(super) grown_at: u64,
+}
+
+/// **`multitrack` with each track that holds nothing as wide as what comes
+/// into it** (`entering`), where that is not how wide it says it is.
+fn as_wide_as_enters<'a>(
+    multitrack: &'a clausters_document::multitrack::Multitrack,
+    entering: &BTreeMap<NodeId, usize>,
+) -> std::borrow::Cow<'a, clausters_document::multitrack::Multitrack> {
+    let mut out = std::borrow::Cow::Borrowed(multitrack);
+    for (at, track) in multitrack.tracks.iter().enumerate() {
+        if let Some(&width) = entering.get(&track.id)
+            && width != track.channels
+        {
+            out.to_mut().tracks[at].channels = width;
+        }
+    }
+    out
 }
 
 impl Tracks {
@@ -141,6 +162,7 @@ impl Tracks {
             read_tables: Default::default(),
             sounded: false,
             leave_at: None,
+            entering: BTreeMap::new(),
             short: None,
             short_told: true,
             storing: false,
@@ -1814,6 +1836,7 @@ impl Editing {
                 .map(|(track, (.., feed))| (*track, feed.clone()))
                 .collect();
             let multitrack = shared.lock().unwrap_or_else(|e| e.into_inner());
+            let multitrack = as_wide_as_enters(&multitrack, &tracks.entering);
             // **the defs its effects name, as the engine holds them**: what
             // fits a chain to the bus it is on, read only when one has any
             let named = if reach.chains {

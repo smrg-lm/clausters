@@ -1480,7 +1480,8 @@ fn a_region_that_changes_readers_as_it_plays_is_heard_whole() {
         let region = &shared.lock().unwrap().tracks[0].take_lanes[0].regions[0];
         let apart = !region.effects.is_empty() || region.pan != 0.0;
         assert_eq!(groups(&app_engine, "clip:"), usize::from(apart), "{what}");
-        assert_eq!(groups(&app_engine, "fx:"), region.effects.len(), "{what}");
+        let effects = groups(&app_engine, "mono_halve:1");
+        assert_eq!(effects, region.effects.len(), "{what}");
     }
     let first = left.iter().position(|&s| s != 0.0).expect("heard");
     let rolled = first / BLOCK_SIZE * BLOCK_SIZE;

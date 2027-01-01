@@ -10703,3 +10703,34 @@ configured apart from a server a client boots for its own work.
   on one sample. Taking an effect out was an instant cut; it fades out, and is
   freed on a later turn of the application, where a region with no other goes
   back into its track's take.
+
+- ✅ **A send taken before the effects changes when its track is frozen**
+  *(2027-01-01, a review of the applications' graphs)*. The render is taken
+  after the effects, and the send then reads it.
+
+  *Settled 2027-01-01.* Neither: what a freeze does was not written. The field
+  has the render stand for the contents and the effects together, with the
+  sends left to the hand, and that is what it does here. A second render for
+  one send would play two takes of a track to keep one tap. It is a rule of
+  `docs/app-behavior.md` now.
+
+- ✅ **A mono input on an empty panned track is heard up to 3 dB under the take
+  it records** *(2027-01-01, a review of the applications' graphs)*.
+
+  *Fixed 2027-01-01.* A design error: a track is as wide as what it holds, and
+  one that holds nothing took the width of its document, two, so one input was
+  spread over two channels and then balanced, while its take made the track one
+  channel wide and was panned. A track that holds nothing is now planned as
+  wide as the input it is armed or monitored with.
+
+- ✅ **Names missing or hard to read in the node tree** *(2027-01-01, a review
+  of the applications' graphs)*. The group of each channel of a mono effect
+  and of each note under a channel's curve have none, `sum:12`, `fx:1` and
+  `clip:9` name an id alone, and the group of curves is made with no curves in
+  it.
+
+  *Fixed 2027-01-01.* A programming error. The server names the groups a graph
+  makes, a nested graph by its def and what a slot is given by the slot, and
+  the applications name an effect by its def, a box and a bus by what the
+  document calls them, each with its id. The group of curves is made with the
+  first of them.

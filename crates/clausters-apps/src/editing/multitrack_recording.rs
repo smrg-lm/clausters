@@ -22,7 +22,7 @@
 //! multitrack's `audio/`, on no track, and what a track of notes had taken
 //! goes with it.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 use clausters_core::analysis::peaks::measure::SUMMARY_BUCKET;
 use clausters_core::timing::tempomap::TempoMap;
@@ -30,6 +30,7 @@ use clausters_core::wire::ids::IdSpaces;
 use clausters_document::NodeId;
 use clausters_document::events::EventSequence;
 use clausters_document::history::Direction;
+use clausters_document::multitrack::reach::Reach;
 use clausters_document::multitrack::recording::{self, Recorded};
 use clausters_document::multitrack::{Meter, Multitrack, Span, Track, counted, routing};
 use clausters_document::timebase::Second;
@@ -1236,11 +1237,21 @@ impl Editing {
         tracks: &mut Tracks,
         ids: &mut IdSpaces,
     ) -> bool {
+        let entering = self.entering(member);
+        let mut moved = false;
+        if tracks.entering != entering {
+            tracks.entering = entering;
+            let plan = Reach {
+                plan: true,
+                ..Reach::NONE
+            };
+            moved = self.sound(member, tracks, plan, ids);
+        }
         let (Some(engine), Some(Member::Multitrack(editor))) = (
             self.engine.as_mut(),
             self.seats.get(member as usize).map(|s| &s.member),
         ) else {
-            return false;
+            return moved;
         };
         let taking: Vec<(NodeId, bool)> = editor.taking().collect();
         let open = engine.inputs();
@@ -1321,9 +1332,35 @@ impl Editing {
         }
         drop(multitrack);
         match self.member_mut(member) {
-            Some(Member::Multitrack(editor)) => editor.set_meters(meters_of(tracks)),
-            _ => false,
+            Some(Member::Multitrack(editor)) => moved | editor.set_meters(meters_of(tracks)),
+            _ => moved,
         }
+    }
+
+    /// **How many inputs of sound come into each track that holds nothing**,
+    /// armed or monitored: a track is as wide as what it holds, and one with
+    /// no take yet is panned as the take it is about to have will be.
+    fn entering(&self, member: MemberId) -> BTreeMap<NodeId, usize> {
+        let Some(Member::Multitrack(editor)) = self.member(member) else {
+            return BTreeMap::new();
+        };
+        let open = self.engine.as_ref().map_or(0, |engine| engine.inputs());
+        let taking: Vec<NodeId> = (editor.taking())
+            .filter_map(|(track, notes)| (!notes).then_some(track))
+            .collect();
+        if taking.is_empty() || open == 0 {
+            return BTreeMap::new();
+        }
+        let multitrack = editor.multitrack();
+        (taking.iter())
+            .filter_map(|id| multitrack.track(*id))
+            .filter(|track| (track.active_take_lane()).is_none_or(|lane| lane.regions.is_empty()))
+            .map(|track| {
+                let from = recording::inputs_of(track, editor.width_of(track), open);
+                (track.id, from.len())
+            })
+            .filter(|(_, width)| *width > 0)
+            .collect()
     }
 }
 

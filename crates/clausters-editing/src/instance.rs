@@ -774,6 +774,9 @@ struct TrackState {
 /// that went away takes its clips out of the table with it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct ClipState {
+    /// What it is called in the server's tree.
+    #[serde(default)]
+    name: String,
     slot: String,
     ports: Ports,
     track: u64,
@@ -917,7 +920,7 @@ pub struct Instance {
     /// **The buses something is summed into**, each with its group
     /// ([`sum_handle`]).
     #[serde(default)]
-    sums: BTreeSet<u64>,
+    sums: BTreeMap<u64, String>,
     /// What the master's own ports were last told.
     #[serde(default)]
     master_ports: Ports,
@@ -1161,12 +1164,18 @@ fn named(handle: &str, name: &str) -> Op {
 /// **What a track is called in the server's tree**: its name and its id, which
 /// no other track has, with nothing that separates a path.
 fn track_label(track: &PlannedTrack) -> String {
-    let name = track.name.replace('/', "-");
+    label(&track.name, "track", track.track.0)
+}
+
+/// What a group is called: the `name` the document gives what it plays, or
+/// `kind` where it has none, and its `id`, which no other beside it has.
+fn label(name: &str, kind: &str, id: u64) -> String {
+    let name = name.replace('/', "-");
     let name = match name.trim() {
-        "" => "track",
+        "" => kind,
         name => name,
     };
-    format!("{name}:{}", track.track.0)
+    format!("{name}:{id}")
 }
 
 /// **The buses of the session an output or a send goes into.**
@@ -1430,13 +1439,6 @@ impl Instance {
             self.made(MULTITRACK);
             self.multitrack = true;
         }
-        if !self.curve_group {
-            ops.push(Op::Group {
-                handle: CURVES.into(),
-                place: Place::Before(TRACKS.into()),
-            });
-            self.curve_group = true;
-        }
         let voiced = plan
             .tracks
             .iter()
@@ -1469,25 +1471,34 @@ impl Instance {
         self.alloc_buses(plan, &mut ops);
         let summed = summed(plan);
         for bus in &summed {
-            if self.sums.insert(*bus) {
+            let handle = sum_handle(*bus);
+            let name = plan.bus_names.get(bus).map_or("", String::as_str);
+            let name = label(name, "sum", *bus);
+            let held = self.sums.insert(*bus, name.clone());
+            if held.is_none() {
                 ops.push(Op::Group {
-                    handle: sum_handle(*bus),
+                    handle: handle.clone(),
                     place: Place::In(TRACKS.into()),
                 });
+            }
+            if held.as_ref() != Some(&name) {
+                ops.push(named(&handle, &name));
             }
         }
         self.tracks(&plan.tracks, plan.channels.max(1), &mut ops);
         self.master(plan, gain, &mut ops);
         self.fold(plan.channels, &mut ops);
         self.reap_curves(plan, &mut ops);
-        for bus in std::mem::replace(&mut self.sums, summed) {
-            if !self.sums.contains(&bus) {
+        self.sums.retain(|bus, _| {
+            let stays = summed.contains(bus);
+            if !stays {
                 ops.push(Op::Free {
-                    handle: sum_handle(bus),
+                    handle: sum_handle(*bus),
                     forget: Vec::new(),
                 });
             }
-        }
+            stays
+        });
         self.free_buses(plan, &mut ops);
         ops
     }
@@ -2185,7 +2196,7 @@ impl Instance {
             def: effect.def.clone(),
             ports,
         });
-        ops.push(named(&handle, &format!("fx:{}", effect.id)));
+        ops.push(named(&handle, &label(&effect.name, "fx", effect.id)));
         self.made(&handle);
         state
     }
@@ -2288,7 +2299,7 @@ impl Instance {
             under.extend(route.sends.keys().map(|send| send_handle(id, *send)));
         }
         self.node_makings.clear();
-        under.extend(std::mem::take(&mut self.sums).into_iter().map(sum_handle));
+        under.extend(std::mem::take(&mut self.sums).into_keys().map(sum_handle));
         for (id, held) in std::mem::take(&mut self.instruments) {
             under.push(instrument_handle(id));
             if held.strip.is_some() {
@@ -2839,6 +2850,7 @@ impl Instance {
                 }
             }
             let held = self.clips.get(&id).cloned();
+            let name = label(&clip.name, "clip", id);
             // **What a `set` cannot express.** A source of another width is
             // another clip def, so that clip is made again, and so is one on a
             // track of another width than the one it was made in, whose slots
@@ -2875,7 +2887,7 @@ impl Instance {
                         slot: clip.slot.clone(),
                         ports: ports.clone(),
                     });
-                    ops.push(named(&clip_handle(id), &clip_handle(id)));
+                    ops.push(named(&clip_handle(id), &name));
                     self.fresh.insert(clip_handle(id));
                     let made = self.makings.entry(id).or_default();
                     *made += 1;
@@ -2889,12 +2901,16 @@ impl Instance {
                             ports: moved,
                         });
                     }
+                    if held.name != name {
+                        ops.push(named(&clip_handle(id), &name));
+                    }
                     self.makings.get(&id).copied().unwrap_or(1)
                 }
             };
             self.clips.insert(
                 id,
                 ClipState {
+                    name,
                     slot: clip.slot.clone(),
                     ports: ports.clone(),
                     track,
@@ -3168,6 +3184,14 @@ impl Instance {
             let id = curve.id.0;
             match self.curves.get(&id).cloned() {
                 None => {
+                    if !std::mem::replace(&mut self.curve_group, true) {
+                        // before whatever follows one: the voices too
+                        let first = if self.voice_group { VOICES } else { TRACKS };
+                        ops.push(Op::Group {
+                            handle: CURVES.into(),
+                            place: Place::Before(first.into()),
+                        });
+                    }
                     ops.push(Op::Buffer {
                         handle: curve_buffer_handle(id, 0),
                         samples: curve.table.to_vec(),

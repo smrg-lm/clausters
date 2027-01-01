@@ -1095,6 +1095,41 @@ fn a_take_plays_as_loud_as_its_input_was_heard() {
     rig.clear();
 }
 
+/// **A track that holds nothing is as wide as what comes into it**, so one
+/// input panned hard is as loud as the take it leaves, which its track pans
+/// as one channel.
+#[test]
+fn an_input_is_panned_as_its_take_will_be() {
+    for pan in [-1.0f32, 0.0, 1.0] {
+        let mut multitrack = Multitrack::new();
+        let mut track = Track::new(NodeId(1), NodeId(2));
+        track.pan = pan.into();
+        multitrack.tracks.push(track);
+        let mut rig = Rig::over("as-panned", multitrack, &[]);
+        rig.verb("record_inputs", json!({"track": 1, "inputs": [0]}));
+        rig.verb("arm", json!({"track": 1}));
+        rig.verb("monitor", json!({"track": 1, "monitor": "on"}));
+        rig.act(json!({"verb": "locate", "at": 0.0}));
+        rig.blocks(blocks_of(0.2));
+        let empty = f64::from(rig.blocks(1)) * RAMP / rig.fed as f64;
+        rig.verb("record", json!({}));
+        rig.blocks(blocks_of(0.5));
+        rig.stop();
+        rig.blocks(blocks_of(0.2));
+        let held = f64::from(rig.blocks(1)) * RAMP / rig.fed as f64;
+        let worth = match pan {
+            0.0 => 0.5f64.sqrt(),
+            _ => 1.0,
+        };
+        for level in [empty, held] {
+            assert!((level - worth).abs() < 0.01, "pan {pan}: {empty}, {held}");
+        }
+        // the track itself is as the document says
+        assert_eq!(rig.multitrack().tracks[0].channels, 2);
+        rig.clear();
+    }
+}
+
 /// An effect that halves what it is given.
 const HALF: &str = r#"{
     "name": "half",
