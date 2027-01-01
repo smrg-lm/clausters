@@ -345,6 +345,10 @@ pub struct NoteCurves {
     /// A note's buffers to give back when a new pass starts: a note sounding
     /// now may be reading one until it ends.
     lingering: Vec<Handle>,
+    /// The next generation of each channel's instance and of each table, by
+    /// key. A channel whose curves go and come back during a pass still has
+    /// the instance it left, so what is made next is called otherwise.
+    next: BTreeMap<String, u32>,
 }
 
 impl NoteCurves {
@@ -358,6 +362,14 @@ impl NoteCurves {
 
     fn instance(&self, key: &str, generation: u32) -> Handle {
         format!("{}/channel/{key}/{generation}", self.prefix)
+    }
+
+    /// The generation of what is made under `key` next, which nothing alive
+    /// has.
+    fn generation(&mut self, key: &str) -> u32 {
+        let next = self.next.entry(key.to_string()).or_default();
+        *next += 1;
+        *next - 1
     }
 
     /// A channel's instance now.
@@ -387,18 +399,17 @@ impl NoteCurves {
     /// A table as `plan` has it: a new buffer when it is new or moved, the one
     /// before it retired. Whether it changed, and its buffer.
     fn table(&mut self, t: &Table, ops: &mut Vec<Op>) -> (bool, Handle) {
-        let generation = match self.tables.get(&t.key) {
+        match self.tables.get(&t.key) {
             Some((samples, at, g)) if *samples == t.table && *at == t.at => {
                 return (false, self.buffer(&t.key, *g));
             }
             Some((_, _, g)) => {
-                let g = *g;
-                let old = self.buffer(&t.key, g);
+                let old = self.buffer(&t.key, *g);
                 self.retire(&t.key, old);
-                g + 1
             }
-            None => 0,
-        };
+            None => {}
+        }
+        let generation = self.generation(&format!("table/{}", t.key));
         let handle = self.buffer(&t.key, generation);
         ops.push(Op::Buffer {
             handle: handle.clone(),
@@ -449,6 +460,13 @@ impl NoteCurves {
                     .drain(..)
                     .map(|handle| Op::FreeBuffer { handle }),
             );
+            // what nothing holds any more may be called as it was
+            let (channels, tables) = (&self.channels, &self.tables);
+            self.next.retain(|key, _| match key.split_once('/') {
+                Some(("channel", key)) => channels.contains_key(key),
+                Some((_, key)) => tables.contains_key(key),
+                None => false,
+            });
         }
         let mut defs = Vec::new();
         if !plan.channels.is_empty() {
@@ -486,17 +504,14 @@ impl NoteCurves {
         let mut fresh = BTreeSet::new();
         for channel in &plan.channels {
             let name = channel.graph["name"].as_str().unwrap_or_default();
-            let generation = match self.channels.get(&channel.key) {
+            match self.channels.get(&channel.key) {
                 Some((graph, _)) if graph == name => continue,
                 // A channel whose graph changed is made again beside the old
                 // instance, which keeps sounding what it holds.
-                Some((_, generation)) => {
-                    let next = generation + 1;
-                    self.outlive(&channel.key);
-                    next
-                }
-                None => 0,
-            };
+                Some(_) => self.outlive(&channel.key),
+                None => {}
+            }
+            let generation = self.generation(&format!("channel/{}", channel.key));
             let handle = self.instance(&channel.key, generation);
             let played = std::iter::once(name.to_string())
                 .chain(
@@ -662,6 +677,7 @@ impl NoteCurves {
             }
         }
         self.tables.clear();
+        self.next.clear();
         ops
     }
 }

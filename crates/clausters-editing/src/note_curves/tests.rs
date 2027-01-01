@@ -403,3 +403,37 @@ fn a_channel_whose_curves_go_finishes_its_notes() {
         3
     );
 }
+
+/// **Curves that go and come back during a pass are made again under names of
+/// their own**: the instance they left is still sounding its notes, so nothing
+/// made beside it takes its name, or a table's. The next pass frees what was
+/// left and not what plays now.
+#[test]
+fn a_channel_whose_curves_come_back_is_made_beside_what_it_left() {
+    let mut curves = NoteCurves::new("t");
+    let made = |ops: &[Op]| -> BTreeSet<Handle> {
+        ops.iter()
+            .filter_map(|op| match op {
+                Op::Graph { handle, .. } | Op::Buffer { handle, .. } => Some(handle.clone()),
+                _ => None,
+            })
+            .collect()
+    };
+    let first = made(&curves.ops(&plan(&placement(), RATE), "parent", true));
+    let mut bare = placement();
+    bare.curves.clear();
+    bare.events[0].curves.clear();
+    curves.ops(&plan(&bare, RATE), "parent", false);
+    let again = made(&curves.ops(&plan(&placement(), RATE), "parent", false));
+    assert_eq!(again.len(), first.len());
+    assert!(first.is_disjoint(&again), "{first:?} {again:?}");
+    let pass = curves.ops(&plan(&placement(), RATE), "parent", true);
+    let freed: BTreeSet<Handle> = pass
+        .iter()
+        .filter_map(|op| match op {
+            Op::Free { handle, .. } | Op::FreeBuffer { handle } => Some(handle.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(freed, first);
+}
