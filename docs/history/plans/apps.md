@@ -10747,3 +10747,15 @@ configured apart from a server a client boots for its own work.
   was is kept under names of its own with what plays into it freed, the boxes
   with effects among it, and the application frees it once its meter has
   fallen.
+
+- ✅ **The host's memory grows over many cycles of opening and closing**
+  *(2027-01-01, a review of the applications' graphs)*. 152 to 211 MB
+  resident, slowing; not explained.
+
+  *Fixed 2027-01-01.* Three programming errors, each something a closed window
+  left. The host kept the name of every widget of it, in a table of a finite
+  space that would in the end have refused to open another; the context kept
+  the closed multitrack with its editor; and a table of ids took the whole of
+  its space at once, a megabyte for the few each editor names. A window opened
+  and closed with nothing in it kept 418 KB and keeps 82, with a file 362 and
+  26, and the whole cycle stands at 73 MB where it went on past 93.

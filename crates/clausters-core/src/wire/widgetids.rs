@@ -241,6 +241,26 @@ impl WidgetIds {
         Some(named.id)
     }
 
+    /// **Give back every keyed id of `structure`**, which is drawn no more: a
+    /// window that closed. Answers how many there were.
+    pub fn forget_structure(&mut self, structure: i64) -> usize {
+        let of = format!("{structure}{SEP}");
+        let gone: Vec<String> = (self.by_key.keys())
+            .filter(|key| key.starts_with(&of))
+            .cloned()
+            .collect();
+        for composed in &gone {
+            if let Some(named) = self.by_key.remove(composed) {
+                self.named_ids.remove(&named.id);
+                let _ = self.ids.release(named.id, 1);
+            }
+            for drawn in self.drawn.values_mut() {
+                drawn.remove(composed);
+            }
+        }
+        gone.len()
+    }
+
     /// Return an **anonymous** id to the space. Ids this table never handed
     /// out, and ids outside its window, are ignored -- so freeing is always
     /// safe.
@@ -520,6 +540,20 @@ mod tests {
         assert_eq!(ids.forget(1, "r", "a"), Some(id));
         assert_eq!(ids.forget(1, "r", "a"), None);
         assert_eq!(ids.in_use(), 0);
+    }
+
+    /// Every name of a structure and no other's, one whose number begins with
+    /// the same digit among them.
+    #[test]
+    fn a_structure_is_forgotten_whole() {
+        let (mut ids, who) = table(1000, 16);
+        for (structure, key) in [(1, "a"), (1, "b"), (12, "a")] {
+            ids.id_for(who, structure, "r", key).unwrap();
+        }
+        assert_eq!(ids.forget_structure(1), 2);
+        assert_eq!(ids.named(), 1);
+        assert!(ids.id_of(12, "r", "a").is_some());
+        assert_eq!(ids.in_use(), 1);
     }
 
     #[test]

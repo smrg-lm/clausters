@@ -2227,6 +2227,8 @@ impl Host {
         else {
             return;
         };
+        // its widgets' names are of a structure no window takes again
+        self.widget_ids.forget_structure(window.structure);
         // **a window closed in the project is not open over it any more**;
         // one closed as the host leaves it is what the entry already says
         if !self.leaving.remove(&def_id) {

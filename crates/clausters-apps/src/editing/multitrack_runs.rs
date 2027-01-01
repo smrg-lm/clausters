@@ -32,7 +32,7 @@ use super::multitrack_action::{Action, Handle, HandleCall, Kind as ActionKind};
 use super::multitrack_recording::After;
 use super::{Caller, Editing, Member, MemberId, Raised, Ran};
 use crate::closing::Leaving;
-use crate::multitrack::editor::{FILE_VERBS, FileChange, Kind, TransportVerb};
+use crate::multitrack::editor::{FILE_VERBS, FileChange, Kind, MultitrackEditor, TransportVerb};
 use crate::takes::{HeldList, HeldTake};
 use crate::turn::Event;
 use clausters_document::multitrack::reach::Reach;
@@ -2197,6 +2197,11 @@ impl Editing {
             self.services
                 .histories
                 .close_order(crate::application::histories::Object { member, id });
+        }
+        // its seat stays, so no other member's number moves, and what it held
+        // goes
+        if let Some(Member::Multitrack(editor)) = self.member_mut(member) {
+            **editor = MultitrackEditor::empty();
         }
     }
 }

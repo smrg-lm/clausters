@@ -902,6 +902,11 @@ impl MultitrackEditor {
         Self::over(super::shared(multitrack), rate, version)
     }
 
+    /// An editor of nothing: what is left of one whose window is gone.
+    pub(crate) fn empty() -> Self {
+        Self::new(Multitrack::new(), 48_000.0, 0)
+    }
+
     /// An editor over a multitrack it shares with whoever handed it: what a
     /// change through that holder makes is what this editor draws next.
     pub fn over(multitrack: super::Shared, rate: f64, version: i64) -> Self {

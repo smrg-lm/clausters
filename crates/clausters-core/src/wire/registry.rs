@@ -116,9 +116,13 @@ pub enum ReleaseError {
 
 #[derive(Clone, Debug)]
 enum Space {
-    /// The real thing: a fixed occupancy map, preallocated once.
+    /// The real thing: an occupancy map over a fixed space. It is as long as
+    /// the last id ever handed out asks for, every id past it being free, so a
+    /// table over a wide space that hands out a few ids is as small as they
+    /// are.
     Bounded {
         used: Vec<bool>,
+        capacity: usize,
         /// Next-fit scan start: rotates over the space so freshly released
         /// ids are not immediately re-handed (kinder to debugging and to
         /// in-flight traffic), yet the scan stays O(1) amortized.
@@ -142,7 +146,8 @@ impl Registry {
         Self {
             base,
             space: Space::Bounded {
-                used: vec![false; capacity],
+                used: Vec::new(),
+                capacity,
                 hint: 0,
                 in_use: 0,
             },
@@ -169,7 +174,7 @@ impl Registry {
     /// The size of the id space; `None` when unbounded.
     pub fn capacity(&self) -> Option<usize> {
         match &self.space {
-            Space::Bounded { used, .. } => Some(used.len()),
+            Space::Bounded { capacity, .. } => Some(*capacity),
             Space::Unbounded { .. } => None,
         }
     }
@@ -187,7 +192,7 @@ impl Registry {
     /// another owner's business.
     pub fn contains(&self, id: i64) -> bool {
         match &self.space {
-            Space::Bounded { used, .. } => id >= self.base && id < self.base + used.len() as i64,
+            Space::Bounded { capacity, .. } => id >= self.base && id < self.base + *capacity as i64,
             Space::Unbounded { .. } => id >= self.base,
         }
     }
@@ -196,7 +201,9 @@ impl Registry {
     /// space (it has no occupancy map to consult).
     pub fn is_allocated(&self, id: i64) -> bool {
         match &self.space {
-            Space::Bounded { used, .. } => self.contains(id) && used[(id - self.base) as usize],
+            Space::Bounded { used, .. } => {
+                self.contains(id) && used.get((id - self.base) as usize) == Some(&true)
+            }
             Space::Unbounded { next, .. } => id >= self.base && id < *next,
         }
     }
@@ -207,10 +214,15 @@ impl Registry {
     pub fn alloc(&mut self, width: usize) -> Option<i64> {
         let w = width.max(1);
         match &mut self.space {
-            Space::Bounded { used, hint, in_use } => {
-                let start =
-                    Self::find_run(used, *hint, w).or_else(|| Self::find_run(used, 0, w))?;
-                used[start..start + w].iter_mut().for_each(|b| *b = true);
+            Space::Bounded {
+                used,
+                capacity,
+                hint,
+                in_use,
+            } => {
+                let start = Self::find_run(used, *capacity, *hint, w)
+                    .or_else(|| Self::find_run(used, *capacity, 0, w))?;
+                Self::mark(used, start, w);
                 *hint = start + w;
                 *in_use += w;
                 Some(self.base + start as i64)
@@ -231,15 +243,21 @@ impl Registry {
     pub fn release(&mut self, first: i64, width: usize) -> Result<(), ReleaseError> {
         let w = width.max(1);
         match &mut self.space {
-            Space::Bounded { used, in_use, .. } => {
-                if first < self.base || first + w as i64 > self.base + used.len() as i64 {
+            Space::Bounded {
+                used,
+                capacity,
+                in_use,
+                ..
+            } => {
+                if first < self.base || first + w as i64 > self.base + *capacity as i64 {
                     return Err(ReleaseError::OutOfRange);
                 }
                 let start = (first - self.base) as usize;
-                if used[start..start + w].iter().any(|&b| !b) {
+                let run = used.get_mut(start..start + w);
+                let Some(run) = run.filter(|run| run.iter().all(|&b| b)) else {
                     return Err(ReleaseError::NotAllocated);
-                }
-                used[start..start + w].iter_mut().for_each(|b| *b = false);
+                };
+                run.fill(false);
                 *in_use -= w;
                 Ok(())
             }
@@ -263,15 +281,20 @@ impl Registry {
     pub fn claim(&mut self, first: i64, width: usize) -> bool {
         let w = width.max(1);
         match &mut self.space {
-            Space::Bounded { used, in_use, .. } => {
-                if first < self.base || first + w as i64 > self.base + used.len() as i64 {
+            Space::Bounded {
+                used,
+                capacity,
+                in_use,
+                ..
+            } => {
+                if first < self.base || first + w as i64 > self.base + *capacity as i64 {
                     return false;
                 }
                 let start = (first - self.base) as usize;
-                if used[start..start + w].iter().any(|&b| b) {
+                if used.iter().skip(start).take(w).any(|&b| b) {
                     return false;
                 }
-                used[start..start + w].iter_mut().for_each(|b| *b = true);
+                Self::mark(used, start, w);
                 *in_use += w;
                 true
             }
@@ -289,8 +312,10 @@ impl Registry {
     /// Releases everything (a client reset / `/group_freeAll`-scale event).
     pub fn clear(&mut self) {
         match &mut self.space {
-            Space::Bounded { used, hint, in_use } => {
-                used.iter_mut().for_each(|b| *b = false);
+            Space::Bounded {
+                used, hint, in_use, ..
+            } => {
+                used.clear();
                 *hint = 0;
                 *in_use = 0;
             }
@@ -300,16 +325,25 @@ impl Registry {
 
     /// First free run of `w` at or after `from`; skips ahead past the last
     /// occupied slot found, so the scan is linear over the map, not quadratic.
-    fn find_run(used: &[bool], from: usize, w: usize) -> Option<usize> {
-        let n = used.len();
+    /// Past the end of the map every id is free.
+    fn find_run(used: &[bool], capacity: usize, from: usize, w: usize) -> Option<usize> {
         let mut i = from;
-        while i + w <= n {
-            match (i..i + w).rev().find(|&j| used[j]) {
+        while i + w <= capacity {
+            let run = used.get(i..used.len().min(i + w)).unwrap_or_default();
+            match run.iter().rposition(|&taken| taken) {
                 None => return Some(i),
-                Some(j) => i = j + 1,
+                Some(j) => i += j + 1,
             }
         }
         None
+    }
+
+    /// Marks the run `[start, start + w)` taken, the map grown to hold it.
+    fn mark(used: &mut Vec<bool>, start: usize, w: usize) {
+        if used.len() < start + w {
+            used.resize(start + w, false);
+        }
+        used[start..start + w].fill(true);
     }
 }
 
@@ -353,6 +387,22 @@ mod tests {
         // Nothing was lost: releasing makes the same space allocatable again.
         r.release(0, 1).unwrap();
         assert_eq!(r.alloc(1), Some(0));
+    }
+
+    /// A table over a wide space holds what was handed out of it and no more.
+    #[test]
+    fn the_map_is_as_long_as_what_was_handed_out() {
+        let mut r = Registry::new(0, 1 << 20);
+        r.alloc(3).unwrap();
+        assert!(r.claim(100, 2));
+        let Space::Bounded { used, .. } = &r.space else {
+            panic!("bounded");
+        };
+        assert_eq!(used.len(), 102);
+        assert!(!r.is_allocated(500), "past the map, and free");
+        assert_eq!(r.release(500, 1), Err(ReleaseError::NotAllocated));
+        assert_eq!(r.release(101, 2), Err(ReleaseError::NotAllocated));
+        assert_eq!(r.in_use(), 5);
     }
 
     #[test]

@@ -1201,6 +1201,24 @@ fn the_host_owns_an_audio_editor_and_answers_its_window() {
     let _ = std::fs::remove_file(&path);
 }
 
+/// **A window that closes gives back the names of its widgets**: what is held
+/// after any number of them is what was held before.
+#[test]
+fn a_closed_window_gives_its_widget_ids_back() {
+    let path = take("names", 2_400);
+    let mut host = host();
+    let held = host.widget_ids.named();
+    for _ in 0..2 {
+        let def_id = opened(&mut host, &path);
+        assert!(host.widget_ids.named() > held);
+        host.closed_by_user(def_id);
+        until(&mut host, "the window to close", |host| {
+            host.window_def(def_id).is_none() && host.widget_ids.named() == held
+        });
+    }
+    let _ = std::fs::remove_file(&path);
+}
+
 /// **An editor opened before the front runs wakes it**: `--audio` opens
 /// its window before the loop sets its wake, and the window is drawn on
 /// the turn the application wakes, so a wake set later must still reach

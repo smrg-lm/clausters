@@ -3706,6 +3706,3 @@ finished work, where a pending item reads as done.
   silent track costs what a sounding one does (4 to 7 us), and the ways out
   run while stopped (36 to 53 us). Each is a design to decide.
 
-- ⬜ **The host's memory grows over many cycles of opening and closing**
-  *(2027-01-01, a review of the applications' graphs)*. 152 to 211 MB
-  resident, slowing; not explained.
