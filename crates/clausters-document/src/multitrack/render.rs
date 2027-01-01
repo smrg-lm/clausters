@@ -832,7 +832,7 @@ pub fn played(multitrack: &Multitrack) -> Cow<'_, Multitrack> {
 /// **The job a freeze of `track` renders**: the track after its effects,
 /// before its fader, from the start to the end of its last region and the
 /// tail; or to the multitrack's end and the tail where something of it rings
-/// on past its last region ([`rings`]), so that it plays there what it played
+/// on past its last region (`rings`), so that it plays there what it played
 /// before.
 pub fn freeze(multitrack: &Multitrack, track: NodeId, tail: f64) -> Result<Job, String> {
     let held = multitrack.track(track).ok_or("there is no such track")?;

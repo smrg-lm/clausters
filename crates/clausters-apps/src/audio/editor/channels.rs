@@ -313,7 +313,7 @@ impl AudioEditor {
     /// The list [`remix`](Self::remix) leaves, what it is called, how many
     /// channels it is and the steps that make it; none for a matrix that
     /// leaves every channel as it is.
-    #[allow(clippy::type_complexity)]
+    #[allow(clippy::type_complexity)] // the four things its doc names, read once
     fn remixed(
         &mut self,
         verb: &str,

@@ -195,7 +195,7 @@ pub enum Cmd {
     /// here, on the sample the command lands on, so it is exact whatever the
     /// application last read; the loop and the end mark come with it, on the
     /// new count, and are in place at once. The new contents travel in the
-    /// same batch, and a reader fades into them ([`crate::dsp::stream`]).
+    /// same batch, and a reader fades into them (`crate::dsp::stream`).
     TransportRecount {
         transport: usize,
         speed: f64,

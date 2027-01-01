@@ -50,7 +50,7 @@ pub enum Msg {
     /// Time to ask the dock again whether every pane has arrived.
     Arrange,
     /// What the files would lose is handed to the host to keep
-    /// ([`App::keep`]).
+    /// (`App::keep`).
     Keep,
     /// The system's monospaced families, found.
     Fonts(Vec<MonoFamily>),

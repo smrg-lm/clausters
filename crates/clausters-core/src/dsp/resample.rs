@@ -725,7 +725,7 @@ impl Sinc {
 ///
 /// Its coefficients are tabled for each position an output frame can fall at
 /// between two input ones, `to` over the common divisor of both rates (160
-/// from 44.1 to 48 kHz). Two rates with more than [`PHASES`] are read between
+/// from 44.1 to 48 kHz). Two rates with more than `PHASES` are read between
 /// the two nearest of that many, an error as small as the filter's own.
 #[derive(Debug, Clone)]
 pub struct Converter {

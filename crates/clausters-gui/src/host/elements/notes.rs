@@ -89,7 +89,7 @@ pub struct Notes {
     /// list yet to come holds: what says which of those are these.
     were_called: Option<Vec<u64>>,
     /// **The notes held were asked to move in pitch**, by a verb the owner
-    /// answers: the notes it answers with are followed ([`Self::follow_held`]).
+    /// answers: the notes it answers with are followed ([`Self::follow_moved`]).
     followed: bool,
     osc_markers: bool,
     midi_in: Option<MidiFrom>,
