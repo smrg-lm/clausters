@@ -89,10 +89,8 @@ clients/web/
     bundle.ts elements.ts #   browser-only: bundle boot + the custom elements
   dist/                   # emitted src/ 1:1 (.js + .d.ts + maps) + the staged wasm
                           #   bundles engine/ gui-host/ core/ — the _bin/_libs analog
-  examples/               # synth.html, sequencing.html, gui-host.html, demo.html,
-                          #   engine.html, standalone.html, the bundle components
-                          #   (piano/ graph-controls/ document/) and the ports of
-                          #   the Python examples (the rest of them — W16)
+  examples/               # the Python examples as pages, a folder for each
+                          #   category, and the bundle components (components/)
   tests/                  # node --test suites + parity vectors (osc, def, gui)
                           #   + the browser acceptance pages (client/defs/gui/
                           #   smoke/parity)

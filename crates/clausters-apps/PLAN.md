@@ -2702,8 +2702,8 @@ opened it.
   reference manuals. Done 2026-12-03: `clausters_apps::multitrack::import`
   prepares, `clausters_document::multitrack::import::place` places,
   `editing::multitrack_imports` runs it as one operation of the window's
-  session; the example pair is `examples/editors/import_multitrack.py` and
-  `import-multitrack.html`.)* Today a file reaches a multitrack only through a
+  session; the example pair is `examples/editors/multitrack_files.py` and
+  `multitrack-files.html`.)* Today a file reaches a multitrack only through a
   client (`Source.file` and `Regions.add`) or a paste from another window:
   the window itself has no way to bring one in.
   - **Two verbs, in a submenu of File.** `import_audio`, *Audio file...*
@@ -2794,7 +2794,7 @@ opened it.
   `multitrack::editor::sources_panel`, and a placement goes through the
   import's one `Editing::place`; the import form's choice is *They go: On
   the tracks, at the mark / In the sources only*; the example pair is
-  `examples/editors/multitrack_sources.py` and `multitrack-sources.html`.)*
+  `examples/editors/multitrack_files.py` and `multitrack-files.html`.)*
   - **One list view, two lists.** `crate::file_list` is a list of sound
     files as a `table`: a row per file with its name and its shape (the
     rate, the depth, the channels and the length, as the field's Info
