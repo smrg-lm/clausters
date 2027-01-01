@@ -516,8 +516,9 @@ impl Editing {
         Ok(answer)
     }
 
-    /// **The multitrack saved, once a recording under way has landed in it**:
-    /// what was recorded is part of what is saved.
+    /// **The multitrack saved, once the work under way on it has ended**: a
+    /// recording that is landing and a file that is arriving are part of what
+    /// is saved, and the peaks of one that arrived are the file's to name.
     fn save_or_wait(
         &mut self,
         member: MemberId,
@@ -525,11 +526,16 @@ impl Editing {
         save: super::multitrack_operations::SaveTo,
         ran: &mut Ran,
     ) -> Result<Value, String> {
-        let answer = if tracks.recording.is_none() {
+        let recording = tracks.recording.is_some();
+        let answer = if !recording && !self.held_by_work(member) {
             self.save_document(member, tracks, save, ran)?
-        } else if matches!(tracks.after, Some(After::Save(_))) {
-            return Err("a save already waits for the last recording to land".into());
+        } else if tracks.after.is_some() {
+            return Err("a save already waits for the work under way to end".into());
         } else {
+            if !recording {
+                let told = "the multitrack is saved once the work under way ends";
+                super::multitrack_recording::tell(ran, told.into());
+            }
             tracks.after = Some(After::Save(save));
             Value::Null
         };

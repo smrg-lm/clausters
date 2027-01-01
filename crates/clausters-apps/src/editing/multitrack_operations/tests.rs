@@ -1376,6 +1376,34 @@ fn file_close_after_save_waits_for_the_write_and_an_edit_meanwhile_keeps_it() {
     );
 }
 
+/// **A save asked while a source is measured waits for it**, in place of being
+/// refused, and then writes; one more asked meanwhile is told so.
+#[test]
+fn a_save_waits_for_the_work_under_way() {
+    let mut f = Fixture::new();
+    let measured = f.open("waiting", 1);
+    f.windowed(true);
+    f.marker(f.member, 7);
+    let act = |f: &mut Fixture| {
+        let save = json!({"verb": "save", "path": null});
+        (f.editing).start(f.member, &save, None, &mut f.disk, &mut f.ids)
+    };
+    let asked = act(&mut f);
+    assert!(asked.render.is_none() && asked.end.is_none(), "{asked:?}");
+    assert!(f.editing.save_waits(f.member) && f.editing.recording());
+    let again = act(&mut f);
+    assert!(matches!(&again.end, Some(Err(why)) if why.message.contains("already waits")));
+    // not before it ends
+    let turn = |f: &mut Fixture| f.editing.recordings(&mut f.disk, &mut f.ids);
+    assert!(turn(&mut f).iter().all(|(_, ran)| ran.render.is_none()));
+    f.land(measured.run, Ok(()));
+    let mut ran = turn(&mut f);
+    let (_, ran) = ran.pop().expect("the save goes on");
+    let render = ran.render.expect("the save waits on storage");
+    assert!(matches!(&render.steps[..], [Step::Store { .. }]));
+    assert!(!f.editing.save_waits(f.member));
+}
+
 #[test]
 fn a_window_a_client_holds_changes_its_multitrack_without_asking() {
     let mut f = Fixture::new();

@@ -3698,12 +3698,3 @@ open, and that file is where a search for a fixed one ends.
 Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
-
-- ⬜ **An edit asked just after a file or a recording lands is refused now and
-  then** *(found 2026-12-30, in the page suite)*. The multitrack's acceptance
-  page (`clients/web/tests/multitrack-editor.html`) failed once in some fifteen
-  runs with "the object has pending work" and has not failed again, on an idle
-  machine or a busy one. The page asks for an undo or a save as soon as the
-  box is in the document, while the operation that placed it may not have
-  ended (`application::operations`). To settle: whether a script's verb waits
-  for that end instead of being refused, or the box is told once it has.

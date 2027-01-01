@@ -10676,3 +10676,20 @@ configured apart from a server a client boots for its own work.
   part from the rest. The region travels with the source now, the multitrack
   says what it plays, and the roll edits that part ([the
   decision](../../decisions/apps.md#a-roll-opened-from-a-box-keeps-to-the-part-the-box-plays-2026-12-29)).
+
+- ✅ **An edit asked just after a file or a recording lands is refused now and
+  then** *(found 2026-12-30, in the page suite)*. The multitrack's acceptance
+  page (`clients/web/tests/multitrack-editor.html`) failed once in some fifteen
+  runs with "the object has pending work" and has not failed again, on an idle
+  machine or a busy one. The page asks for an undo or a save as soon as the
+  box is in the document, while the operation that placed it may not have
+  ended (`application::operations`). To settle: whether a script's verb waits
+  for that end instead of being refused, or the box is told once it has.
+
+  *Fixed 2027-01-01.* It was the save and never the undo: the peaks of a file
+  that arrived are measured over a snapshot, which an edit may be made beside,
+  and a save is refused beside anything under way. One asked as an import
+  landed was refused each time, and only how soon the page asked made it
+  rare. A design error: a save already waited for a recording that was
+  landing, and for no other work. It now waits for whatever is under way on
+  the multitrack, and says so.

@@ -166,7 +166,8 @@ impl Recording {
     }
 }
 
-/// **What waits for a recording to land.**
+/// **What waits for a recording to land**, or a save for any work under way
+/// on the multitrack.
 #[derive(Clone, Debug)]
 pub(super) enum After {
     /// The multitrack written, and what waits for that.
@@ -258,13 +259,15 @@ pub(super) fn on_tracks(multitrack: &Multitrack, on: &[NodeId]) -> String {
 }
 
 impl Editing {
-    /// Whether anything is recorded, or on its way to its track.
+    /// Whether anything is recorded, or on its way to its track, or a save
+    /// waits for work under way.
     pub fn recording(&self) -> bool {
         (self.tracks.values()).any(|t| t.recording.is_some() || t.after.is_some())
             || self.rolls.values().any(|r| r.recording.is_some())
     }
 
-    /// **Whether a save of member `member` waits for its recording to land.**
+    /// **Whether a save of member `member` waits for its recording to land**, or
+    /// for other work under way.
     #[must_use]
     pub fn save_waits(&self, member: MemberId) -> bool {
         (self.tracks.get(&member)).is_some_and(|tracks| tracks.after.is_some())
@@ -641,7 +644,7 @@ impl Editing {
     }
 
     /// Whether work under way holds member `member`'s multitrack.
-    fn held_by_work(&self, member: MemberId) -> bool {
+    pub(super) fn held_by_work(&self, member: MemberId) -> bool {
         let Some(seat) = self.seats.get(member as usize) else {
             return false;
         };
@@ -889,7 +892,7 @@ impl Editing {
             if tracks.recording.is_none() {
                 // one dropped by something else, its nodes freed, too
                 self.draw_recording(member, None, &mut ran);
-                self.after_recording(member, &mut tracks, caller, ids, &mut ran);
+                self.after_work(member, &mut tracks, caller, ids, &mut ran);
             }
             self.draw_grown(member, &mut tracks, caller, &mut ran);
             self.tell_take(member, &tracks);
@@ -1110,9 +1113,10 @@ impl Editing {
         }
     }
 
-    /// **What waited for the recording, done** now that there is none, once
-    /// what its landing left under way (its peaks measured) has ended.
-    fn after_recording(
+    /// **What waited for the work under way, done** now that nothing is
+    /// recorded and nothing else holds the multitrack (a file arriving, its
+    /// peaks measured).
+    fn after_work(
         &mut self,
         member: MemberId,
         tracks: &mut Tracks,

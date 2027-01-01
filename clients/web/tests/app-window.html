@@ -135,15 +135,8 @@
         saved.sources.set(1, Source.file("app_window.wav").shaped(1, frames, rate));
         await saved.save("out/app_window_session.clmt");
         const sessionEditor = await gui.edit(saved, { title: "stored session" });
-        await until(async () => {
-          try {
-            await sessionEditor.save("out/app_window_again.clmt");
-            return true;
-          } catch (error) {
-            if (!String(error?.message ?? error).includes("pending work")) throw error;
-            return false;
-          }
-        }, "source measurement and session storage");
+        // it waits for the source being measured
+        await sessionEditor.save("out/app_window_again.clmt");
         const reopened = await MultitrackFile.open("out/app_window_again.clmt");
         if (reopened.sources.get(1)?.location.path !== "app_window.wav" || reopened.multitrack.tracks.length !== 1) {
           throw new Error("the stored session did not retain its track and relative source");
@@ -153,13 +146,8 @@
         await sessionEditor.close();
         track.name = "after close";
         await sessionEditor.open();
-        await until(async () => {
-          try { await sessionEditor.save("out/app_window_retained.clmt"); return true; }
-          catch (error) {
-            if (!String(error?.message ?? error).includes("pending work")) throw error;
-            return false;
-          }
-        }, "reopened source measurement and session storage");
+        // it waits for the source being measured
+        await sessionEditor.save("out/app_window_retained.clmt");
         if (sessionEditor.multitrack !== multitrack) throw new Error("reopening retargeted the client object");
         const retained = await MultitrackFile.open("out/app_window_retained.clmt");
         if ([...retained.multitrack.tracks][0]?.name !== "after close" || retained.sources.get(1)?.location.path !== "app_window.wav") {
