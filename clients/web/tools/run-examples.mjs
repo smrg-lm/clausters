@@ -68,8 +68,7 @@ const browser = spawn(process.env.CHROME ?? "google-chrome", [
     "--password-store=basic", "--autoplay-policy=no-user-gesture-required",
     "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream",
     "--disable-dev-shm-usage", "--disable-background-networking", "--disable-breakpad",
-    "--no-first-run", `--window-size=${values.size.replace("x", ",")}`,
-    `--remote-debugging-port=${debugging}`, `--user-data-dir=${profile}`, "about:blank",
+    "--no-first-run", `--remote-debugging-port=${debugging}`, `--user-data-dir=${profile}`, "about:blank",
 ], { stdio: "ignore", detached: true });
 
 function end() {
@@ -110,9 +109,11 @@ async function connect(url) {
 
 async function run(path) {
     const started = Date.now();
-    const devtools = `http://127.0.0.1:${debugging}/json`;
-    const target = await (await fetch(`${devtools}/new?about:blank`, { method: "PUT" })).json();
-    const tab = await connect(target.webSocketDebuggerUrl);
+    // A window of its own: of the tabs of one window only the front one is
+    // visible, and a hidden page is given no frame to draw.
+    const { targetId } = await chrome.send("Target.createTarget",
+        { url: "about:blank", newWindow: true, width, height });
+    const tab = await connect(`ws://127.0.0.1:${debugging}/devtools/page/${targetId}`);
     const faults = [];
     const described = ({ exceptionDetails: { exception, text } }) =>
         exception?.description ?? exception?.value ?? text;
@@ -163,7 +164,7 @@ async function run(path) {
     }
     writeFileSync(join(out, `${name}.txt`), `${said}\n${faults.join("\n")}\n`);
     tab.close();
-    await fetch(`${devtools}/close/${target.id}`);
+    await chrome.send("Target.closeTarget", { targetId });
     const seconds = ((Date.now() - started) / 1000).toFixed(1).padStart(6);
     console.log(`${faults.length ? "FAILED" : "ok    "} ${seconds} s  ${path}`);
     for (const fault of new Set(faults)) console.log(`    ${String(fault).split("\n").slice(0, 4).join("\n    ")}`);
@@ -173,11 +174,14 @@ async function run(path) {
 }
 
 let failed = 0;
+let chrome; // the browser's own connection, which opens and closes the windows
+const [width, height] = values.size.split("x").map(Number);
 try {
     for (let tries = 0; ; tries++) {
         try {
-            await fetch(`http://127.0.0.1:${debugging}/json/version`);
+            const version = await fetch(`http://127.0.0.1:${debugging}/json/version`);
             await fetch(`http://127.0.0.1:${port}/package.json`);
+            chrome = await connect((await version.json()).webSocketDebuggerUrl);
             break;
         } catch (error) {
             if (tries === 100) throw error;
