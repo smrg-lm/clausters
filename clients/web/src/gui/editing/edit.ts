@@ -53,6 +53,7 @@ import { Multitrack } from "../../document.ts";
 import { MultitrackFile } from "./multitrack-file.ts";
 import { SoundFile } from "../../soundfile.ts";
 import { ScoreEditor, isScore } from "./score.ts";
+import type { Score } from "../../notation/engraver.ts";
 import type { Interpretation, Transcription } from "../../notation/sheet.ts";
 import { main } from "../../base/main.ts";
 import { resolveServer } from "../../defs/wire.ts";
@@ -258,6 +259,7 @@ export async function edit(structure: Node, options?: EditOptions): Promise<Node
 export async function edit(structure: SoundFile, options?: EditOptions): Promise<AudioEditor>;
 export async function edit(structure: MultitrackFile | Multitrack, options?: EditOptions): Promise<MultitrackEditor>;
 export async function edit(structure: EventSequence | Timeline, options: EditOptions & { view?: "roll" }): Promise<NotesEditor>;
+export async function edit(structure: Score, options?: EditOptions): Promise<ScoreEditor>;
 export async function edit(structure: EditableCurve, options?: EditOptions): Promise<PointsEditor>;
 export async function edit(structure: unknown, options?: EditOptions): Promise<any>;
 export async function edit(
@@ -543,6 +545,8 @@ function appEditor(app: string, options: { title?: string; chrome?: boolean; wid
 export async function openApp(structure: Node, options?: OpenAppOptions): Promise<never>;
 export async function openApp(structure: SoundFile, options?: OpenAppOptions): Promise<AudioEditor>;
 export async function openApp(structure: MultitrackFile | Multitrack, options?: OpenAppOptions): Promise<MultitrackEditor>;
+export async function openApp(structure: EventSequence | Timeline, options?: OpenAppOptions): Promise<NotesEditor>;
+export async function openApp(structure: Score, options?: OpenAppOptions): Promise<ScoreEditor>;
 export async function openApp(structure: unknown, options?: OpenAppOptions): Promise<any>;
 export async function openApp(
     structure: unknown = null,

@@ -44,6 +44,14 @@ import type { Slot } from "./mei.ts";
  */
 export type Ratio = [number, number];
 
+/** One staff of a {@link Sheet}: its clef and its voices' items, in order. */
+export interface SheetStaff {
+    clef: string;
+    // An item has more fields than its id, which are its kind's.
+    voices: { items: any[]; [key: string]: unknown }[];
+    [key: string]: unknown;
+}
+
 /**
  * A score as data. Deliberately loose here: the shape is the core's, it grows
  * with each milestone, and a client that pinned every field would have to be
@@ -53,7 +61,7 @@ export type Ratio = [number, number];
 export interface Sheet {
     grid: unknown;
     key: string;
-    staves: unknown[];
+    staves: SheetStaff[];
     [key: string]: unknown;
 }
 

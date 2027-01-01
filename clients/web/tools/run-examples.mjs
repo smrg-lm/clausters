@@ -12,7 +12,7 @@
 // target/examples/web/. The browser makes no sound. Build the package first
 // (`./build.sh`).
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join, relative } from "node:path";
 import { parseArgs } from "node:util";
@@ -125,7 +125,9 @@ async function run(path) {
     const body = (async () => {
         await tab.send("Runtime.enable");
         await tab.send("Page.enable");
-        await tab.send("Page.navigate", { url: `http://127.0.0.1:${port}/examples/${path}` });
+        const isolated = readFileSync(join(root, "examples", path), "utf8").includes("isolated: true");
+        const url = `http://127.0.0.1:${port}/examples/${path}${isolated ? "?isolated" : ""}`;
+        await tab.send("Page.navigate", { url });
         await loaded;
         const { result, exceptionDetails } = await tab.send("Runtime.evaluate", {
             expression: "globalThis.runCells?.()", awaitPromise: true, returnByValue: true,

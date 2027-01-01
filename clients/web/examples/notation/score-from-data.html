@@ -3,105 +3,62 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>clausters: engraving sequencing data as a score</title>
+    <title>clausters: a score made from data</title>
     <link rel="icon" href="data:," />
-    <style>
-      html, body { margin: 0; min-height: 100%; background: #0d0d12;
-                   color: #dddddd; font-family: system-ui, sans-serif; }
-      main { padding: 16px; display: flex; flex-direction: column; gap: 12px;
-             align-items: flex-start; max-width: 60rem; }
-      #note { font-size: 13px; line-height: 1.5; max-width: 46rem; }
-      button { font: inherit; padding: 4px 10px; }
-      pre { background: #1a1a22; padding: 8px 12px; font-size: 12px;
-            white-space: pre-wrap; align-self: stretch; }
-      #stage { width: 920px; max-width: 100%; height: 420px; }
-    </style>
   </head>
   <body>
-    <main>
-      <div id="note">Engraving <b>sequencing data</b> as a score, and hearing
-the score back.
-
-The companion to <code>score-editor.html</code>, which opens a typed document in
-the score editor. Here the score is not typed at all -- it is generated from the client's own data. A
-<code>Timeline</code> of events (a chord progression under a melody) is turned
-into a score by <code>notation.sheetFromTimeline</code>, engraved into the
-<code>score</code> display list, and shown: the melody in one voice, the
-chords held under it in a second, rests where the data leaves gaps.
-
-This is the inverse of the usual notation flow -- the events <i>are</i> the
-source and the score is the view of them (data -> score). What is then
-<b>played</b> is not the source timeline but the <b>score</b>, read back by
-<code>notation.toTimeline</code>: the round trip closes here, and it is a round
-trip rather than a copy, because the notation carries what the events had no way
-to say and the events carried what the page has no way to hold. Going out, the
-exact onsets snap to written values; coming back, a written value becomes an
-exact duration and a symbol becomes a decision -- which is the interpreter's, and
-is data a caller can replace (<code>notation.interpretation</code>).
-
-<b>The events say more than pitch and length.</b> Each one here also carries what
-its note is on a <i>page</i> -- an articulation, a dynamic, an ornament, a
-spelling -- and those are the keys the engraving reads and <code>toTimeline</code>
-puts back. They are musical facts and not drawing instructions, which is what
-lets the same key be read in both directions: the staccato in bar 1 is written as
-a staccato, honoured as a shorter sound, and comes back as a staccato rather than
-as the length it produced. Watch the two eighths in bar 1 (dots), the accent in
-bar 3, the D flat near the end (a printed accidental, and not the C sharp a bare
-MIDI number would have been spelled as), and the dynamics under the staff.</div>
-
-      <button id="run">engrave and open</button>
-      <div id="stage"></div>
-      <pre id="log"></pre>
-    </main>
-
     <!--
-      The web sibling of clients/python/examples/notation/score_from_data.py,
-      call for call: the timeline built in code, `sheetFromTimeline`, the
-      display list, the minimal transport over it, the *interpreted sheet*
-      played as a timeline, and the by-hand cursor anchor (a `/clock_query` plus the server's
-      latency) that the script uses rather than `PlayheadSync.forScore`.
+      The web twin of clients/python/examples/notation/score_from_data.py, call for
+      call.
 
-      The platform's differences are the usual two -- the host is the wasm one
-      in this tab and draws into an element, and nothing is pumped -- plus the
-      engraver's own: it is fetched on demand here, so the first engraving
-      awaits a download that a script's bundled library does not.
-
-      Serve clients/web (the package root) and open
-      /examples/notation/score-from-data.html. Build it first: ./build.sh
+      Build the package (./build.sh), serve clients/web and open
+      /examples/notation/score-from-data.html.
     -->
     <script type="module">
-      import { Event, Session, TempoMap, notation, seq } from "../../dist/index.js";
-      import { loadCore } from "../../dist/page.js";
+      import { Event, Session, TempoMap, notation } from "../../dist/index.js";
       import { button, panel, scoreView, view } from "../../dist/gui/index.js";
+      import { Timeline } from "../../dist/seq/index.js";
+      import { cell, log, page, stage, wait } from "../cells.js";
 
-      const $ = (id) => document.getElementById(id);
-      const log = (line) => { $("log").textContent += line + "\n"; };
+      page("A score made from data, and played from the page", `
+      <p>A <code>Timeline</code> of events (chords under a melody) is written as a score, drawn
+      in a window and read back to be heard:</p>
+      <ul>
+      <li>what an event can say of its note on the page: an articulation, a dynamic, an
+      ornament, a spelling;</li>
+      <li>from the timeline to a page;</li>
+      <li>from the page to a timeline, which is what plays, with a cursor that follows.</li>
+      </ul>
+      <p>What is heard is the <b>score</b> and not the events it came from: going out, the times
+      snap to written values, and coming back a symbol is read as an interpreter reads it, which
+      <code>notation.interpretation</code> lets a program change. The page is only looked at
+      here; <a href="score-editor.html">the score editor</a> edits one.</p>`);
 
-      // Two beats per second: the quarter = 120 the engraver times the page at.
-      // It is the tempo of the timeline that plays the score, so score time and
-      // the timeline's time are the same axis and the cursor is locked to the
-      // sound.
-      const TEMPO = 2.0;
+      let session = null, server = null, source = null, sheet = null, win = null, rate = 0.0;
 
-      /**
-       * A four-bar timeline built in code: a triad on each downbeat with a
-       * melody running above it. The melody's rests and the chord onsets are
-       * exactly what the engraving draws -- the data is the score.
-       */
-      function buildTimeline() {
-        const tl = new seq.Timeline();
-        // a chord under each bar (I - IV - V - I in C), whole-note durations
-        for (const [beat, triad] of [[0, [60, 64, 67]], [4, [60, 65, 69]],
-          [8, [62, 67, 71]], [12, [60, 64, 67]]]) {
-          for (const pitch of triad) {
-            tl.add(beat, new Event({ midinote: pitch, dur: 4.0, amp: 0.08 }));
+      cell("The events", `
+      <p>Four bars: a chord under each, and a melody over them. The last field of a note of the
+      melody is what it says on the <b>page</b>. A dynamic or a fermata is a fact of the music,
+      so the same key is written when the timeline becomes a score and found again when the
+      score becomes a timeline.</p>
+      <p>The 73 near the end is a D flat and not the C sharp that its number would be written as
+      in C major, and its sign is asked for.</p>`,
+      async () => {
+        session = (await Session.embed()).activate();
+        session.start();
+        server = session.server;
+        await session.gui();
+
+        source = new Timeline();
+        /** @type {[number, number[]][]} */
+        const chords = [[0, [60, 64, 67]], [4, [60, 65, 69]], [8, [62, 67, 71]], [12, [60, 64, 67]]];
+        for (const [beat, chord] of chords) {
+          for (const pitch of chord) {
+            source.add(beat, new Event({ midinote: pitch, dur: 4.0, amp: 0.08 }));
           }
         }
-        // A melody above them: quarters and eighths, with a rest left in bar 2.
-        // The fourth field is what the note says on the *page* -- an
-        // articulation, a dynamic, a spelling. None of it changes what an Event
-        // does when it is played; it changes what is written when the timeline
-        // is engraved, and it comes back on the event when the page is read.
+
+        /** @type {[number, number, number, object][]} */
         const melody = [
           [0, 72, 1.0, { dynamic: "mf" }],
           [1, 74, 0.5, { articulations: ["stacc"] }],
@@ -109,8 +66,6 @@ MIDI number would have been spelled as), and the dynamics under the staff.</div>
           [2, 77, 1.0, {}],
           [3, 76, 1.0, {}],
           [4, 74, 1.0, { dynamic: "p" }],
-          // Held for half its value with nothing written to say so: the page
-          // carries the length itself, since no symbol explains it.
           [6, 72, 1.0, { sustain: 0.5 }],
           [7, 74, 1.0, {}],
           [8, 76, 1.0, { dynamic: "f", articulations: ["marc"] }],
@@ -118,78 +73,58 @@ MIDI number would have been spelled as), and the dynamics under the staff.</div>
           [10, 77, 2.0, { articulations: ["ten"] }],
           [12, 76, 1.0, { dynamic: "mp" }],
           [13, 74, 0.5, {}],
-          // A chromatic neighbour leaning on the C below it. In C major a bare
-          // 73 would be spelled as a C sharp; a D flat is what it *is*, and the
-          // sign is asked for so a reader sees it.
           [13.5, 73, 0.5, { spelling: "flat", accidental: "written" }],
           [14, 72, 2.0, { ornament: "fermata" }],
         ];
         for (const [beat, pitch, dur, written] of melody) {
-          tl.add(beat, new Event({ midinote: pitch, dur, amp: 0.14, ...written }));
+          source.add(beat, new Event({ midinote: pitch, dur, amp: 0.14, ...written }));
         }
-        return tl;
-      }
+      });
 
-      /** A minimal transport over the engraved page. Every widget is *named*. */
-      const scene = (displayList, sampleRate) => view(
-        {
-          layout: "col", title: "Engraved from a Timeline (data -> score)",
-          w: 920, h: 420,
-        },
-        panel({ layout: "row", h: 34.0 },
-          button({ name: "play", label: "play" }),
-          button({ name: "stop", label: "stop" })),
-        scoreView(displayList, { name: "score", width: 880.0, sampleRate }),
-      );
-
-      async function run() {
-        $("run").disabled = true;
-        // The core carries the model, and in a page it is a wasm module that
-        // has to be there before the first call into it -- the one line a
-        // script does not need, because ctypes loads its library on first use.
-        await loadCore();
-        const source = buildTimeline();
-        // Stop at the **model** rather than at the MEI: the sheet is what is
-        // engraved *and* what is read back into sound, so both directions leave
-        // from one place.
-        const sheet = notation.sheetFromTimeline(source, {
-          meter: "4/4", key: "C", beatUnit: 4,
-        });
+      cell("To a page", `
+      <p><code>sheetFromTimeline</code> decides what a reader would: events that start and end
+      together are a chord, one that starts under another goes to a second voice, and a gap is a
+      rest. <code>beatUnit</code> says which value a beat is, here a quarter. The sheet is the
+      score's <b>model</b>: it is what is engraved, and what is read back.</p>`,
+      async () => {
+        sheet = notation.sheetFromTimeline(source, { meter: "4/4", key: "C", beatUnit: 4 });
         const score = await notation.Score.open(notation.toMei(sheet), { pageWidth: 1600 });
-        const dl = score.displayList();
-        log(`engraved ${dl.notes.length} notes into ${dl.prims.length} primitives`);
+        const drawn = score.displayList();
+        log(`${drawn.notes.length} notes drawn with ${drawn.prims.length} primitives`);
 
-        const session = await Session.embed();
-        const server = session.server;
-        const sr = (await server.queryInfo()).nominalSampleRate;
-        await session.gui();
-        const win = await scene(dl, sr).open($("stage"));
+        rate = (await server.queryInfo()).nominalSampleRate;
+        win = await view({ layout: "col", title: "A score made from data", w: 920, h: 270 },
+          panel({ layout: "row", h: 34.0 },
+            button({ name: "play", label: "Play" }), button({ name: "stop", label: "Stop" })),
+          scoreView(drawn, { name: "score", width: 880.0, sampleRate: rate }),
+        ).open(stage(920, 270));
+      });
 
-        // Play the **score**, not the source timeline: what makes it the score
-        // rather than a copy of the source is that the symbols are read, not
-        // the events replayed.
+      cell("And back, to hear it", `
+      <p><code>toTimeline</code> reads the symbols: the staccatos are shorter, the accent
+      louder. The cursor is the view's own. It is told once the sample at which the score's
+      beginning sounds, and follows the server's clock from there.</p>`,
+      async () => {
         const timeline = notation.toTimeline(sheet);
-        timeline.map = new TempoMap(TEMPO);
+        timeline.map = new TempoMap(2.0);
 
-        win.widget("play").onClick(async () => {
+        async function play() {
           timeline.play({ at: 0.0, destination: server });
-          // anchor the cursor: the clock now, plus the play latency, is score 0
-          const reply = await server.request("/clock_query", [],
-            { expect: ["/clock_query.reply"] });
-          const now = Number(reply.args[0]) + server.latency * sr;
-          win.widget("score").set({ playheadAt: now });
-          log("playing -- the cursor follows the sound");
-        });
-        win.widget("stop").onClick(() => {
+          const { args } = await server.request("/clock_query", [], { expect: ["/clock_query.reply"] });
+          win.widget("score").set({ playheadAt: Number(args[0]) + server.latency * rate });
+        }
+
+        function stop() {
           timeline.stop();
           win.widget("score").set({ playheadAt: -1.0, playhead: 0.0 });
-          log("stopped");
-        });
-        win.onClosed(() => log("window closed"));
-        log("press play -- the cursor follows the sound; close the window to stop");
-      }
+        }
 
-      $("run").onclick = () => run().catch((e) => log(`error: ${e}`));
+        win.widget("play").onClick(play);
+        win.widget("stop").onClick(stop);
+
+        await play();
+        await wait(4.0);
+      });
     </script>
   </body>
 </html>

@@ -46,8 +46,20 @@ function element(tag, parent, html = "") {
   return made;
 }
 
-/** The page's title and what it shows. Called once, before the cells. */
-export function page(title, prose) {
+/**
+ * The page's title and what it shows. Called once, before the cells.
+ *
+ * `isolated` is for a page that opens an editing application, which runs over
+ * shared memory: a browser grants it to a document served isolated, which
+ * `tools/serve.py` does for an address that ends in `?isolated`, and the page
+ * goes to that address by itself.
+ */
+export function page(title, prose, { isolated = false } = {}) {
+  const query = new URLSearchParams(location.search);
+  if (isolated && !globalThis.crossOriginIsolated && !query.has("isolated")) {
+    query.set("isolated", "1");
+    location.search = query.toString();
+  }
   element("style", document.head).textContent = STYLE;
   main = document.querySelector("main") ?? element("main", document.body);
   const head = document.createElement("section");
@@ -74,7 +86,7 @@ export function cell(title, prose, body) {
   code.textContent = String(body);
   const out = element("pre", section);
   out.className = "out";
-  const it = { title, body, button, out, done: false };
+  const it = { title, body, section, button, out, done: false };
   button.disabled = cells.length > 0;
   button.onclick = () => run(it).catch(() => {});
   cells.push(it);
@@ -93,6 +105,18 @@ export function log(...what) {
 
 /** The time to hear something, in seconds: a page's `time.sleep`. */
 export const wait = (seconds) => new Promise((done) => setTimeout(done, seconds * 1000));
+
+/** A place in the cell that is running for one window, of that size: what a
+ * page says to `open` where a script's window has the desktop. */
+export function stage(width, height) {
+  const place = element("div", current.section);
+  place.style.cssText = `width: ${width}px; height: ${height}px; flex: none;`;
+  // it goes with the window that was in it
+  new MutationObserver(() => {
+    if (place.childElementCount === 0) place.remove();
+  }).observe(place, { childList: true });
+  return place;
+}
 
 let player = null;
 

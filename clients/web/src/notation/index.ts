@@ -120,6 +120,7 @@ export type {
     ReadSequence,
     RenderedSequence,
     Sheet,
+    SheetStaff,
     TextPlace,
     Transcription,
     TransposeOptions,

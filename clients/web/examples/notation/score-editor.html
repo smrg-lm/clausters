@@ -5,208 +5,49 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>clausters: the score editor</title>
     <link rel="icon" href="data:," />
-    <style>
-      html, body { margin: 0; min-height: 100%; background: #0d0d12;
-                   color: #dddddd; font-family: system-ui, sans-serif; }
-      main { padding: 16px; display: flex; flex-direction: column; gap: 12px;
-             align-items: flex-start; max-width: 76rem; }
-      #note, #log { max-width: 52rem; }
-      #note { font-size: 13px; line-height: 1.5; }
-      button { font: inherit; padding: 4px 10px; }
-      pre { background: #1a1a22; padding: 8px 12px; font-size: 12px;
-            white-space: pre-wrap; align-self: stretch; }
-      .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-      #stage { align-self: stretch; height: min(86vh, 800px); }
-      #roll, #alone { align-self: stretch; height: min(60vh, 520px); }
-      #stage canvas, #roll canvas, #alone canvas { display: block; width: 100%; height: 100%; }
-    </style>
   </head>
   <body>
-    <main>
-      <div id="note">The web port of the Python client's
-<code>score_editor.py</code>: <b>the score editor</b> -- a document somebody
-else typed, operated on, edited by hand, played, saved and rendered.
-
-The notation example, whole. It opens a document in the score editor -- the
-application the shared crate writes once, the same window a script opens and a
-standalone host opens -- and goes through everything a score is here: a model
-the page operates on, a page a hand edits, a sound the engine plays, a file,
-and a sequence a roll can take.
-
-<b>A document becomes a model.</b> The phrase below is ABC. Read into the model
-(<code>score.sheet()</code>), everything the model can do applies to it -- and
-the editor writes the page from that model when it opens, so a press on a note
-names an item of it at once.
-
-<b>What was typed once can be operated on.</b> The bass staff under the typed
-line is <i>made here</i>, with the model's operators: a copy transposed down
-two octaves, re-clefed and stacked under the line. The title, a double bar, a
-system break, a slur, a crescendo and two dynamics are written into the model
-the same way. These are the page's edits, made through the score before the
-window opens; the same operators are the window's Transform menu.
-
-<b><code>openApp(score)</code> opens the editor over the very score the page
-holds.</b> It returns the editor, as <code>edit</code> does for every
-structure; the edited data is read on the score passed in, which <i>is</i> the
-edited one.
-
-<b>The window is the application's.</b> Nothing in it is this page's. The
-<b>menu bar</b> holds every action the editor has -- the file, the paper, the
-layout, the value a note is written with, the marks, the measures (a meter, a
-barline, a break), the transformations -- and an entry that ends in three dots
-opens a dialog over the window (the page's text, its margins, a
-transformation's parameter, a file's path). The <b>toolbar</b> holds what a
-hand reaches for while it writes: the value the next note takes, its dot,
-whether it is a rest and its accidental (the input state, which is also
-<code>editor.value</code>, <code>editor.dotted</code>,
-<code>editor.rest</code> and <code>editor.nextAccidental</code>), the
-articulations, a tie and a triplet for what is selected, the voice, the
-layout, and at the far edge the transport. Each tool is drawn with the
-engraver's own symbol, and with the editor's own drawing where the engraver's
-face has none (a tie, a barline, a hairpin). The <b>palettes</b>, beside the page, are what can be
-written: a kind of element to a folding group -- accidentals, articulations,
-ornaments, lines, dynamics, measures -- each entry a verb over what is
-selected, and what it is said in a sentence when the pointer rests on it.
-
-<b>A gesture names a place; the editor names the note.</b> A click selects a
-note and the status line under the page says what it is. A drag moves it along
-the staff -- only a note drags; a slur or a time signature is selected and
-never displaced. A press on a staff selects the measure it fell in.
-
-<b>Writing is a mode, note entry</b>: N, or the toolbar's pencil, puts an edit
-cursor on what is selected, and Escape takes it away. A letter <code>a</code>
-to <code>g</code> writes that pitch at the cursor, of the value in hand (an
-eighth, below), over what was there -- nothing after it moves -- and the cursor
-goes on; Shift and a letter adds to the chord, the arrows move the cursor, and
-Ctrl+Alt+2 puts it in the second voice. A press on a staff writes at the time
-it fell at, or into the chord of the note there. Playing leaves it.
-
-<b>Several notes are selected at once.</b> Ctrl+click adds a note to the
-selection or takes it out; Shift+click extends the selection to the note
-clicked, in time and across the staves between.
-
-<b>Everything drawn can be picked, and a verb means what is picked.</b> A
-press on the slur, the crescendo or a dynamic selects it, and the status
-line says what it is; Delete takes away the slur and not its notes, and a
-dynamic from the palette replaces the one selected. Outside note entry the
-keys are the selection's: Delete, Up and Down for a step, Left and Right
-for the note beside it, Escape to let it go.
-
-<b>A selection is a stretch to play.</b> A measure pressed on its staff, a
-selection extended with Shift or several notes are played from the first
-to the end of the last, once, or over and over with the loop on (L, the
-toolbar's switch and the menu's are one switch); one note picked is where
-a play starts.
-
-<b>A pick and a method call are one path.</b> Every entry of the menu, every
-tool and every palette entry is one of the editor's verbs, and each verb is a
-method: the fermata on the last note is put there by this page
-(<code>select</code>, <code>ornament</code>), as the Ornaments palette would.
-
-<b>The score plays in the application, and the page's cursor follows it.</b> The
-space bar, the toolbar's transport and the Play menu play it from where the
-selection starts -- several notes selected are the stretch a loop repeats --
-on a transport of its own (<code>editor.play</code>,
-<code>editor.stop</code>). An edit made while it plays is heard on from where
-the position is.
-
-<b>The paper is the score's, and the way of looking at it is the window's.</b>
-The score opens as pages of A4, fixed whatever the window's size: drag on
-blank paper to pan, turn the wheel with Ctrl to zoom. File, Paper lays it out
-on another (an edit like any other, written into the MEI); View switches to
-one continuous system and back, which edits nothing.
-
-<b>The page has text of its own.</b> The title and its subtitle, the composer,
-a copyright line and a footnote are fields of the score, each written in a
-cell of the page's head or foot. A click on one says which field it is on the
-status line, and a double click types over it where it is drawn (Enter writes
-it, Escape leaves it); File, Page text edits them all.
-
-<b>A score is saved as itself.</b> The page saves it once
-(<code>editor.save</code>), so the file is the score's and Ctrl+S, or File,
-Save, writes it again without asking; File, Open reads another document in its
-place, with a history of its own, and the window goes on as the host's. A path in a page names the page's own
-storage.
-
-<b>A score is rendered into a sequence, one way.</b>
-<code>score.renderEvents()</code> is what plays, and <b>roll</b> opens it in
-the notes editor: the notes, a channel to a voice, and the crescendo as each
-channel's automation. File, Export writes the same sequence as a MIDI file or
-a clip.
-
-<b>One undo order.</b> Ctrl+Z and Ctrl+Shift+Z over the window walk the
-editor's entries and the page's alike.
-
-<b>The chrome is optional, and the keys are not chrome.</b> <b>page alone</b>
-opens the same score with <code>edit</code>, which has no chrome: the page in its scroll
-over the status line, and nothing else composed around it -- the light window
-of a page that edits through the handle. The keys stay, and F1 shows them all
-on a sheet its close mark or Escape takes down. What a hand writes there is
-read where everything else is, on the score: <code>onChange</code> is told once
-per gesture, and logs the rows of the sequence the score renders into, a voice
-at a time.
-The whole window is closed first: a second editor over the score would draw on
-the first one's widgets, so <code>edit</code> hands back the editor that is
-open.
-
-<b>Closing loses nothing.</b> The score is the page's: the window closes at
-once, by File, Close, changes and all, and the score keeps them -- to save,
-read, or open again. Only a standalone host's window, the score's one holder,
-asks first. A page draws in a canvas and has no close mark.
-
-<b>Click</b> a note to select it; the status line says what is selected.
-<b>Ctrl+click</b> another to add it, <b>Shift+click</b> one to select
-everything up to it. <b>Drag</b> a note up or down the staff to move it (which
-is not transposition: it takes the key signature's alteration for the letter
-it lands on). <b>Press N</b> to write: type <code>c d e</code>, and they
-replace what was under the cursor with eighths; <b>Shift+E</b> adds an E to the
-chord just written, <b>Escape</b> leaves. The <b>space bar</b> plays and
-stops. <b>A score dragged from the desktop's file manager onto the page</b>
-(MEI, MusicXML, ABC) opens in a window of its own; this one is left as it is.
-Everything runs on the <b>in-page engine</b>: no server
-process, no socket.</div>
-
-      <div class="row">
-        <button id="start">start</button>
-        <button id="open-roll" disabled>roll</button>
-        <button id="open-alone" disabled>page alone</button>
-      </div>
-
-      <div id="stage"></div>
-      <div id="roll"></div>
-      <div id="alone"></div>
-      <pre id="log"></pre>
-    </main>
-
     <!--
-      The web sibling of clients/python/examples/notation/score_editor.py, call
-      for call: the document opened, the model operated on, the editor opened
-      over the score, a verb called on it, the score saved and the render a
-      roll opens.
+      The web twin of clients/python/examples/notation/score_editor.py, call for call.
 
-      The platform's differences are the usual ones -- the host is the wasm one
-      in this tab and draws into an element, nothing is held open, and the file
-      is in the page's own storage -- plus the engraver's own: it is fetched on
-      demand here, so opening the score awaits a download that a script's
-      bundled library does not. The script's `roll()` and `alone()` are
-      functions a reader calls at the prompt; a page has no prompt, so each is
-      a button.
-
-      Serve clients/web (the package root) and open
-      /examples/notation/score-editor.html. Build it first: ./build.sh
+      Build the package (./build.sh), serve clients/web and open
+      /examples/notation/score-editor.html.
     -->
     <script type="module">
       import { Session, edit, notation, openApp } from "../../dist/index.js";
-      import { loadCore, opfs } from "../../dist/page.js";
+      import { opfs } from "../../dist/page.js";
+      import { cell, log, page, stage } from "../cells.js";
 
-      const el = (id) => document.getElementById(id);
-      const log = (line) => { el("log").textContent += line + "\n"; };
+      page("The score editor: a score typed, operated on, edited by hand, heard and saved", `
+      <p>It opens the application, the same window a script and a standalone host open, over a
+      score the page goes on holding:</p>
+      <ul>
+      <li>a text in ABC becomes a model, and the model gets what the text had not: a bass staff
+      made from the line, a title, a double bar, a slur, a crescendo;</li>
+      <li><code>openApp</code> opens the editor on it, and every menu, tool and palette of the
+      window is a method of <code>editor</code>;</li>
+      <li>the score is saved, opened as a roll of notes, and opened again with no menus around
+      it, printing what each gesture leaves.</li>
+      </ul>
+      <p>In the window: <b>click</b> a note to select it (Ctrl adds, Shift extends), <b>drag</b>
+      it along the staff, <b>N</b> to write with the letters <code>a</code> to <code>g</code>
+      and Escape to leave, the <b>space bar</b> to play and stop, Ctrl+Z to undo and <b>F1</b>
+      for every key. The editor's manual has the rest.</p>`, { isolated: true });
 
-      // Eight bars in ABC -- a score as it usually arrives: typed by somebody
-      // else, in a format that is not ours. `M:` is the meter, `L:` the length
-      // a bare letter means, `K:` the key (E flat, so every B, E and A is flat
-      // and none of them carries a sign).
-      const PHRASE = `X:1
+      /** @type {notation.Score} */
+      let score = null;
+      let typed = null, top = [], editor = null;
+
+      cell("A text becomes a model", `
+      <p>Eight bars in ABC, as a score often arrives: in a format that is not ours.
+      <code>M</code> is the meter, <code>L</code> the length a letter alone means and
+      <code>K</code> the key. ABC, MusicXML and MEI are read through one door, and
+      <code>sheet()</code> is what was read, as data.</p>`,
+      async () => {
+        const session = (await Session.embed()).activate();
+        await session.gui();
+
+        const PHRASE = `X:1
 T:Eight bars
 M:4/4
 L:1/4
@@ -215,132 +56,95 @@ G A B c | d2 c B | A G F G | E4 |
 B c d e | f2 e d | c B A B | G4 |
 `;
 
-      // Where the score is saved: a path in the page's own storage.
-      const SAVED = "out/eight_bars.mei";
-
-      let score = null, editor = null;
-
-      // The score as a roll. `renderEvents` renders the score into a sequence,
-      // one way: the notes, each on its voice's channel, and the crescendo as
-      // the automation of both staves' channels. It is what the space bar
-      // plays, and this opens it in the notes editor -- where what is done to
-      // it stays in that sequence.
-      const roll = () =>
-        openApp(score.renderEvents(), { title: "The score, rendered", stage: el("roll") });
-
-      // The page alone, and the notes back in the page's code. The chrome is
-      // how a hand reaches what the editor does when nothing else can: a
-      // standalone host has only the window. A page has the handle, so it can
-      // open the same score with none of it -- `edit` is the page in
-      // its scroll over the status line, with nothing else composed around it
-      // and so nothing to send or to keep current. The keys are not chrome and
-      // stay: N and the letters write, the arrows and Delete act on the
-      // selection, the space bar plays, Ctrl+Z walks back, and F1 lists them
-      // all. What a hand writes there is read on the
-      // score, like everything else: `onChange` is told once per gesture, and
-      // what it logs is the score as the code would take it on -- each voice
-      // of the sequence it renders into (`separate`) as rows of
-      // `[midinote, dur]` played back to back (`toRows`): a chord is a list,
-      // a silence `null`. The whole window is closed
-      // first: `openApp` over a score with an editor open on it hands that one
-      // back, since a second window over the score would draw on the first
-      // one's widgets.
-      const alone = async () => {
-        await editor.close();
-        const page = await edit(score, {
-          title: "The page alone", width: 900, height: 600,
-          stage: el("alone"),
-        });
-        page.onChange = () => log(JSON.stringify(
-          score.renderEvents().separate("voice")
-            .map((voice) => voice.toRows(["midinote", "dur"], { line: true }))));
-        return page;
-      };
-
-      async function start() {
-        el("start").disabled = true;
-        // The core carries the model, and in a page it is a wasm module that
-        // has to be there before the first call into it -- the one line a
-        // script does not need, because ctypes loads its library on first use.
-        await loadCore();
-
-        // Opening the score is the one asynchronous step of the layer, and only
-        // because the engraver module is fetched the first time a page engraves.
-        log("loading the engraver ...");
         score = await notation.Score.open(PHRASE, { pageWidth: 1100 });
-        const typed = score.sheet();   // throws if it could not be read
-        const items = typed.staves.reduce(
-          (n, staff) => n + staff.voices.reduce((m, v) => m + v.items.length, 0), 0);
-        log(`read ${items} items out of a document that was only text`);
+        typed = score.sheet();
+        log(`${typed.staves.flatMap((s) => s.voices).flatMap((v) => v.items).length} items read`);
+      });
 
-        // A second staff, made rather than typed. verovio's ABC importer writes
-        // one staff whatever the source says, so the grand staff is not in the
-        // document: it is the model's. `transpose` and `stack` are two of the
-        // model's operators; the window's Transform menu holds them all.
+      cell("A second staff, made from the first", `
+      <p>The line two octaves down, in the bass clef, stacked under itself.
+      <code>transpose</code> and <code>stack</code> are two of the model's operators; the
+      window's Transform menu has them all.</p>`,
+      async () => {
         const lower = notation.transpose(typed, -24);
         lower.staves[0].clef = "F4";
         score.apply({ op: "stack", sheet: lower, as_staff: true });
+      });
 
-        // The decisions that are the writer's, not the engraver's, and the two
-        // spans no single note could carry.
-        score.apply({ op: "set_header",
-          header: notation.header({
-            title: "Eight bars",
-            subtitle: "a document, and its model",
-            composer: "typed, then operated on",
-            copyright: "an example of clausters",
-            notes: ["* the bass staff was made, not typed"],
-          }) });
+      cell("What the writer decides", `
+      <p>The page's text, a double bar between the halves, and a break so that the second one
+      begins a line. A slur and a crescendo go from a note to another, by their ids, and a
+      dynamic belongs to one.</p>`,
+      async () => {
+        score.apply({ op: "set_header", header: notation.header({
+          title: "Eight bars", subtitle: "a text, and its model",
+          composer: "typed, then operated on", copyright: "an example of clausters",
+          notes: ["* the bass staff was made, not typed"],
+        }) });
         score.apply({ op: "set_barline", measure: 4, kind: "dbl" });
         score.apply({ op: "set_break", measure: 5, kind: "system" });
 
-        const top = score.sheet().staves[0].voices[0].items.map((item) => item.id);
+        top = score.sheet().staves[0].voices[0].items.map((item) => item.id);
         score.apply({ op: "add_spanner", kind: "slur", from: top[0], to: top[3] });
         score.apply({ op: "add_spanner", kind: "crescendo", from: top[0], to: top[7] });
         score.apply({ op: "set_marks", id: top[0], marks: notation.marks({ dynamic: "p" }) });
         score.apply({ op: "set_marks", id: top[7], marks: notation.marks({ dynamic: "f" }) });
+      });
 
-        // The editor. The window is the application's, whole: the menu bar,
-        // the toolbar, the palettes beside the page, the status line under it.
-        // It runs in the GUI host, with the engraver and the playback, and this
-        // page is its handler: from here on a change through `score` is an edit
-        // of the window's, and when the window goes it holds what the window
-        // left it as.
-        const session = (await Session.embed()).activate();
-        await session.gui();   // the host the editor opens on
-
+      cell("The editor", `
+      <p>It opens over the score the page holds: from here on <code>score</code> reads what the
+      window has, and what is done to either is in one history. The value is what the next note
+      written lasts, an eighth.</p>`,
+      async () => {
         editor = await openApp(score, {
-          title: "Score editor (a document, and its model)",
-          width: 1100, height: 800, stage: el("stage"),
+          title: "Eight bars", width: 1100, height: 800, stage: stage(1100, 800),
         });
-        await editor.setValue([1, 8]); // note entry writes eighths
+        await editor.setValue([1, 8]);
+      });
 
-        // A pick and a method call are one path. The Ornaments palette puts a
-        // fermata on what is selected. So does this: the last note of the line
-        // is selected and given one, as one step of the history -- Ctrl+Z over
-        // the window takes it back.
+      cell("What the window does, said from here", `
+      <p>A fermata on the last note, as the Ornaments palette puts one on what is selected.
+      Ctrl+Z in the window takes it away.</p>`,
+      async () => {
         await editor.select([top.at(-1)]);
         await editor.ornament("fermata");
         await editor.select([]);
+      });
 
-        // The score's file. Saved once, the file is the score's: Ctrl+S and
-        // File, Save write it again without asking. It is the score itself, as
-        // MEI -- notes, marks, the slur and the crescendo, the page and its
-        // text -- and reading it back is the same page.
+      cell("Its file, and its notes", `
+      <p>Saved once, the score has a file, and Ctrl+S writes it again without asking. It is MEI,
+      with the marks, the page and its text.</p>
+      <p><code>renderEvents</code> is the score as a sequence, a channel to a voice, with the
+      crescendo as the channels' automation. It is what the space bar plays, and the notes
+      editor opens it. What is done there stays in that sequence.</p>`,
+      async () => {
         await opfs.makeDirectory("out");
-        log(`saved to ${await editor.save(SAVED)}`);
+        log(`saved to ${await editor.save("out/eight_bars.mei")}`);
+        await openApp(score.renderEvents(), {
+          title: "The score, as a roll", stage: stage(1000, 520),
+        });
+      });
 
-        el("open-roll").disabled = false;
-        el("open-alone").disabled = false;
-        editor.onClosed(() => log("window closed"));
-        log("click a note to select it (Ctrl adds, Shift extends), drag one up or "
-          + "down the staff, N to write (a to g, Escape leaves); the space bar "
-          + "plays, and the menus, the toolbar and the palettes act on the selection");
-      }
+      cell("The page with nothing around it", `
+      <p><code>edit</code> opens the score with no menus and no tools, for a script that has the
+      methods at hand; the keys are the same. <code>onChange</code> is called once for each
+      gesture, and prints each voice as rows of a pitch and a duration. A score has one editor,
+      so the first is closed.</p>`,
+      async () => {
+        await editor.close();
+        const alone = await edit(score, {
+          title: "The page alone", width: 900, height: 600, stage: stage(900, 600),
+        });
 
-      el("start").onclick = () => start().catch((e) => log(`error: ${e}`));
-      el("open-roll").onclick = () => roll().catch((e) => log(`error: ${e}`));
-      el("open-alone").onclick = () => alone().catch((e) => log(`error: ${e}`));
+        function rows() {
+          for (const voice of score.renderEvents().separate("voice")) {
+            log(JSON.stringify(voice.toRows(["midinote", "dur"], { line: true })));
+          }
+        }
+
+        alone.onChange = rows;
+        rows();
+      });
     </script>
   </body>
 </html>
