@@ -154,16 +154,16 @@ impl Host {
     }
 
     /// The bindings that are read back, as `(widget, read form, node,
-    /// control)`, for the widgets that exist.
+    /// control)`, for the widgets that exist and show a value: a button
+    /// sends one and shows none, so nothing asks for it.
     fn read_backs(&self) -> impl Iterator<Item = (i32, &'static str, i32, &OscType)> {
         self.bindings.iter().filter_map(|(id, binding)| {
             let [OscType::Int(node), control] = binding.prefix.as_slice() else {
                 return None;
             };
             let read = read_form(&binding.addr)?;
-            self.registry
-                .contains(*id)
-                .then_some((*id, read, *node, control))
+            let record = self.registry.get(*id)?;
+            (record.kind != "button").then_some((*id, read, *node, control))
         })
     }
 
@@ -371,9 +371,12 @@ impl Host {
     /// control, a toggle (by its `on` and `off`), a text field and a choice
     /// over numbers all read -- or the `index` of a choice over its rows, or
     /// the `text` of a label, which reports nothing and so is bound only to be
-    /// read back: a value shown as text.
+    /// read back: a value shown as text. `None` for a button, which shows none.
     pub(crate) fn read_back_prop(&self, id: i32, value: &OscType) -> Option<(String, Value)> {
         let record = self.registry.get(id)?;
+        if record.kind == "button" {
+            return None;
+        }
         let value = match value {
             OscType::String(text) => Value::from(text.clone()),
             other => Value::from(number(other)?),
@@ -455,6 +458,28 @@ mod tests {
     /// What widget `id` shows.
     fn shown(host: &Host, id: i32) -> Value {
         host.live_props(id)["value"].clone()
+    }
+
+    /// **A button is never read back**: it sends a value and shows none, so a
+    /// gate or a trigger in a window bound to a node is asked about by nothing
+    /// and set by nothing.
+    #[test]
+    fn a_button_is_not_read_back() {
+        let mut host = Host::new();
+        let tree = json!({"type": "window", "children": [
+            {"id": 11, "type": "button", "bind": ["/node_set", 1000, "gate"]},
+            {"id": 12, "type": "toggle", "bind": ["/node_set", 1000, "gate"]},
+            {"id": 13, "type": "button", "bind": ["/node_set", 1000, "fire"]},
+        ]});
+        host.define(1, serde_json::from_value::<GuiNode>(tree).unwrap());
+        host.read_live.insert(1000);
+        let asks = host.read_back_asks(&[1]);
+        let gate = OscType::String("gate".into());
+        assert_eq!(
+            asks,
+            vec![msg("/synth_get", vec![OscType::Int(1000), gate])]
+        );
+        assert_eq!(host.read_back_prop(11, &OscType::Float(1.0)), None);
     }
 
     /// **One pass asks each node once per read form**, for every control
