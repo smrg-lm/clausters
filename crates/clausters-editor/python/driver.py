@@ -49,6 +49,10 @@ sys.path[0:1] = sys.argv[1:2]
 del sys.argv[1:]
 
 namespace = {"__name__": "__main__", "__builtins__": builtins}
+# A session is interactive, and says so where Python and IPython do: a file that
+# ends with `if not hasattr(sys, "ps1")` waits and closes as a script, and
+# leaves what it opened to a session.
+sys.ps1 = ">>> "
 
 
 _emit_lock = threading.Lock()

@@ -177,3 +177,15 @@ def test_server_info_capacity_fields_default_for_old_servers():
     assert info.input_channels == 0
     assert info.max_nodes == DEFAULT_MAX_NODES
     assert info.max_ugen_inputs == DEFAULT_MAX_UGEN_INPUTS
+
+
+def test_a_host_s_port_comes_from_config(tmp_path, monkeypatch):
+    from clausters.gui import DEFAULT_PORT, GuiHost
+
+    monkeypatch.setenv("CLAUSTERS_CONFIG", str(tmp_path / "config.toml"))
+    monkeypatch.setattr(config, "find_project_config", lambda start=None: None)
+    assert GuiHost(transport="udp").target == ("127.0.0.1", DEFAULT_PORT)
+    config._cache = None
+    _write(tmp_path, "config.toml", "[gui]\nhost_port = 7310\n")
+    assert GuiHost(transport="udp").target == ("127.0.0.1", 7310)
+    assert GuiHost(port=7400, transport="udp").target == ("127.0.0.1", 7400)

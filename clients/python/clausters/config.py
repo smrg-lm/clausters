@@ -116,6 +116,11 @@ def client_config() -> dict:
     return load_config().get("client", {})
 
 
+def gui_config() -> dict:
+    """The ``[gui]`` section (the GUI host's own defaults), or ``{}``."""
+    return load_config().get("gui", {})
+
+
 def server_config() -> dict:
     """The ``[server]`` section (the `ServerOptions` defaults), or ``{}``."""
     return load_config().get("server", {})

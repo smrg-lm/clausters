@@ -51,7 +51,8 @@ user+project chain with one file. Verbosity is the server's: `-v`/`-vv`/`-vvv`,
 
 From Python you rarely write `server` or `shm`: `Session.gui()` points the
 client leg at the session's own server and maps the segment that server was
-launched with, and it passes `--port` itself. A session an editor runs boots
+launched with, and it passes `--port` itself, the `host_port` of the file
+unless the call names one. A session an editor runs boots
 no host at all: the editor names its own in the environment,
 `CLAUSTERS_GUI_HOST` (an address per carrier, separated by spaces, of which
 Python takes the `udp://` one), and `Session.gui()` and the ambient verbs

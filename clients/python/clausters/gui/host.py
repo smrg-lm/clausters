@@ -31,6 +31,7 @@ from typing import Any
 from .. import _native
 from ..base import _osclib
 from ..base._oscinterface import OscTcpInterface, OscUdpInterface, OscWsInterface
+from ..config import gui_config
 from .._paths import sent
 from ..log import log as _package_log
 from ..project import Project
@@ -172,12 +173,15 @@ class GuiHost:
     `clausters.defs.Server` has, for a carrier this module does not know
     about (a host reached over a carrier of the caller's own, a test double). The
     interface only has to speak the `clausters.base.OscInterface` protocol;
-    ``host``/``port`` are still recorded as `target` for the sake of anything
+    ``port`` left at ``None`` is the config file's ``[gui].host_port``, and the
+    host's default (57210) with none. ``host``/``port`` are still recorded as `target` for the sake of anything
     that reports where this client points.
     """
 
-    def __init__(self, host: str = "127.0.0.1", port: int = DEFAULT_PORT,
+    def __init__(self, host: str = "127.0.0.1", port: "int | None" = None,
                  transport: str = "tcp", interface=None, share=None):
+        if port is None:
+            port = int(gui_config().get("host_port", DEFAULT_PORT))
         self.target = (host, port)
         #: whether this handle built its own carrier -- a supplied ``interface``
         #: may reach a host over something that does not answer a UDP probe, so

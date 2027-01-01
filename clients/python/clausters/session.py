@@ -498,7 +498,8 @@ class Session(Environment):
 
         Args:
             port: the GUI host's own port (script -> host, UDP and TCP alike);
-                ``None`` uses the host default (57210).
+                ``None`` takes the config file's ``[gui].host_port``, and
+                the host's default (57210) with none.
             transport: the carrier this session talks to the host over --
                 ``"tcp"`` (default; a ``/gui_def`` tree is not bounded by a
                 datagram) or ``"udp"``.
@@ -521,7 +522,6 @@ class Session(Environment):
         # a session on a host's engine points the host at its own engine
         server_addr = ("engine" if self.server.on_engine
                        else f"{self.server.target.host}:{self.server.target.port}")
-        from .gui.host import DEFAULT_PORT
 
         # The session's share of the host's widget ids is the one it has on
         # its server: a session that is one of two clients on a server is one
@@ -547,7 +547,7 @@ class Session(Environment):
             return self._gui
         self._own_gui = True
         self._gui = GuiHost(
-            port=DEFAULT_PORT if port is None else port, transport=transport,
+            port=port, transport=transport,
             share=widgets,
         ).boot(
             server=server_addr, shm=self.server.shm, verbose=verbose,

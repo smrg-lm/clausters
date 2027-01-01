@@ -141,6 +141,12 @@ class TheDriver(unittest.TestCase):
                 session.send(id=n, op="eval", code=run, file=file, line=1)
                 self.assertEqual(text(session.until_done(n), "out"), "True 1\n")
 
+    def test_the_session_says_it_is_interactive(self):
+        # what a file that is a script too asks, to know whether to wait and close
+        self.driver.send(id=1, op="eval", code="import sys\nprint(hasattr(sys, 'ps1'))",
+                         file="<untitled>", line=1)
+        self.assertEqual(text(self.driver.until_done(1), "out"), "True\n")
+
     def test_an_evaluation_prints_and_answers_its_last_expression(self):
         self.driver.send(id=1, op="eval", code="print('hello')\n2 + 3", line=1)
         seen = self.driver.until_done(1)
