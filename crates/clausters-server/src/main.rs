@@ -644,15 +644,18 @@ fn realtime_main(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         devices,
         ..Default::default()
     };
-    let (backend, mut handle) = clausters::server::backend::start(&opening)?;
+    let (held, mut handle) = clausters::server::backend::Held::start(opening)?;
+    let backend = held.backend().ok_or(clausters::osc::server::NO_DEVICE)?;
+    let (rate, channels, input_channels) = (
+        backend.sample_rate,
+        backend.channels,
+        backend.input_channels,
+    );
     // a host that could not honor the rate asked for runs at the device's own
     if let Some(asked) = sample_rate
-        && asked as f32 != backend.sample_rate
+        && asked as f32 != rate
     {
-        tracing::warn!(
-            "requested {asked} Hz but the device runs at {} Hz",
-            backend.sample_rate
-        );
+        tracing::warn!("requested {asked} Hz but the device runs at {rate} Hz");
     }
     // The generators start from the configured seed, or from entropy -- and
     // either way the seed is said, so a take worth keeping can be had again.
@@ -671,6 +674,7 @@ fn realtime_main(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         move |e: std::io::Error| format!("cannot listen on {front} {at}: {e}")
     };
     let mut osc = OscServer::bind(udp_bind, handle).map_err(taken("UDP", udp_bind))?;
+    osc.hold_device(Box::new(held));
     // Before the listeners: the TCP/WS hubs capture the ceiling when they bind.
     osc.set_max_frame(max_frame);
     osc.set_max_clients(max_clients);
@@ -749,15 +753,15 @@ fn realtime_main(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     }
     println!(
         "clausters -- silent until /synth_new | {} Hz, {} out / {} in ch | {} DSP worker(s) | seed {} | OSC on {} | /server_quit or Ctrl-C to stop",
-        backend.sample_rate,
-        backend.channels,
-        backend.input_channels,
+        rate,
+        channels,
+        input_channels,
         workers,
         seed,
         osc.local_addr()?
     );
     // The OSC server runs on the main thread; the audio runs in cpal's
-    // callback thread until `backend` is dropped.
+    // callback thread until the server, which holds the device, is dropped.
     osc.run()?;
     tracing::info!("received /server_quit, shutting down");
     // Give the command plane back, so the next server on this segment adopts

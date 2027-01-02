@@ -39,6 +39,12 @@ pub struct EngineConfig {
     /// The threads the parallel groups run over, none included;
     /// [`crate::workers`] where it is not said.
     pub workers: Option<usize>,
+    /// How many buffers and how many nodes it has room for; the server's
+    /// defaults where it is not said. They are an engine's for as long as its
+    /// server is: [`crate::AppEngine::reopen`] keeps the ones it has, since
+    /// its clients hold ids handed out of them.
+    pub max_buffers: Option<usize>,
+    pub max_nodes: Option<usize>,
 }
 
 impl EngineConfig {
@@ -59,6 +65,31 @@ impl EngineConfig {
             period: count(engine::PERIOD),
             channels: count(engine::CHANNELS).map(|n| n as usize),
             workers: (workers >= 0.0).then_some(workers as usize),
+            max_buffers: count(engine::BUFFERS).map(|n| n as usize),
+            max_nodes: count(engine::NODES).map(|n| n as usize),
+        }
+    }
+
+    /// This configuration with the sizes of `running`, which an engine keeps
+    /// however it is opened again.
+    #[must_use]
+    pub fn sized_as(self, running: &EngineConfig) -> EngineConfig {
+        EngineConfig {
+            max_buffers: running.max_buffers,
+            max_nodes: running.max_nodes,
+            ..self
+        }
+    }
+
+    /// The engine's limits: a server's, with the applications' transports and
+    /// the sizes this says.
+    fn limits(&self) -> clausters::dsp::Limits {
+        let server = clausters::dsp::Limits::default();
+        clausters::dsp::Limits {
+            transports: crate::TRANSPORTS,
+            max_buffers: self.max_buffers.unwrap_or(server.max_buffers),
+            max_nodes: self.max_nodes.unwrap_or(server.max_nodes),
+            ..server
         }
     }
 
@@ -100,7 +131,7 @@ impl Opening<'_> {
             ipc: self.segment,
             audio_buses: DEFAULT_AUDIO_BUSES,
             control_buses: DEFAULT_CONTROL_BUSES,
-            limits: crate::limits(),
+            limits: self.config.limits(),
             after: self.after,
         });
         let ring = engine.input_ring(inputs, 16 * BLOCK_SIZE * inputs);
@@ -124,6 +155,10 @@ pub trait EngineDevice: Send {
     fn open_input(&mut self) -> Result<usize, String>;
     /// How many inputs are open.
     fn inputs(&self) -> usize;
+    /// The output's name, where it is one of several a machine has.
+    fn name(&self) -> Option<String> {
+        None
+    }
     /// How late what is played along with the engine is read, in seconds,
     /// where the device says it itself; `None` where the engine's own two
     /// callbacks do (`EngineHandle::latency`).
@@ -149,7 +184,7 @@ impl EngineDevice for Machine {
             ipc: opening.segment,
             sample_rate: config.sample_rate,
             period: config.period,
-            limits: crate::limits(),
+            limits: config.limits(),
             outputs: config.channels,
             inputs: None,
             devices: Devices {
@@ -185,6 +220,10 @@ impl EngineDevice for Machine {
     fn inputs(&self) -> usize {
         self.backend.as_ref().map_or(0, |b| b.input_channels)
     }
+
+    fn name(&self) -> Option<String> {
+        self.backend.as_ref().map(|b| b.device.clone())
+    }
 }
 
 /// **The names the output and the input of a configuration may have on this
@@ -208,7 +247,7 @@ mod tests {
         let mut chosen = Preferences::default();
         assert_eq!(EngineConfig::of(&chosen), EngineConfig::default());
         let engine = json!({"output": "Desk", "rate": 96_000, "period": 256,
-            "channels": 4, "workers": 0});
+            "channels": 4, "workers": 0, "buffers": 16_384});
         chosen.set(&json!({ "engine": engine })).unwrap();
         let config = EngineConfig::of(&chosen);
         assert_eq!(
@@ -220,8 +259,15 @@ mod tests {
                 period: Some(256),
                 channels: Some(4),
                 workers: Some(0),
+                max_buffers: Some(16_384),
+                max_nodes: None,
             }
         );
         assert_eq!(config.workers(), 0);
+        assert_eq!(config.limits().max_buffers, 16_384);
+        assert_eq!(
+            EngineConfig::default().sized_as(&config).limits(),
+            config.limits()
+        );
     }
 }

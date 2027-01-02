@@ -17,7 +17,7 @@ use clausters_apps::editing::MemberId;
 use clausters_apps::editing::held::{Came, HeldEngine};
 use clausters_apps::takes::HeldTake;
 use clausters_core::timing::tempomap::TempoMap;
-use clausters_core::wire::ids::{IdSpaces, Space};
+use clausters_core::wire::ids::{IdError, IdSpaces, Space};
 use clausters_document::multitrack::presets::{ByDef, Preset, Presets};
 use clausters_editing::apply::Medium;
 
@@ -92,6 +92,16 @@ impl Readers {
         }
         // the feed's thread stops and is joined as it drops
         drop(reading.feed);
+    }
+}
+
+/// Why a take has no buffers, in the words of who may give the engine more.
+fn no_buffers(e: IdError) -> String {
+    match e {
+        IdError::Exhausted(_) => "out of buffers: close what is not needed, or choose more in \
+                                  the preferences, under Audio engine"
+            .into(),
+        e => e.to_string(),
     }
 }
 
@@ -217,7 +227,7 @@ impl HeldEngine for Readers {
             }
             let buffers = match self.readings.remove(&key) {
                 Some(was) => was.buffers,
-                None => AppEngine::alloc_take(channels, ids).map_err(|e| e.to_string())?,
+                None => AppEngine::alloc_take(channels, ids).map_err(no_buffers)?,
             };
             self.engine().install_take(&feed, frames, &buffers);
             self.readings.insert(
@@ -237,7 +247,7 @@ impl HeldEngine for Readers {
         }
         let new = !self.readings.contains_key(&key);
         if new {
-            let buffers = AppEngine::alloc_take(channels, ids).map_err(|e| e.to_string())?;
+            let buffers = AppEngine::alloc_take(channels, ids).map_err(no_buffers)?;
             self.readings.insert(
                 key,
                 Reading {

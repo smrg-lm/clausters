@@ -1405,14 +1405,24 @@ code that keeps it lives.
   spectrogram's, a roll's display) ends with "Use as default", which makes
   what it shows the preference.
 - **The engine every application plays on is configured in all of them, and a
-  change boots it again.** The Audio section of Preferences is one, whichever
+  change boots it again.** The Audio engine section of Preferences is one, whichever
   application it was opened from. A choice is in force, and kept, only once
   the engine runs so; one the device does not take leaves the engine as it was
   and says why in the section, and so does one made while something records,
   which nothing interrupts. Every window goes on from where it was, at the
   same second: what played is paused, and its position, its loop, its takes
   and its tracks are the same. It is no history. At the start alone, what the
-  device does not have gives way to the machine's own.
+  device does not have gives way to the machine's own. Its sizes (buffers,
+  nodes) are the next start's: a client of the engine holds ids of them.
+- **An audio device lost is said, and another plays.** The engine goes on over
+  the device chosen where it is there again, or the system's default, and every
+  window of the applications says so; with none left each says "no audio
+  device", and the engine is opened again once the preferences find one. What
+  played is paused where it was, as by a change of the engine. **What was being
+  recorded is kept**: the recording ends there, and what came in is a take on
+  its track. What was chosen stays chosen.
+- **A take there are no buffers for is said**, once, in its window, with where
+  more are chosen; the rest plays.
 - **What the engine has no room for is left out whole, and said.** A document
   may hold more tracks, effects and sends than the engine has buses or nodes
   for. What there is room for sounds as it should; a track or an effect there

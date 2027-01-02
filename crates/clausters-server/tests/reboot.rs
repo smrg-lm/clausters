@@ -5,11 +5,11 @@
 
 use std::sync::{Arc, Mutex};
 
-use clausters::osc::server::OscServer;
+use clausters::osc::server::{HoldsDevice, OscServer};
 use clausters::rosc::{OscMessage, OscPacket, OscType, encoder};
 use clausters::server::engine::{
-    BLOCK_SIZE, DEFAULT_AUDIO_BUSES, DEFAULT_CONTROL_BUSES, Engine, EngineHandle, EngineSpec,
-    engine_pair_of,
+    After, BLOCK_SIZE, DEFAULT_AUDIO_BUSES, DEFAULT_CONTROL_BUSES, Engine, EngineHandle,
+    EngineSpec, engine_pair_of,
 };
 
 type Replies = Arc<Mutex<Vec<OscMessage>>>;
@@ -228,4 +228,87 @@ fn a_midi_binding_plays_on_the_new_engine() {
     // a note on of channel 0, as a MIDI 1.0 message in one word
     rig.send("/midi_ump", vec![OscType::Int(0x2090_4564)]);
     assert!(rig.run(40) > 0.0, "a note of the binding sounds");
+}
+
+/// What a test's server runs on: whether there is another device to open, and
+/// the engine processed on it.
+struct Desk {
+    another: bool,
+    engine: Arc<Mutex<Option<Engine>>>,
+}
+
+impl HoldsDevice for Desk {
+    fn close(&mut self) {
+        self.engine.lock().unwrap().take();
+    }
+
+    fn open_another(&mut self, after: After) -> Result<(String, EngineHandle), String> {
+        if !self.another {
+            return Err("nothing is plugged in".into());
+        }
+        let (engine, handle) = engine_pair_of(EngineSpec {
+            sample_rate: 44_100.0,
+            channels: 2,
+            workers: 0,
+            ipc: None,
+            audio_buses: DEFAULT_AUDIO_BUSES,
+            control_buses: DEFAULT_CONTROL_BUSES,
+            limits: Default::default(),
+            after: Some(after),
+        });
+        *self.engine.lock().unwrap() = Some(engine);
+        Ok(("The speakers".into(), handle))
+    }
+}
+
+/// What `/server_device` said: whether there is a device, and the sentence.
+fn device_said(rig: &Rig) -> (i32, String) {
+    match rig.heard("/server_device").as_slice() {
+        [said] => match said.as_slice() {
+            [OscType::Int(open), OscType::String(what)] => (*open, what.clone()),
+            said => panic!("{said:?}"),
+        },
+        said => panic!("said once: {said:?}"),
+    }
+}
+
+#[test]
+fn a_device_lost_is_said_and_another_plays() {
+    let mut rig = Rig::new(48_000.0);
+    let engine = Arc::new(Mutex::new(None));
+    rig.server.hold_device(Box::new(Desk {
+        another: true,
+        engine: Arc::clone(&engine),
+    }));
+    rig.send("/synth_new", synth(1001, 0));
+    assert!(rig.run(20) > 0.0);
+    rig.heard("");
+    let lost = &rig.server.handle().counters().output_lost;
+    lost.store(true, std::sync::atomic::Ordering::Relaxed);
+    rig.server.step();
+    let (open, what) = device_said(&rig);
+    assert!(open == 1 && what.contains("The speakers"), "{what}");
+    assert!(!rig.server.has_node(1001), "its nodes went with the engine");
+    rig.engine = engine.lock().unwrap().take().unwrap();
+    rig.send("/synth_new", synth(1001, 0));
+    assert!(rig.run(20) > 0.0, "what is asked next sounds on the other");
+    assert!(rig.heard("/server_device").is_empty());
+}
+
+#[test]
+fn with_no_other_device_the_server_goes_on_and_says_so() {
+    let mut rig = Rig::new(48_000.0);
+    rig.server.hold_device(Box::new(Desk {
+        another: false,
+        engine: Default::default(),
+    }));
+    let lost = &rig.server.handle().counters().output_lost;
+    lost.store(true, std::sync::atomic::Ordering::Relaxed);
+    rig.server.step();
+    let (open, what) = device_said(&rig);
+    assert_eq!(open, 0);
+    assert!(what.starts_with("no audio device") && what.contains("nothing is plugged in"));
+    // it serves still
+    rig.send("/server_query", Vec::new());
+    assert_eq!(rig.heard("/server_query.reply").len(), 1);
 }

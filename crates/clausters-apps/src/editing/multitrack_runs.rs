@@ -1848,9 +1848,10 @@ impl Editing {
                     speed: 1.0,
                     lands_on,
                 };
-                // a take the engine cannot read is the engine's to say; the track
-                // plays what it played before
-                if let Ok(buffers) = engine.take(member, &take, ids) {
+                // with one it cannot read the track plays what it played before
+                let taken = engine.take(member, &take, ids);
+                self.untaken.note(member, reader.0, &taken);
+                if let Ok(buffers) = taken {
                     let feed = PlannedFeed {
                         buffers,
                         frames: frames as f64,

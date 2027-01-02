@@ -1628,8 +1628,8 @@ export class Server {
 
     /**
      * Registers (or drops) this client for the server's pushes -- `/node_end`
-     * node deaths, `/node_trigger` triggers, `/node_fault` refusals, the
-     * transport broadcasts. Registering is what lets the node-id registry
+     * node deaths, `/node_trigger` triggers, `/node_fault` refusals,
+     * `/server_device` for an audio device lost, the transport broadcasts. Registering is what lets the node-id registry
      * recycle, and what brings a UGen's refusal to this client's console.
      */
     async notify(flag = true, timeout?: number): Promise<void> {
@@ -1652,6 +1652,7 @@ export class Server {
         if (flag) {
             this.recycleNodeIds();
             this.reportFaults();
+            this.reportDevice();
             this.followServer();
         }
     }
@@ -1670,6 +1671,21 @@ export class Server {
         this.faults = new OscFunc(
             (msg) => console.warn(`clausters: node ${msg[1]}: ${msg[4]}`),
             "/node_fault",
+            { recv: this.receiver, permanent: true },
+        );
+    }
+
+    private device: OscFunc | null = null;
+
+    /**
+     * Says what became of the server's audio device (`/server_device open
+     * sentence`): a warning where another plays, an error where none does.
+     */
+    private reportDevice(): void {
+        if (this.device) return;
+        this.device = new OscFunc(
+            (msg) => (msg[1] ? console.warn : console.error)(`clausters: ${msg[2]}`),
+            "/server_device",
             { recv: this.receiver, permanent: true },
         );
     }

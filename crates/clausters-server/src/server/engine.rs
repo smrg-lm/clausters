@@ -17,7 +17,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use crate::dsp::rand::Generators;
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 
 use clausters_core::timing::transport_pass::{TransportPass, TransportReading};
 use rtrb::{Consumer, PushError, RingBuffer};
@@ -595,6 +595,11 @@ pub struct Counters {
     /// How many times the input's samples were not taken in time: each is a
     /// gap in what is heard of it.
     pub input_xruns: AtomicU32,
+    /// The output device and the input one are gone: unplugged, or taken away
+    /// by the system. Set where the stream says so, and taken by whoever opens
+    /// another ([`Counters::take_lost`]).
+    pub output_lost: AtomicBool,
+    pub input_lost: AtomicBool,
     /// The longest device callback seen, in frames; zero until one runs (and
     /// always under NRT). One callback runs that many frames of blocks back to
     /// back, which is what an isolated plugin's pipeline has to cover.
@@ -619,6 +624,12 @@ impl Counters {
     /// The gaps of the output and of the input, since boot.
     pub fn xruns(&self) -> [u32; 2] {
         [&self.output_xruns, &self.input_xruns].map(|n| n.load(Ordering::Relaxed))
+    }
+
+    /// Whether the output and the input were lost since this was last asked.
+    pub fn take_lost(&self) -> [bool; 2] {
+        [&self.output_lost, &self.input_lost]
+            .map(|lost| lost.load(Ordering::Relaxed) && lost.swap(false, Ordering::Relaxed))
     }
 }
 
@@ -963,6 +974,22 @@ impl After {
     }
 }
 
+/// **An engine of the shape `was` has, which nothing processes**: what a
+/// server goes on over where there is no device to open. It is kept beside its
+/// handle until another takes its place.
+pub fn idle_pair(was: &EngineHandle, after: After) -> (Engine, EngineHandle) {
+    engine_pair_of(EngineSpec {
+        sample_rate: was.sample_rate,
+        channels: was.channels,
+        workers: 0,
+        ipc: was.segment().cloned(),
+        audio_buses: was.audio_buses,
+        control_buses: was.control_buses().len(),
+        limits: was.limits,
+        after: Some(after),
+    })
+}
+
 /// The engine `spec` describes, and its handle.
 pub fn engine_pair_of(spec: EngineSpec) -> (Engine, EngineHandle) {
     let EngineSpec {
@@ -995,6 +1022,8 @@ pub fn engine_pair_of(spec: EngineSpec) -> (Engine, EngineHandle) {
         late_blocks: AtomicU32::new(0),
         output_xruns: AtomicU32::new(0),
         input_xruns: AtomicU32::new(0),
+        output_lost: AtomicBool::new(false),
+        input_lost: AtomicBool::new(false),
         device_frames: AtomicU32::new(0),
     });
     // With an IPC segment the control buses live inside it, so their count is

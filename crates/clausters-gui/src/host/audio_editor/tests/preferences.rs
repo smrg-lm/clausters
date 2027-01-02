@@ -280,7 +280,7 @@ fn a_choice_of_the_engine_s_is_in_force_once_it_runs_so() {
     command(&mut host, def_id, "preferences");
     let mut labels = Vec::new();
     texts(&dialog_over(&host, def_id).unwrap(), &mut labels);
-    for said in ["Audio", "Sample rate", "System default"] {
+    for said in ["Audio engine", "Buffers", "Sample rate", "System default"] {
         assert!(labels.iter().any(|l| l == said), "{said}: {labels:?}");
     }
     // two at once: neither is answered yet, and both are taken in order
@@ -602,4 +602,29 @@ fn the_midi_ports_are_chosen_from_a_roll_s_window() {
             ]
     });
     host.close_audio(def_id);
+}
+
+/// **A device lost is said in the window**, and the engine goes on over what
+/// there is.
+#[test]
+fn a_device_lost_is_said_in_the_window() {
+    let path = take("engine-lost", 4_800);
+    let mut host = host_on_a_card(&Kept::default(), false);
+    let def_id = opened(&mut host, &path);
+    {
+        let engine = host.audio.as_ref().unwrap().engine.clone().unwrap();
+        let engine = engine.lock().unwrap();
+        let lost = &engine.handle().counters().output_lost;
+        lost.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+    until(&mut host, "the window never said it", |h| {
+        (h.status.borrow().get(&def_id)).is_some_and(|log| {
+            log.lines()
+                .any(|line| line.text.contains("device was lost"))
+        })
+    });
+    assert!(!host.audio.as_ref().unwrap().silent, "another plays");
+    assert_eq!(rate_of(&host), Some(48_000.0));
+    host.close_audio(def_id);
+    let _ = std::fs::remove_file(&path);
 }

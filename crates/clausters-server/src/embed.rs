@@ -688,7 +688,6 @@ impl Drop for ClaustersSession {
 pub struct Clausters {
     peer: IpcPeer,
     /// The cpal stream lives here; dropping it stops audio.
-    _backend: crate::server::backend::AudioBackend,
     server: Option<JoinHandle<std::io::Result<()>>>,
     segment: Arc<Segment>,
 }
@@ -723,7 +722,7 @@ impl Clausters {
         // them: naming ports is a deployment choice, and this one is inside
         // somebody else's process. The in-memory segment is sized for the
         // default bus counts.
-        let (backend, handle) = crate::server::backend::start(&crate::server::backend::Opening {
+        let (held, handle) = crate::server::backend::Held::start(crate::server::backend::Opening {
             workers,
             ipc: Some(Arc::clone(&segment)),
             ..Default::default()
@@ -733,6 +732,7 @@ impl Clausters {
         // client (commands go through the ring), it just drives the loop's
         // tick -- and doubles as an escape hatch for debugging.
         let mut server = OscServer::bind(("127.0.0.1", 0), handle).map_err(|e| e.to_string())?;
+        server.hold_device(Box::new(held));
         server
             .attach_ipc(IpcPeer::new(Arc::clone(&segment), Role::Server))
             .map_err(|e| e.to_string())?;
@@ -754,7 +754,6 @@ impl Clausters {
             .expect("failed to spawn the embedded server thread");
         Ok(Clausters {
             peer: IpcPeer::new(Arc::clone(&segment), Role::Client),
-            _backend: backend,
             server: Some(thread),
             segment,
         })
@@ -804,7 +803,7 @@ impl Clausters {
 impl Drop for Clausters {
     fn drop(&mut self) {
         // Sends `/server_quit` through the ring and joins the network thread (the cpal
-        // stream stops when `_backend` drops after this). Same shutdown the C
+        // stream stops as the server, which holds the device, goes with it). Same shutdown the C
         // ABI's `clausters_close` used to do inline.
         let quit = rosc::encoder::encode(&rosc::OscPacket::Message(rosc::OscMessage {
             addr: "/server_quit".into(),

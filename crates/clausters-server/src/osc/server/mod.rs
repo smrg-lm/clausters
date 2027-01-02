@@ -59,6 +59,7 @@ pub mod lanes;
 mod lifecycle;
 mod profile;
 mod reboot;
+pub use reboot::{HoldsDevice, NO_DEVICE};
 mod restore;
 mod streams;
 mod transports;
@@ -204,6 +205,16 @@ pub struct OscServer {
     /// each turn puts what fits. Behind a cell because every reply is sent
     /// through a shared borrow.
     ring_backlog: std::cell::RefCell<RingBacklog>,
+    /// **The device its engine runs on**, for a server that opens another when
+    /// it is lost ([`Self::hold_device`]); an application that holds the device
+    /// itself does that ([`Self::say_device`]).
+    device: Option<Box<dyn HoldsDevice>>,
+    /// The engine it goes on over while there is no device, which nothing
+    /// processes.
+    idle: Option<crate::server::engine::Engine>,
+    /// Whether the device asks for blocks, where it is watched
+    /// ([`Self::watch_clock`]).
+    asked: Option<reboot::Asked>,
     /// **The gaps in the sound already said**, and when ([`Self::tell_xruns`]).
     xruns_told: ([u32; 2], Option<Instant>),
     /// **What is the embedding application's**, for a server an application
@@ -372,6 +383,9 @@ pub enum Handed {
     /// panic's `/group_deepFree` on the root names them all): what the
     /// application made there may be gone.
     Freed(Vec<i32>),
+    /// What became of the audio device ([`OscServer::say_device`]): whether
+    /// there is one, and a sentence.
+    Device { open: bool, what: String },
     /// An entry of an event lane the server does not hold left the engine.
     LaneSpent {
         tag: crate::server::engine::EventLaneTag,

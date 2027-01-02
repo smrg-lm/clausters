@@ -59,6 +59,34 @@ pub struct PluginNews {
     pub faults: Vec<(Vec<i32>, String)>,
 }
 
+/// **The takes an engine could not read**, and why: said once a window, and
+/// again only where the reason is another or the take was read in between.
+#[derive(Debug, Default)]
+pub(super) struct Untaken {
+    why: std::collections::BTreeMap<(MemberId, u64), String>,
+    unsaid: Vec<(MemberId, String)>,
+}
+
+impl Untaken {
+    /// Take `reader` of `member` was `taken`, or was not.
+    pub(super) fn note<T>(&mut self, member: MemberId, reader: u64, taken: &Result<T, String>) {
+        let Err(why) = taken else {
+            self.why.remove(&(member, reader));
+            return;
+        };
+        let known = (self.why.iter()).any(|((of, _), held)| *of == member && held == why);
+        if !known {
+            self.unsaid
+                .push((member, format!("a take is not heard: {why}")));
+        }
+        self.why.insert((member, reader), why.clone());
+    }
+
+    pub(super) fn said(&mut self) -> Vec<(MemberId, String)> {
+        std::mem::take(&mut self.unsaid)
+    }
+}
+
 /// **What an engine the application holds gives its members.**
 pub trait HeldEngine: std::fmt::Debug + Send {
     /// A medium for one playback's ops, over this engine.

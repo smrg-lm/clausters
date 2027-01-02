@@ -153,6 +153,11 @@ impl std::fmt::Display for IdError {
                 "out of transports: every one this client may allocate is in use; free \
                  one, or boot the server with more (`--transports`)"
             ),
+            IdError::Exhausted(Space::Buffers) => write!(
+                f,
+                "out of buffers: every one this client may allocate is in use; free \
+                 one, or boot the server with more (`--max-buffers`)"
+            ),
             IdError::Exhausted(space) => write!(f, "out of {}", space.noun()),
             IdError::NotAllocated(space) => write!(
                 f,

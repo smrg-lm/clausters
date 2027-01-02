@@ -1498,7 +1498,9 @@ export class GuiHost {
      * all of them play on: its `output` and `input` devices by name (empty
      * for the machine's), `rate` in Hz, `period` in frames and `channels` (0
      * for the device's own), and `workers`, the threads it computes on (-1
-     * for as many as suit the machine; a page has none).
+     * for as many as suit the machine; a page has none), and `buffers` and
+     * `nodes`, how many it has room for (0 for its default), which are taken
+     * the next time the host starts.
      *
      * A preference is in force as it is chosen: every window of the
      * application open then changes as its View menu would change it, and

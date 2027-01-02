@@ -6,7 +6,7 @@
 //! the instant read, so a date across a change of summer time reads as the
 //! clock read then. The calendar itself is arithmetic on days (the proleptic
 //! Gregorian one), here and nowhere else. How a date is worded is whoever
-//! shows it; what names a file is [`stamp`].
+//! shows it; what names a file is [`file_stamp`].
 
 /// A day's seconds.
 pub const DAY: i64 = 86_400;
@@ -123,11 +123,11 @@ pub fn now() -> i64 {
 /// **Now, as a file made now is named by**: the local date and time in the
 /// order names sort in (`20270101-153012`), with nothing a path cannot hold.
 #[must_use]
-pub fn stamp() -> String {
+pub fn file_stamp() -> String {
     stamp_at(now(), local_offset)
 }
 
-/// [`stamp`] of the instant `secs`, moved to local time by `offset`.
+/// [`file_stamp`] of the instant `secs`, moved to local time by `offset`.
 fn stamp_at(secs: i64, offset: impl Fn(i64) -> i64) -> String {
     let local = secs + offset(secs);
     let Civil { year, month, day } = civil(local.div_euclid(DAY));
@@ -187,6 +187,6 @@ mod tests {
     fn a_stamp_is_the_local_date_and_time() {
         assert_eq!(stamp_at(NOW, |_| 0), "20261127-140320");
         assert_eq!(stamp_at(NOW, |_| -15 * 3600), "20261126-230320");
-        assert_eq!(stamp().len(), 15);
+        assert_eq!(file_stamp().len(), 15);
     }
 }

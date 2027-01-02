@@ -249,13 +249,53 @@ impl App {
             let why = "something is being recorded: the engine is changed once it is stopped";
             return (Err(why.into()), Vec::new());
         }
+        self.again(editing, |engine| engine.reopen(config))
+    }
+
+    /// **Goes on over another device where the engine's was lost**
+    /// ([`AppEngine::go_on`]), its members brought back onto it as
+    /// [`Self::reopen`] brings them, or `None` where it is there still. What
+    /// was being recorded ends with the device, and what came in of it lands
+    /// on its tracks.
+    pub fn go_on(&mut self, editing: &mut Editing) -> Option<Vec<Ran>> {
+        if !self.lock().lost() {
+            return None;
+        }
+        let cut = editing.recordings_cut(&mut self.ids);
+        let (_, mut ran) = self.again(editing, |engine| {
+            engine.go_on();
+            Ok(())
+        });
+        for (member, said) in editing.recordings_kept(cut) {
+            ran.push(self.went(member, 0, said, None));
+        }
+        self.recording = editing.recording();
+        Some(ran)
+    }
+
+    /// What became of the engine's device ([`AppEngine::take_device_said`]).
+    pub fn device_said(&mut self) -> Vec<(bool, String)> {
+        self.lock().take_device_said()
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, AppEngine> {
+        self.engine.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// The engine changed by `change`, with what `editing` had on it let go
+    /// before and made again after.
+    fn again(
+        &mut self,
+        editing: &mut Editing,
+        change: impl FnOnce(&mut AppEngine) -> Result<(), String>,
+    ) -> (Result<(), String>, Vec<Ran>) {
         let unheard = editing.let_go_of_engine(&mut self.ids);
         if let Some(listening) = &mut self.listening {
             self.unheard = listening.let_go(&mut self.ids);
         }
         let (opened, shape) = {
             let mut engine = self.engine.lock().unwrap_or_else(|e| e.into_inner());
-            let opened = engine.reopen(config);
+            let opened = change(&mut engine);
             (opened, engine.shape())
         };
         // a device of another width has its first private bus elsewhere, and
@@ -397,7 +437,7 @@ impl App {
             out.push(self.went(member, 0, ran, None));
         }
         // **A play that began with notes nobody can sound** says so
-        for (member, reason) in editing.unfound() {
+        for (member, reason) in editing.untaken().into_iter().chain(editing.unfound()) {
             out.push(Ran {
                 member,
                 token: 0,

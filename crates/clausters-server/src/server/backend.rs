@@ -5,7 +5,7 @@
 //! blocks from the engine and keeping the leftover across callbacks.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
@@ -13,6 +13,7 @@ use cpal::{FromSample, Sample, SizedSample};
 use rtrb::Producer;
 
 use crate::dsp::Limits;
+use crate::osc::server::HoldsDevice;
 use crate::server::device_epoch::{EpochFilter, Published};
 use crate::server::device_rate::RateMeter;
 use crate::server::engine::{
@@ -194,6 +195,8 @@ fn matching(names: &[String], want: &str) -> Option<usize> {
 }
 
 pub struct AudioBackend {
+    /// The output device opened, by name.
+    pub device: String,
     pub sample_rate: f32,
     pub channels: usize,
     /// Live hardware input channels actually opened (0 if none / unavailable).
@@ -203,6 +206,52 @@ pub struct AudioBackend {
     _input_stream: Option<cpal::Stream>,
     /// Why there is no input where one was asked for.
     pub input_refused: Option<String>,
+}
+
+/// **The machine's devices, as a server holds them** ([`HoldsDevice`]): what it
+/// was opened with, and what is open.
+pub struct Held {
+    opening: Opening,
+    backend: Option<AudioBackend>,
+}
+
+impl Held {
+    /// The devices of `opening`, open.
+    ///
+    /// # Errors
+    ///
+    /// What [`start`] refuses.
+    pub fn start(mut opening: Opening) -> Result<(Held, EngineHandle), Box<dyn std::error::Error>> {
+        let (backend, handle) = start(&opening)?;
+        opening.after = None;
+        let backend = Some(backend);
+        Ok((Held { opening, backend }, handle))
+    }
+
+    /// What is open, unless there was no device to go on with.
+    pub fn backend(&self) -> Option<&AudioBackend> {
+        self.backend.as_ref()
+    }
+}
+
+impl HoldsDevice for Held {
+    fn close(&mut self) {
+        self.backend = None;
+    }
+
+    /// The device it was opened on where it is there again, and the host's
+    /// default otherwise ([`Opening::exact`] is never asked of a loss).
+    fn open_another(&mut self, after: After) -> Result<(String, EngineHandle), String> {
+        let (backend, handle) = start(&Opening {
+            exact: false,
+            after: Some(after),
+            ..self.opening.clone()
+        })
+        .map_err(|e| e.to_string())?;
+        let name = backend.device.clone();
+        self.backend = Some(backend);
+        Ok((name, handle))
+    }
 }
 
 /// How many channels the input device has, without opening it: none where
@@ -407,7 +456,8 @@ pub fn start(
                 .and_then(|d| pick_device(d, want, "output"))
         })
         .or_else(|| host.default_output_device())
-        .ok_or("no output device available")?;
+        .ok_or("no audio device: the system has no output")?;
+    let name = (device.description()).map_or_else(|_| "?".into(), |d| d.name().to_string());
     let default = device.default_output_config()?;
     let format = default.sample_format();
     let default_channels = default.channels();
@@ -531,6 +581,7 @@ pub fn start(
                 crate::server::rt::spawn_diag_report();
                 return Ok((
                     AudioBackend {
+                        device: name,
                         sample_rate: rate as f32,
                         channels: channels as usize,
                         input_channels: handle.input_channels,
@@ -625,12 +676,20 @@ fn wait_until_sounding(handle: &EngineHandle) {
 /// and calls back from the next block on, so it is counted in `xruns`, and the
 /// server's own thread says it (`OscServer::tell_xruns`). This one is the
 /// audio's, which a line written to a terminal would hold past its next
-/// deadline too. Anything else says the stream is gone or is not what was
-/// asked for, and is said here.
-fn stream_said(which: &str, err: &cpal::Error, xruns: &AtomicU32) {
+/// deadline too. A device that is gone is marked `lost`, for the server to open
+/// another and say so. Anything else says the stream is not what was asked for,
+/// and is said here.
+fn stream_said(which: &str, err: &cpal::Error, xruns: &AtomicU32, lost: &AtomicBool) {
     match err.kind() {
         cpal::ErrorKind::Xrun => {
             xruns.fetch_add(1, Ordering::Relaxed);
+        }
+        cpal::ErrorKind::DeviceNotAvailable
+        | cpal::ErrorKind::StreamInvalidated
+        | cpal::ErrorKind::HostUnavailable => {
+            // a stream being closed says so too: whoever opens another tells it
+            tracing::debug!("audio {which} lost: {err}");
+            lost.store(true, Ordering::Relaxed);
         }
         cpal::ErrorKind::DeviceChanged | cpal::ErrorKind::RealtimeDenied => {
             tracing::warn!("audio {which}: {err}");
@@ -672,7 +731,7 @@ where
             }
             capture.pushed(taken, frames);
         },
-        move |err| stream_said("input", &err, &counters.input_xruns),
+        move |err| stream_said("input", &err, &counters.input_xruns, &counters.input_lost),
         None,
     )
 }
@@ -705,7 +764,14 @@ where
             }
             adapter.engine.end_device_callback();
         },
-        move |err| stream_said("output", &err, &counters.output_xruns),
+        move |err| {
+            stream_said(
+                "output",
+                &err,
+                &counters.output_xruns,
+                &counters.output_lost,
+            )
+        },
         None,
     )
 }
@@ -714,23 +780,36 @@ where
 mod tests {
     use super::*;
 
-    /// **An underrun is a gap counted**, and nothing else a stream says is.
+    /// **An underrun is a gap counted, a device gone is lost**, and the rest a
+    /// stream says is neither.
     #[test]
-    fn an_underrun_is_counted_as_a_gap() {
+    fn what_a_stream_says_is_a_gap_a_loss_or_a_word() {
         let counters = Counters::default();
-        for kind in [cpal::ErrorKind::Xrun, cpal::ErrorKind::DeviceNotAvailable] {
-            stream_said("output", &kind.into(), &counters.output_xruns);
-        }
-        stream_said(
-            "input",
-            &cpal::ErrorKind::Xrun.into(),
-            &counters.input_xruns,
-        );
-        stream_said(
-            "input",
-            &cpal::ErrorKind::Xrun.into(),
-            &counters.input_xruns,
-        );
+        let output = |kind: cpal::ErrorKind| {
+            stream_said(
+                "output",
+                &kind.into(),
+                &counters.output_xruns,
+                &counters.output_lost,
+            );
+        };
+        let input = |kind: cpal::ErrorKind| {
+            stream_said(
+                "input",
+                &kind.into(),
+                &counters.input_xruns,
+                &counters.input_lost,
+            );
+        };
+        output(cpal::ErrorKind::Xrun);
+        input(cpal::ErrorKind::Xrun);
+        input(cpal::ErrorKind::Xrun);
+        output(cpal::ErrorKind::DeviceChanged);
+        assert_eq!(counters.xruns(), [1, 2]);
+        assert_eq!(counters.take_lost(), [false, false]);
+        output(cpal::ErrorKind::DeviceNotAvailable);
+        assert_eq!(counters.take_lost(), [true, false]);
+        assert_eq!(counters.take_lost(), [false, false], "said once");
         assert_eq!(counters.xruns(), [1, 2]);
     }
 }

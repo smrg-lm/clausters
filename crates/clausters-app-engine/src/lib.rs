@@ -58,9 +58,9 @@ use clausters::dsp::buffer::Buffer;
 use clausters::node::{AddAction, ROOT_NODE_ID};
 use clausters::osc::graph::GroupOrder;
 use clausters::osc::graphdef::GraphDefSpec;
-use clausters::osc::server::{Handed, OscServer};
+use clausters::osc::server::{Handed, NO_DEVICE, OscServer};
 use clausters::osc::translate::{CmdTranslator, Control};
-use clausters::server::engine::{Chain, Cmd, EndMark, EngineSpec, engine_pair_of};
+use clausters::server::engine::{Chain, Cmd, EndMark, idle_pair};
 #[cfg(feature = "synth")]
 use clausters::synthdef::SynthDefSpec;
 use clausters_core::platform::unix_now;
@@ -88,14 +88,6 @@ pub const CLIENT_SHARE: IdShare = IdShare { index: 0, of: 2 };
 /// ([`APPS_SHARE`]), so a server's default would leave room for a few
 /// windows only.
 const TRANSPORTS: usize = 64;
-
-/// The engine's limits: a server's, with the applications' transports.
-fn limits() -> clausters::dsp::Limits {
-    clausters::dsp::Limits {
-        transports: TRANSPORTS,
-        ..clausters::dsp::Limits::default()
-    }
-}
 
 /// **How many DSP workers the engine and its renders run the parallel
 /// groups on**: a multitrack's tracks are one (each writes buses of its
@@ -253,6 +245,9 @@ pub struct AppEngine {
     /// device by a change none would take ([`Self::reopen`]): its commands
     /// wait there.
     idle: Option<Engine>,
+    /// What became of the device, for the application to say
+    /// ([`Self::take_device_said`]).
+    device_said: Vec<(bool, String)>,
     /// How many recordings of MIDI it has begun ([`Self::record_midi`]).
     midi_recorded: i64,
     /// [`Self::midi_bus`], by the input it is of, once asked for.
@@ -354,6 +349,7 @@ impl AppEngine {
             config: EngineConfig::default(),
             inputs: 0,
             idle: None,
+            device_said: Vec::new(),
             midi_recorded: 0,
             midi_buses: Vec::new(),
             held: VecDeque::new(),
@@ -428,6 +424,7 @@ impl AppEngine {
         let mut engine = AppEngine::over(handle);
         engine.device = Some(device);
         engine.config = config.clone();
+        engine.watch_device();
         Ok(engine)
     }
 
@@ -457,6 +454,12 @@ impl AppEngine {
         Ok(engine)
     }
 
+    /// **What became of its device since it was last asked**: whether there is
+    /// one, and a sentence.
+    pub fn take_device_said(&mut self) -> Vec<(bool, String)> {
+        std::mem::take(&mut self.device_said)
+    }
+
     /// What its device was opened with.
     pub fn config(&self) -> &EngineConfig {
         &self.config
@@ -475,10 +478,62 @@ impl AppEngine {
     ///
     /// # Errors
     /// What the device refused, the engine being **back on the configuration
-    /// it had**, or on what the machine has where that is gone too. With no
+    /// it had**, or on what the machine has where that is gone too. The sizes of
+    /// `config` are the next engine's ([`EngineConfig::sized_as`]). With no
     /// device left at all, it is there and nothing processes it until it is
     /// opened again. An engine driven by hand has none to change.
     pub fn reopen(&mut self, config: &EngineConfig) -> Result<(), String> {
+        let config = config.clone().sized_as(&self.config);
+        let silent = self.idle.is_some();
+        let opened = self.open_again(Some(&config));
+        match (silent, self.idle.is_some()) {
+            (_, true) => {
+                let why = opened.as_ref().err().map_or("", String::as_str);
+                self.server
+                    .say_device(false, &format!("{NO_DEVICE}: {why}"));
+            }
+            (true, false) => self.server.say_device(true, "the audio device is open"),
+            (false, false) => {}
+        }
+        opened
+    }
+
+    /// Whether the device its output is on was lost, said once
+    /// ([`Self::go_on`]); an input lost is told of here, since nothing else
+    /// changes.
+    pub fn lost(&mut self) -> bool {
+        let [output, input] = self.server.handle().counters().take_lost();
+        if input && !output {
+            let what = "the audio input was lost: nothing is heard or recorded from it";
+            self.server.say_device(true, what);
+        }
+        output
+    }
+
+    /// **Goes on over what the machine has** where the device it was on is
+    /// gone, as [`Self::reopen`] goes on over another configuration, and says
+    /// so to the application and to the clients: the device it was opened on
+    /// where it is there again, or the system's default. The configuration
+    /// stays what was asked for.
+    pub fn go_on(&mut self) {
+        let opened = self.open_again(None);
+        let name = self.device.as_ref().and_then(|device| device.name());
+        match opened {
+            Ok(()) => {
+                let on = name.map_or_else(|| "another".into(), |name| format!("\"{name}\""));
+                let what = format!("the audio device was lost: playing on {on}");
+                self.server.say_device(true, &what);
+            }
+            Err(why) => {
+                let what = format!("{NO_DEVICE}: the one there was is lost ({why})");
+                self.server.say_device(false, &what);
+            }
+        }
+    }
+
+    /// Opens the device again, with `config` or, with none, with what it takes
+    /// of the one it had.
+    fn open_again(&mut self, config: Option<&EngineConfig>) -> Result<(), String> {
         let Some(mut device) = self.device.take() else {
             return Err("this engine has no audio device to change".into());
         };
@@ -496,39 +551,37 @@ impl AppEngine {
                 after: Some(after.clone()),
             })
         };
-        let opened = open(config, true);
-        let (opened, refused) = match opened {
-            Ok(handle) => {
+        let (opened, mut refused) = match config.map(|config| (config, open(config, true))) {
+            Some((config, Ok(handle))) => {
                 self.config = config.clone();
                 (Ok(handle), None)
             }
-            Err(why) => {
+            Some((_, Err(why))) => {
                 let before = open(&self.config, true);
                 (before.or_else(|_| open(&self.config, false)), Some(why))
             }
+            None => (open(&self.config, false), None),
         };
         let handle = opened.unwrap_or_else(|why| {
             tracing::error!("the applications' engine has no audio device: {why}");
-            let was = self.server.handle();
-            let (engine, handle) = engine_pair_of(EngineSpec {
-                sample_rate: was.sample_rate,
-                channels: was.channels,
-                workers: 0,
-                ipc: segment,
-                audio_buses: was.audio_buses,
-                control_buses: was.control_buses().len(),
-                limits: was.limits,
-                after: Some(after),
-            });
+            refused.get_or_insert(why);
+            let (engine, handle) = idle_pair(self.server.handle(), after);
             self.idle = Some(engine);
             handle
         });
         self.device = Some(device);
         self.over_again(handle)?;
+        self.watch_device();
         if input && let Err(why) = self.open_input() {
             tracing::warn!("the input was not opened again: {why}");
         }
         refused.map_or(Ok(()), Err)
+    }
+
+    /// Has the device watched for asking nothing, where it is the machine's.
+    fn watch_device(&mut self) {
+        let named = self.device.as_ref().is_some_and(|d| d.name().is_some());
+        self.server.watch_clock(named && self.idle.is_none());
     }
 
     /// Goes on over the engine behind `handle`: nothing rolls on it, nothing
@@ -1682,6 +1735,7 @@ impl AppEngine {
                     self.rolling.insert(transport, rolling);
                 }
                 Handed::Freed(tops) => self.freed.extend(tops),
+                Handed::Device { open, what } => self.device_said.push((open, what)),
                 Handed::LaneSpent { tag, start, fired } => {
                     self.lanes
                         .spent(tag, &start, fired, self.server.translator_mut());

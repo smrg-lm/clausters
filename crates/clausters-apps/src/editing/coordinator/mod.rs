@@ -156,9 +156,10 @@ fn retake(
         let Some(engine) = editing.engine.as_mut() else {
             return;
         };
-        // A list the engine cannot read is the engine's to say (it plays the
-        // parts it can); the readers keep the length they had.
-        if let Ok(buffers) = engine.take(member, &take, ids) {
+        // one it cannot read leaves the readers the length they had
+        let taken = engine.take(member, &take, ids);
+        editing.untaken.note(member, take.reader, &taken);
+        if let Ok(buffers) = taken {
             let frames = take_frames(editing, member, take.reader);
             let take_rate = take_rate(editing, member, take.reader);
             // the readers' span set again, or made again at another width

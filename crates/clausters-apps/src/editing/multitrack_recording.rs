@@ -113,9 +113,10 @@ enum Stage {
     /// It rolled for `lasted`, and the files run until the engine's `until`.
     Arriving { lasted: u64, until: u64 },
     /// The files are closed by the engine's `gone`, and read `seen` frames each
-    /// when last looked at.
+    /// when last looked at; `needed` is how many each is waited for to have.
     Closing {
         lasted: u64,
+        needed: u64,
         gone: u64,
         until: u64,
         seen: Vec<u64>,
@@ -126,6 +127,9 @@ enum Stage {
 #[derive(Clone, Debug)]
 pub(super) struct Recording {
     takes: Vec<Take>,
+    /// The samples a second all of it is counted in, whatever the engine that
+    /// lands it runs at.
+    rate: f64,
     /// Where on the timeline the files start, and how long it goes on.
     time: Stretch,
     /// The span kept, in seconds.
@@ -177,6 +181,15 @@ pub(super) enum After {
     /// The window closed, or its file changed, with its client keeping what
     /// it held.
     Leave(Leaving),
+}
+
+/// **The recordings an engine's end cut**, kept while another takes its place
+/// ([`Editing::recordings_cut`]): of each member, what was recorded and what
+/// waited for it, and what its window is told.
+#[derive(Default)]
+pub struct Cut {
+    members: Vec<(MemberId, Option<Recording>, Option<After>)>,
+    pub ran: Vec<(MemberId, Ran)>,
 }
 
 /// **A recording that did not land calls off what waited for it**, so the
@@ -384,7 +397,7 @@ impl Editing {
             false => 0,
         };
         let (mut takes, mut outs) = (Vec::new(), Vec::new());
-        let made = clausters_core::platform::dates::stamp();
+        let made = clausters_core::platform::dates::file_stamp();
         for (n, track) in multitrack.tracks.iter().enumerate() {
             if !armed.contains(&track.id) {
                 continue;
@@ -534,6 +547,7 @@ impl Editing {
             .and_then(|t| engine.position(t));
         let mut recording = Recording {
             takes,
+            rate: tracks.rate,
             time: Stretch::default(),
             within: None,
             latency: 0,
@@ -850,6 +864,77 @@ impl Editing {
         self.draw_recording(member, None, ran);
     }
 
+    /// **What is being recorded ends here, and is kept**: the engine it runs on
+    /// lost its device, and closes the files with what was written of them.
+    /// Called before the engine is let go of, and what it answers is given back
+    /// over the next one ([`Self::recordings_kept`]), where it lands.
+    pub fn recordings_cut(&mut self, ids: &mut IdSpaces) -> Cut {
+        let mut cut = Cut {
+            ran: self.rolls_cut(ids),
+            ..Cut::default()
+        };
+        for member in self.tracks.keys().copied().collect::<Vec<_>>() {
+            let Some(mut tracks) = self.tracks.remove(&member) else {
+                continue;
+            };
+            let mut ran = Ran::default();
+            self.recording_ended(member, &mut tracks, ids, &mut ran);
+            let clock = self.engine.as_ref().map_or(0, |engine| engine.clock());
+            let mut recording = tracks.recording.take();
+            if let Some(ended) = recording.as_mut() {
+                let late = ended.ends_late();
+                if let Stage::Arriving { lasted, .. } = ended.stage {
+                    // what had come in of it: the last of it was on its way
+                    let came = ended.time.lasted(clock).saturating_sub(late);
+                    ended.stage = Stage::Closing {
+                        lasted: lasted.min(came),
+                        needed: 0,
+                        gone: 0,
+                        until: 0,
+                        seen: Vec::new(),
+                    };
+                    self.write_notes(ended, &mut ran);
+                    tell(
+                        &mut ran,
+                        "the recording ended with the audio device: what came in is kept".into(),
+                    );
+                }
+            }
+            recording = recording.filter(|recording| !recording.takes.is_empty());
+            if recording.is_some() || tracks.after.is_some() {
+                (cut.members).push((member, recording, tracks.after.take()));
+            }
+            self.tracks.insert(member, tracks);
+            if !ran.effects.is_empty() {
+                cut.ran.push((member, ran));
+            }
+        }
+        cut
+    }
+
+    /// The recordings `cut` kept, on their members again: each lands as one
+    /// that was stopped does ([`Self::recordings`]), now that its files are
+    /// closed.
+    pub fn recordings_kept(&mut self, cut: Cut) -> Vec<(MemberId, Ran)> {
+        let clock = self.engine.as_ref().map_or(0, |engine| engine.clock());
+        for (member, recording, after) in cut.members {
+            let Some(tracks) = self.tracks.get_mut(&member) else {
+                continue;
+            };
+            tracks.recording = recording;
+            tracks.after = after;
+            if let Some(Recording {
+                stage: Stage::Closing { gone, until, .. },
+                ..
+            }) = &mut tracks.recording
+            {
+                *gone = 0;
+                *until = clock + (PATIENCE * tracks.rate) as u64;
+            }
+        }
+        cut.ran
+    }
+
     /// The clock of the first sample of a recording, noted once it rolls.
     fn recording_seen(&self, tracks: &mut Tracks) {
         let Some(engine) = self.engine.as_ref() else {
@@ -946,6 +1031,7 @@ impl Editing {
                 if clock >= *until {
                     recording.stage = Stage::Closing {
                         lasted: *lasted,
+                        needed: *lasted + late,
                         gone: clock + GONE,
                         until: clock + (PATIENCE * rate) as u64,
                         seen: Vec::new(),
@@ -964,18 +1050,18 @@ impl Editing {
             Stage::Closing { gone, .. } if clock < *gone => {}
             Stage::Closing {
                 lasted,
+                needed,
                 until,
                 seen,
                 ..
             } => {
-                let needed = *lasted + late;
                 let read: Vec<u64> = recording
                     .takes
                     .iter()
                     .filter(|take| take.is_sound())
                     .map(|take| caller.header(&take.path).map_or(0, |h| h.frames))
                     .collect();
-                let whole = read == *seen && read.iter().all(|frames| *frames >= needed);
+                let whole = read == *seen && read.iter().all(|frames| *frames >= *needed);
                 *seen = read;
                 // each with its peaks, which are of what was measured already
                 let mut sounds = recording.takes.iter().filter(|take| take.is_sound());
@@ -1017,7 +1103,7 @@ impl Editing {
         let Some(place) = editor.made_place() else {
             return;
         };
-        let rate = tracks.rate;
+        let rate = recording.rate;
         let secs = |frames: u64| frames as f64 / rate;
         let passes_of =
             |latency: u64| (recording.time).passes(lasted, latency, recording.within, rate);

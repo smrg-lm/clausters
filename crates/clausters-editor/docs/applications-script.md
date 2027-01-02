@@ -129,7 +129,8 @@ nothing changes. A script that opens a window and names how it is drawn
 (an audio editor's `layers`) gets what it names, whatever the preferences say.
 
 `"engine"` is what the [engine of the applications](applications.md#the-audio-engine)
-runs with, `output`, `input`, `rate`, `period`, `channels` and `workers`:
+runs with, `output`, `input`, `rate`, `period`, `channels` and `workers`, and its
+sizes, `buffers` and `nodes` (0 for its defaults), which the next start takes:
 
 ```python
 host.set_preferences({"engine": {"rate": 96000, "period": 256}})

@@ -912,7 +912,8 @@ class Server(ServerQueries, ServerStreams, ServerTransport, ServerMidi):
     #: beside the ``/fail`` of a node. A node's start says nothing here and is
     #: taken all the same: nobody waits for it, and kept it would be read again
     #: before every id handed out.
-    _NOTICES = frozenset(("/node_start", "/node_end", "/node_fault", "/server_query.reply"))
+    _NOTICES = frozenset(("/node_start", "/node_end", "/node_fault", "/server_device",
+                          "/server_query.reply"))
 
     def _on_notice(self, addr, args, when=None, src=None):
         """One notification from the server.
@@ -927,6 +928,9 @@ class Server(ServerQueries, ServerStreams, ServerTransport, ServerMidi):
           (a convolution kernel it cannot use whole, a combiner over two
           windows). The server's sentence is logged as a warning, since the
           server's console is not where a script looks.
+        - ``/server_device``: the audio device was lost, and another plays or
+          none does. The server's sentence is logged, as an error where there
+          is none.
         - ``/server_query.reply``: the server is not what it was, an
           application's engine having been booted again. Its rate and its
           shape are the new ones from here, the clocks on its samples follow
@@ -940,6 +944,8 @@ class Server(ServerQueries, ServerStreams, ServerTransport, ServerMidi):
             self.nodes.free(int(args[2]))
         elif addr == "/node_fault" and len(args) >= 4:
             log.warning("node %s: %s", args[0], args[3])
+        elif addr == "/server_device" and len(args) >= 2:
+            (log.warning if args[0] else log.error)("%s", args[1])
         elif addr == "/server_query.reply" and len(args) >= 6:
             self._take_info(self._info_of(args))
             try:
@@ -1008,7 +1014,8 @@ class Server(ServerQueries, ServerStreams, ServerTransport, ServerMidi):
     def notify(self, flag: bool = True, timeout: "float | None" = None):
         """Registers (or drops) this handle's command socket for the server's
         pushes (``/server_notify``) -- ``/node_end`` node deaths,
-        ``/node_trigger`` triggers, ``/node_fault`` refusals, the transport
+        ``/node_trigger`` triggers, ``/node_fault`` refusals,
+        ``/server_device`` for an audio device lost, the transport
         broadcasts -- for a responder of your own to read. The handle already
         listens on a socket of its own once it allocates a node: that is what
         recycles node ids and warns each ``/node_fault`` on the

@@ -521,7 +521,7 @@ something as it opens a window gets it.
 | Notes editor | *Playback*: the space bar, following the playing cursor, scrolling to the position cursor, stopping at the end of the contents. *Editing*: the grid, snapping to it. *Display*: the time ruler's unit, the overview, the grid's lines and every setting of the display panel |
 | Score editor | *Playback*: the space bar, scrolling to the position cursor, stopping at the end of the contents. *Display*: pages or a continuous system |
 | Multitrack, notes and score editors | *MIDI*: the [ports of the applications](#midi-ports), on the desktop |
-| Every application | *Audio*: the [engine they all play on](#the-audio-engine) |
+| Every application | *Audio engine*: the [engine they all play on](#the-audio-engine) |
 
 **The space bar** plays or stops (the default), or plays or pauses. In every
 window of its application the menus, the tools'
@@ -539,7 +539,7 @@ only while it plays.
 ### The audio engine
 
 Every application plays on one engine, apart from any server a script boots.
-The *Audio* section is the same in all of them and says what it runs with:
+The *Audio engine* section is the same in all of them and says what it runs with:
 
 | Preference | What it is |
 |---|---|
@@ -548,8 +548,11 @@ The *Audio* section is the same in all of them and says what it runs with:
 | Period | how many frames are computed at a time, or the device's own. A shorter one is heard sooner and may crackle |
 | Outputs | how many channels are played; 0 is the device's own |
 | Threads | how many threads compute the tracks beside the device's own; -1 is as many as suit the machine |
+| Buffers | how many buffers the engine has: a track and an open file take one for each of their channels |
+| Nodes | how many effects, instruments and groups may play at once |
 
-A change **boots the engine again**, which is over in a moment. What was
+The buffers and the nodes are taken the next time the program starts. Any other
+change **boots the engine again**, which is over in a moment. What was
 playing is paused, and every open window goes on from where it was: its
 takes, its tracks and their effects, its position, its loop. Nothing edited
 is lost and there is nothing to undo. What the device does not take is
@@ -562,6 +565,14 @@ the rest of its figures.
 
 When the applications start, a device that is not there or a rate it no
 longer has gives way to the machine's own, so they are heard all the same.
+
+When the device goes away while they are open (an interface unplugged), the
+engine goes on over the same one if it is back, or the machine's default, and
+every window says which. What was playing is paused, and a recording ends there
+with what came in kept on its track. With no device left the windows say *no
+audio device*; open the preferences once there is one, and the engine takes it.
+When a take finds no buffer free its window says *out of buffers*: close what is
+not needed, or choose more here.
 
 In a page the devices are the browser's: it names them once the page was
 given the microphone, some browsers play on the system's output only, and

@@ -257,6 +257,19 @@ def test_a_node_fault_is_logged_as_a_warning(caplog):
     assert caplog.records[0].getMessage() == f"node 1000: {sentence}"
 
 
+def test_a_device_lost_is_logged(caplog):
+    """The server says what became of its audio device: a warning where
+    another plays, an error where none does."""
+    import logging
+
+    srv = Server(interface=_FakeInterface())
+    with caplog.at_level(logging.WARNING, logger="clausters"):
+        srv._on_notice("/server_device", [1, "the audio device was lost: going on over Desk"])
+        srv._on_notice("/server_device", [0, "no audio device"])
+    assert [r.levelno for r in caplog.records] == [logging.WARNING, logging.ERROR]
+    assert caplog.records[1].getMessage() == "no audio device"
+
+
 def test_splitting_a_share_keeps_what_is_held_and_gives_away_the_second_half():
     """A launcher that starts a second client on this server splits its ids:
     the handle keeps the first half and every id it holds, and hands out the

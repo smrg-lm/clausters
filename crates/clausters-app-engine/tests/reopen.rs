@@ -75,6 +75,8 @@ struct Rig {
     editing: Editing,
     token: u64,
     folder: std::path::PathBuf,
+    /// What the windows were told was not done.
+    said: Vec<String>,
 }
 
 fn rate(rate: u32) -> EngineConfig {
@@ -86,9 +88,13 @@ fn rate(rate: u32) -> EngineConfig {
 
 impl Rig {
     fn new(name: &str) -> Rig {
+        Rig::with(name, &EngineConfig::default())
+    }
+
+    fn with(name: &str, config: &EngineConfig) -> Rig {
         let card = Card::default();
         card.0.lock().unwrap().rates = vec![SR, 96_000];
-        let engine = AppEngine::on(Box::new(card.clone()), &EngineConfig::default(), None);
+        let engine = AppEngine::on(Box::new(card.clone()), config, None);
         let held = Arc::new(Mutex::new(engine.unwrap()));
         let app = App::new(Arc::clone(&held));
         let mut editing = Editing::new();
@@ -102,6 +108,7 @@ impl Rig {
             editing,
             token: 0,
             folder,
+            said: Vec::new(),
         }
     }
 
@@ -200,6 +207,18 @@ impl Rig {
         member
     }
 
+    /// The application's turn, what it says kept.
+    fn landed(&mut self) -> Vec<clausters_app_engine::app::Ran> {
+        let landed = self.app.landed(&mut self.editing);
+        for effect in landed.iter().flat_map(|ran| &ran.effects) {
+            if effect["kind"] == "say" {
+                self.said
+                    .extend(effect["reason"].as_str().map(String::from));
+            }
+        }
+        landed
+    }
+
     /// `action` carried to its end, its renders waited for.
     fn act(&mut self, member: MemberId, action: Value) {
         self.token += 1;
@@ -210,7 +229,7 @@ impl Rig {
         while end.is_none() {
             assert!(Instant::now() < deadline, "it never ended");
             std::thread::sleep(Duration::from_millis(1));
-            let landed = self.app.landed(&mut self.editing);
+            let landed = self.landed();
             end = (landed.into_iter()).find_map(|ran| ran.end.filter(|_| ran.token == token));
         }
         assert!(matches!(end, Some(Ok(_))), "{end:?}");
@@ -235,7 +254,7 @@ impl Rig {
                     *most = most.max(sample.abs());
                 }
             }
-            self.app.landed(&mut self.editing);
+            self.landed();
             self.held.lock().unwrap().fill_readers();
         }
         loudest
@@ -399,4 +418,120 @@ fn the_input_and_the_clock_go_on() {
     rig.play(0.01);
     std::thread::sleep(Duration::from_millis(1));
     assert!(secs(&rig) > after);
+}
+
+impl Rig {
+    /// The device is gone, and there is one of these rates, or none, after.
+    fn unplug(&mut self, rates: &[u32]) {
+        self.card.0.lock().unwrap().rates = rates.to_vec();
+        let lost = &self.held.lock().unwrap();
+        let lost = &lost.handle().counters().output_lost;
+        lost.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// The turn that finds it out, and what it said.
+    fn goes_on(&mut self) -> Vec<(bool, String)> {
+        assert!(self.app.go_on(&mut self.editing).is_some());
+        self.app.landed(&mut self.editing);
+        self.app.device_said()
+    }
+}
+
+/// **An interface unplugged is said, and another plays**: a multitrack is where
+/// it was, and the configuration is the one that was asked for.
+#[test]
+fn a_device_lost_goes_on_over_another() {
+    let mut rig = Rig::new("lost");
+    let member = rig.multitrack();
+    rig.act(member, json!({"verb": "play"}));
+    assert!(rig.play(0.5)[0] > 0.1);
+    assert!(rig.app.go_on(&mut rig.editing).is_none(), "it is there");
+    let asked = rig.held.lock().unwrap().config().clone();
+    let (before, _) = rig.stands(member);
+    rig.unplug(&[96_000]);
+    let said = rig.goes_on();
+    assert!(
+        matches!(said.as_slice(), [(true, what)] if what.contains("lost")),
+        "{said:?}"
+    );
+    assert_eq!(rig.held.lock().unwrap().config(), &asked);
+    let (after, rolls) = rig.stands(member);
+    assert!(!rolls && (after - before).abs() < 0.01, "{before} {after}");
+    rig.act(member, json!({"verb": "play"}));
+    assert!(rig.play(0.5)[0] > 0.1, "and plays on the other");
+    assert!(rig.app.go_on(&mut rig.editing).is_none(), "said once");
+}
+
+/// **What was being recorded as the device went is on its track**, with another
+/// device to go on over and with none.
+#[test]
+fn a_recording_lands_though_its_device_is_lost() {
+    for (name, after) in [("cut", &[96_000][..]), ("cut-none", &[])] {
+        let mut rig = Rig::new(name);
+        let multitrack = Multitrack {
+            tracks: vec![Track::new(NodeId(1), NodeId(2))],
+            ..Multitrack::default()
+        };
+        let opened = rig.app.call(
+            &mut rig.editing,
+            &json!({"verb": "openMultitrack", "key": "mt", "multitrack": multitrack, "rate": SR}),
+        );
+        let member = opened["member"].as_u64().expect("opened") as MemberId;
+        let path = rig.folder.join("multitrack.json");
+        rig.act(member, json!({"verb": "open", "saveTo": path}));
+        for call in [
+            json!({"verb": "window", "widget": 7, "ruler": 8}),
+            json!({"verb": "setWindow", "window": 900}),
+        ] {
+            rig.act(member, json!({"verb": "verb", "call": call}));
+        }
+        for (verb, args) in [("arm", json!({"track": 1})), ("record", json!({}))] {
+            let version = rig.editing.version();
+            let args = json!([900, 0, version, verb, args.to_string()]);
+            let event = json!({"verb": "event", "addr": "/gui_event", "args": args});
+            rig.act(member, event);
+        }
+        assert!(rig.editing.recording(), "{name}: it records");
+        rig.play(1.0);
+        rig.unplug(after);
+        let said = rig.goes_on();
+        assert!(matches!(said.as_slice(), [(open, _)] if *open != after.is_empty()));
+        let regions = |rig: &mut Rig| {
+            let Some(Member::Multitrack(editor)) = rig.editing.member_mut(member) else {
+                panic!("not a multitrack");
+            };
+            editor.multitrack().tracks[0].take_lanes[0].regions.clone()
+        };
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while regions(&mut rig).is_empty() {
+            assert!(Instant::now() < deadline, "{name}: it never landed");
+            rig.play(0.01);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let length = regions(&mut rig)[0].length.0;
+        assert!((length - 1.0).abs() < 0.1, "{name}: {length}");
+    }
+}
+
+/// **A take there is no buffer for says so, once**, and the engine goes on
+/// with the sizes it has whatever it is opened again with.
+#[test]
+fn a_take_with_no_buffer_says_why() {
+    let few = EngineConfig {
+        max_buffers: Some(0),
+        ..EngineConfig::default()
+    };
+    let mut rig = Rig::with("buffers", &few);
+    let member = rig.multitrack();
+    rig.play(0.01);
+    assert!(
+        matches!(rig.said.as_slice(), [why] if why.contains("out of buffers")),
+        "{:?}",
+        rig.said
+    );
+    rig.reopen(&rate(96_000)).unwrap();
+    assert_eq!(rig.held.lock().unwrap().config().max_buffers, Some(0));
+    rig.act(member, json!({"verb": "play"}));
+    rig.play(0.01);
+    assert_eq!(rig.said.len(), 1, "said once: {:?}", rig.said);
 }

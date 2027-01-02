@@ -153,6 +153,9 @@ impl OscServer {
             clock,
             ipc: None,
             ring_backlog: Default::default(),
+            device: None,
+            idle: None,
+            asked: None,
             xruns_told: Default::default(),
             handed: None,
             ring_packets: 0,
@@ -458,6 +461,7 @@ impl OscServer {
 
     fn collect_finished(&mut self) {
         self.tell_xruns();
+        self.watch_device();
         self.collect_garbage();
         self.collect_nrt_results();
         #[cfg(feature = "faust")]

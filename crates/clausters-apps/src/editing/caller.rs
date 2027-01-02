@@ -288,6 +288,12 @@ impl Editing {
         members
     }
 
+    /// **Why what was asked for is not heard**, each reason once for a window:
+    /// the takes the engine could not read, for want of buffers above all.
+    pub fn untaken(&mut self) -> Vec<(MemberId, String)> {
+        self.untaken.said()
+    }
+
     /// **The plays that began with notes nobody can sound**, and what each
     /// window says of it: the defs its notes name that are neither in the
     /// engine nor kept anywhere it reads.

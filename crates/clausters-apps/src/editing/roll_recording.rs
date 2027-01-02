@@ -231,6 +231,25 @@ impl Editing {
         }
     }
 
+    /// **The rolls that were recording, ended** with the engine's device, each
+    /// with what its window is told.
+    pub(super) fn rolls_cut(&mut self, ids: &mut IdSpaces) -> Vec<(MemberId, Ran)> {
+        let members: Vec<MemberId> = (self.rolls.iter())
+            .filter(|(_, roll)| roll.recording.is_some())
+            .map(|(member, _)| *member)
+            .collect();
+        let mut out = Vec::new();
+        for member in members {
+            if let Some(mut roll) = self.rolls.remove(&member) {
+                let mut ran = Ran::default();
+                self.roll_recorded(member, &mut roll, ids, &mut ran);
+                self.rolls.insert(member, roll);
+                out.push((member, ran));
+            }
+        }
+        out
+    }
+
     /// **The rolls whose recording is over by itself**, each with what its
     /// window is told.
     pub(super) fn roll_recordings(&mut self, ids: &mut IdSpaces) -> Vec<(MemberId, Ran)> {

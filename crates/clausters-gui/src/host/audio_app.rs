@@ -432,6 +432,9 @@ pub(super) enum FromApp {
     /// **How a boot asked for went** ([`ToApp::Boot`]), after the engine it
     /// left ([`Self::Engine`]): refused, the one that was there is back.
     Booted(Result<(), String>),
+    /// **What became of the audio device**: whether there is one, and a
+    /// sentence for whoever is at a window.
+    Device { open: bool, what: String },
     /// The devices this machine has, by name.
     Devices {
         outputs: Vec<String>,
@@ -2550,6 +2553,13 @@ impl App {
     /// Every run whose render landed carried on, and said.
     fn landed(&mut self) {
         let before = self.editing.version();
+        if let Some(ran) = self.app.go_on(&mut self.editing) {
+            self.took(before, ran);
+            self.engine_moved();
+        }
+        for (open, what) in self.app.device_said() {
+            self.out.send(Vec::new(), FromApp::Device { open, what });
+        }
         let landed = self.app.landed(&mut self.editing);
         self.took(before, landed);
     }
@@ -2561,6 +2571,12 @@ impl App {
         let before = self.editing.version();
         let (taken, ran) = self.app.reopen(&mut self.editing, config);
         self.took(before, ran);
+        self.engine_moved();
+        self.out.send(Vec::new(), FromApp::Booted(taken));
+    }
+
+    /// The host told of the engine there is now.
+    fn engine_moved(&mut self) {
         let engine = Arc::clone(self.app.engine());
         let (reading, shm) = {
             let engine = engine.lock().unwrap_or_else(|e| e.into_inner());
@@ -2574,7 +2590,6 @@ impl App {
                 engine,
             },
         );
-        self.out.send(Vec::new(), FromApp::Booted(taken));
     }
 
     /// What the members came to on their own since version `before`, said to

@@ -30,6 +30,8 @@ const NOT_COMMANDS: &[&str] = &[
     "/node_end",
     "/node_trigger",
     "/node_fault",
+    // What became of the audio device, told to every subscriber.
+    "/server_device",
     "/node_move",
     "/node_off",
     "/node_on",

@@ -20,6 +20,26 @@ pub const CHANNELS: &str = "channels";
 /// machine.
 pub const WORKERS: &str = "workers";
 
+/// How many buffers the engine has, half of them the applications'; 0 for
+/// its default.
+pub const BUFFERS: &str = "buffers";
+/// How many nodes it has room for; 0 for its default.
+pub const NODES: &str = "nodes";
+
+/// The sizes offered, each from the server's own default on.
+const BUFFER_COUNTS: &[(u32, &str)] = &[
+    (0, "4096 (default)"),
+    (8192, "8192"),
+    (16_384, "16384"),
+    (32_768, "32768"),
+];
+const NODE_COUNTS: &[(u32, &str)] = &[
+    (0, "8192 (default)"),
+    (16_384, "16384"),
+    (32_768, "32768"),
+    (65_536, "65536"),
+];
+
 /// The rates offered.
 const RATES: &[(u32, &str)] = &[
     (0, "Device default"),
@@ -65,13 +85,24 @@ pub fn sections() -> Vec<Section> {
              -1 is as many as suit the machine.",
         ),
     ];
+    let sizes = vec![
+        Row::choice(BUFFERS, "Buffers", BUFFER_COUNTS, 0).helped(
+            "What the tracks and the open files are read into, one a channel. \
+             Taken the next time the program starts.",
+        ),
+        Row::choice(NODES, "Nodes", NODE_COUNTS, 0).helped(
+            "How many effects, instruments and groups may play at once. \
+             Taken the next time the program starts.",
+        ),
+    ];
     vec![
         Section::new(
             "engine",
-            "Audio",
+            "Audio engine",
             vec![
                 Group::new("Device", device),
                 Group::new("Processing", threads),
+                Group::new("Limits", sizes),
             ],
         )
         .about("What every application plays on. A change pauses what is playing."),

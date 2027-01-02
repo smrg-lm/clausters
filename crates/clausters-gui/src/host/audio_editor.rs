@@ -71,6 +71,8 @@ pub(crate) struct AudioHost {
     /// Whether a window of its takes the MIDI input ([`FromApp::TakesMidi`]).
     takes_midi: bool,
     windows: HashMap<i32, AudioWindow>,
+    /// Whether its engine has no device to play on ([`FromApp::Device`]).
+    silent: bool,
     /// What the windows' meters and play cursors read: the engine's own,
     /// once it is open.
     source: Option<Arc<dyn BusSource>>,
@@ -288,6 +290,7 @@ impl AudioHost {
             out,
             thread: None,
             takes_midi: false,
+            silent: false,
             windows: HashMap::new(),
             source: None,
             next_structure: 0,
@@ -336,6 +339,11 @@ impl AudioHost {
         chosen: &clausters_apps::preferences::Preferences,
     ) -> Result<bool, String> {
         let config = self.wanted(chosen);
+        // the sizes chosen are those of an engine that is not open yet
+        let config = match self.door.failed {
+            None => config.sized_as(&self.config),
+            Some(_) => config,
+        };
         if self.to_app.is_none() || (config == self.config && self.door.failed.is_none()) {
             return Ok(false);
         }
@@ -1101,6 +1109,36 @@ impl Host {
         Some(app_name(window.kind))
     }
 
+    /// **What became of the audio device, in every window the applications
+    /// hold**: news where another plays, and a refusal where there is none.
+    fn device_said(&mut self, open: bool, what: &str) {
+        if let Some(audio) = self.audio.as_mut() {
+            audio.silent = !open;
+        }
+        let mut fx = Vec::new();
+        for window in self.audio_windows() {
+            let line = match open {
+                true => status::Line::of_owner(what),
+                false => status::Line::of_reason(None, what),
+            };
+            self.say_late(window, line, &mut fx);
+        }
+        self.pending_effects.extend(fx);
+    }
+
+    /// The machine was found to have `outputs`: an engine left with no device
+    /// is opened again on what there is.
+    fn silent_no_more(&mut self, outputs: &[String]) {
+        if let Some(audio) = self.audio.as_mut()
+            && (audio.silent || audio.door.failed.is_some())
+            && audio.booting.is_none()
+            && !outputs.is_empty()
+            && audio.ask(ToApp::Boot(audio.config.clone())).is_ok()
+        {
+            audio.booting = Some(audio.config.clone());
+        }
+    }
+
     /// The windows the applications hold, in the order they opened.
     pub(super) fn audio_windows(&self) -> Vec<i32> {
         let mut windows: Vec<i32> = self
@@ -1247,7 +1285,11 @@ impl Host {
                     }
                     self.booted(taken);
                 }
-                FromApp::Devices { outputs, inputs } => self.devices_found(&outputs, &inputs),
+                FromApp::Device { open, what } => self.device_said(open, &what),
+                FromApp::Devices { outputs, inputs } => {
+                    self.devices_found(&outputs, &inputs);
+                    self.silent_no_more(&outputs);
+                }
                 FromApp::EngineReply {
                     peer: BARS_TAG,
                     bytes,

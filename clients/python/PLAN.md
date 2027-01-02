@@ -224,7 +224,7 @@ holds what is open.
   outputs already sound. The direction is a verb of the server in both clients
   that starts such a node after everything else, over the output buses, in a
   file named by the local time when none is given
-  (`clausters_core::platform::dates::stamp`), its name taken before it is
+  (`clausters_core::platform::dates::file_stamp`), its name taken before it is
   written (`platform::files::claim`), and another that frees it. To decide: the
   folder it goes in with no project, and whether it starts on a transport's
   sample as `/midi_record` does.
