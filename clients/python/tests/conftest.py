@@ -8,6 +8,7 @@ a cache of its own instead, removed when it ends.
 
 import os
 import shutil
+import socket
 import tempfile
 
 import pytest
@@ -18,6 +19,16 @@ os.environ["CLAUSTERS_CACHE_DIR"] = _CACHE
 
 def pytest_sessionfinish(session, exitstatus):
     shutil.rmtree(_CACHE, ignore_errors=True)
+
+
+def free_port() -> int:
+    """A UDP port nobody holds. A number written in a test may be one the
+    system has just handed to another test's socket."""
+    probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    probe.bind(("127.0.0.1", 0))
+    port = probe.getsockname()[1]
+    probe.close()
+    return port
 
 
 @pytest.fixture(scope="module")
@@ -42,7 +53,7 @@ def gui_host(tmp_path_factory):
     config.write_text("[gui]\nheadless = true\n")
     before = os.environ.get("CLAUSTERS_CONFIG")
     os.environ["CLAUSTERS_CONFIG"] = str(config)
-    host = GuiHost(port=57_871).boot(adopt_ambient=False)
+    host = GuiHost(port=free_port()).boot(adopt_ambient=False)
     if before is None:
         del os.environ["CLAUSTERS_CONFIG"]
     else:

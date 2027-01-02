@@ -5,17 +5,8 @@ server that is *already* there, and their failure path (nobody home) is the one
 that must stay legible, since it is what a stray-server hunt runs into first.
 """
 
-import socket
-
 from clausters import _cli
-
-
-def _free_port() -> int:
-    probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    probe.bind(("127.0.0.1", 0))
-    port = probe.getsockname()[1]
-    probe.close()
-    return port
+from conftest import free_port
 
 
 def test_a_command_word_is_not_forwarded_to_the_binary(monkeypatch):
@@ -44,7 +35,7 @@ def test_a_flag_still_goes_to_the_server(monkeypatch):
 
 
 def test_it_reports_when_no_server_answers(capsys):
-    code = _cli.client_main(["status", "--port", str(_free_port())])
+    code = _cli.client_main(["status", "--port", str(free_port())])
     assert code == 1
     assert "no server answers" in capsys.readouterr().err
 

@@ -6,6 +6,7 @@ import pytest
 
 from clausters.errors import ServerError
 from clausters.launch import GuiProcess
+from conftest import free_port
 
 
 def test_start_refuses_a_port_already_in_use():
@@ -59,7 +60,7 @@ def test_the_child_dies_with_a_killed_interpreter():
         pytest.skip(f"no clausters-gui binary: {e}")
     # --headless: the host must come up on a machine with no display (CI).
     code = ("import time; from clausters.launch import GuiProcess; "
-            "p = GuiProcess(port=57931, extra_args=['--headless']).start(); "
+            f"p = GuiProcess(port={free_port()}, extra_args=['--headless']).start(); "
             "print(p.proc.pid, flush=True); time.sleep(30)")
     child = subprocess.Popen([sys.executable, "-c", code],
                              stdout=subprocess.PIPE, text=True)
@@ -106,11 +107,7 @@ def test_attach_raises_where_nobody_answers():
     # dropping every later message into a UDP void.
     from clausters.defs import Server
 
-    free = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    free.bind(("127.0.0.1", 0))
-    port = free.getsockname()[1]
-    free.close()
-    server = Server(port=port, transport="udp")
+    server = Server(port=free_port(), transport="udp")
     try:
         with pytest.raises(ServerError, match="no server answers"):
             server.attach(timeout=0.2)
