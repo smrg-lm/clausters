@@ -32,12 +32,13 @@
 //! forked stage's wall replaced by the work every thread did in it -- added
 //! over the callback, which is what has the deadline. The pool rises when a
 //! callback ends past its share, or inside one projected to run out of its
-//! period once a part of it has gone by ([`PROJECT_AFTER`]), and comes down only after the load has stayed lower for
-//! [`FALL_AFTER_NANOS`], so a load near a threshold does not flap. When the
-//! driver's callback is answered ([`WorkerPool::rest`]) and leaves a long
-//! idle, the workers park at once instead of spinning into it.
+//! period once a part of it has gone by (`PROJECT_AFTER`), and comes down only
+//! after the load has stayed lower for [`FALL_AFTER_NANOS`], so a load near a
+//! threshold does not flap. When the driver's callback is answered
+//! ([`WorkerPool::rest`]) and leaves a long idle, the workers park at once
+//! instead of spinning into it.
 //!
-//! **A stage's costliest units are taken first** ([`WorkerPool::run_stage`]),
+//! **A stage's costliest units are taken first** (`WorkerPool::run_stage`),
 //! by what each took the last time: one heavy unit left for the end is done by
 //! one thread while the others wait for it.
 

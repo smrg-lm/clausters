@@ -271,7 +271,7 @@ fn on_cycle(before: &[bool], placed: &[bool]) -> Option<Vec<usize>> {
 /// `units` is (node ID, usage) in the **current** order. Edge: `a` before
 /// `b` when `a` writes a bus `b` reads. Dynamic units are barriers (ordered
 /// against everything by current position). Kahn's algorithm picking the
-/// earliest ready unit keeps the sort stable. On a cycle ([`on_cycle`]) the
+/// earliest ready unit keeps the sort stable. On a cycle (`on_cycle`) the
 /// earliest of its units that waits only for what it can hear a block late is
 /// released, or the earliest of them all where every one waits for more: its
 /// units keep their current relative order, and what comes after a cycle

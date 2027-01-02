@@ -77,6 +77,7 @@ mod front;
 mod holder;
 mod input;
 mod locks;
+#[cfg(feature = "midi")]
 mod midi;
 mod recent;
 #[cfg(feature = "apps")]

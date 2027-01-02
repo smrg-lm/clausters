@@ -2092,7 +2092,7 @@ const LOOP_MOST: f64 = 1e6;
 ///
 /// **A loop that gives back more than it takes grows without end**, and past
 /// the largest number there is what goes round is no number, which no lower
-/// level takes out of it again. It is held at [`LOOP_MOST`], so a send brought
+/// level takes out of it again. It is held at `LOOP_MOST`, so a send brought
 /// down is heard as one.
 pub fn bus_input_def(channels: usize) -> Result<Value, String> {
     copy_def(

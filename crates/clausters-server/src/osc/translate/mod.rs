@@ -1577,7 +1577,7 @@ impl CmdTranslator {
     /// re-sorts the affected auto ancestors. `target` is a sibling
     /// (Before/After) or the destination group (Head/Tail). In an auto-sorted
     /// group a node only changes places with a sibling, where the buses leave
-    /// the order of the two open ([`Self::place_beside`]).
+    /// the order of the two open (`place_beside`).
     pub fn move_one(
         &mut self,
         id: i32,

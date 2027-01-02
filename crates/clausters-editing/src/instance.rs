@@ -599,7 +599,7 @@ pub const CURVES: &str = "curves";
 pub const TRANSPORT: &str = "transport";
 
 /// **The tracks' group**: each track a graph of its own in it, and a group for
-/// each bus of the session something is summed into ([`sum_handle`]). It is
+/// each bus of the session something is summed into (`sum_handle`). It is
 /// the group the transport governs -- the tracks, their clips and their
 /// readers freeze on a stop, and the master beside them does not -- and its
 /// children run side by side, since no two of them write one bus.
@@ -614,7 +614,7 @@ pub const TRACKS: &str = "tracks";
 ///
 /// **What it holds runs side by side**, as the tracks do: an instrument that is
 /// one node, and for the notes of a synth's def a group of each track's
-/// ([`voices_handle`]), since those of one box sum into one bus.
+/// (`voices_handle`), since those of one box sum into one bus.
 pub const VOICES: &str = "voices";
 
 /// **The group the notes of a track's boxes are made in**, in [`VOICES`].

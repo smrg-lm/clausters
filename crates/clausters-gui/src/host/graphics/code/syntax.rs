@@ -2,7 +2,7 @@
 //! for the color it is drawn in.
 //!
 //! **Each statement of the top level is a tree of its own**, and each part of a
-//! long one, where the text's lines say it starts ([`super::statements`]), and
+//! long one, where the text's lines say it starts (`super::statements`), and
 //! it is parsed when it is
 //! asked about: when a view shows it, a caret stands in it, a block of it is
 //! evaluated. So what a long file costs is what is seen of it, a key parses the
