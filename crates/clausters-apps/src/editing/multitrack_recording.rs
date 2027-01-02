@@ -22,9 +22,10 @@
 //! multitrack's `audio/`, on no track, and what a track of notes had taken
 //! goes with it.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 
 use clausters_core::analysis::peaks::measure::SUMMARY_BUCKET;
+use clausters_core::platform::files::{self, Claims};
 use clausters_core::timing::tempomap::TempoMap;
 use clausters_core::wire::ids::IdSpaces;
 use clausters_document::NodeId;
@@ -354,10 +355,13 @@ impl Editing {
     }
 
     /// The files the armed tracks are recorded into, and what is written of
-    /// the device into each.
+    /// the device into each. They are named by their track and by when they
+    /// are made, one time for all of a pass, and taken here (`claims`), before
+    /// anything is written in them.
     fn takes_out(
         &mut self,
         member: MemberId,
+        claims: &mut Claims,
         ran: &mut Ran,
     ) -> Result<(Vec<Take>, Vec<TakeOut>), String> {
         let engine = self.engine.as_mut().ok_or("the window has no engine")?;
@@ -379,17 +383,18 @@ impl Editing {
             true => engine.open_input()?,
             false => 0,
         };
-        let (mut takes, mut outs, mut chosen) = (Vec::new(), Vec::new(), HashSet::new());
+        let (mut takes, mut outs) = (Vec::new(), Vec::new());
+        let made = clausters_core::platform::dates::stamp();
         for (n, track) in multitrack.tracks.iter().enumerate() {
             if !armed.contains(&track.id) {
                 continue;
             }
             let name = name_of(track, n);
             if of_notes(track) {
-                let file = format!("{}.mid", rendering::job_file_name(&name));
+                let file = format!("{}-{made}.mid", rendering::job_file_name(&name));
                 takes.push(Take {
                     track: track.id,
-                    path: import::unique(&place, SEQUENCES, &file, &mut chosen),
+                    path: import::unique(&place, SEQUENCES, &file, claims)?,
                     name,
                     of: What::Notes(None),
                     input: track.midi_input.clone(),
@@ -404,8 +409,8 @@ impl Editing {
             if let Some(why) = left_out(track, &name, inputs) {
                 say(ran, why);
             }
-            let file = format!("{}.wav", rendering::job_file_name(&name));
-            let path = import::unique(&place, AUDIO, &file, &mut chosen);
+            let file = format!("{}-{made}.wav", rendering::job_file_name(&name));
+            let path = import::unique(&place, AUDIO, &file, claims)?;
             outs.push(TakeOut {
                 inputs: from,
                 path: path.clone(),
@@ -418,13 +423,6 @@ impl Editing {
                 input: None,
                 coming: Coming::default(),
             });
-        }
-        for (folder, sound) in [(AUDIO, true), (SEQUENCES, false)] {
-            if takes.iter().any(|take| take.is_sound() == sound) {
-                let folder = place.folder_of(folder);
-                clausters_core::platform::files::create_dir_all(&folder)
-                    .map_err(|e| format!("{folder}: {e}"))?;
-            }
         }
         Ok((takes, outs))
     }
@@ -443,8 +441,12 @@ impl Editing {
         Ok(())
     }
 
-    /// **What `recording` took of notes thrown away.**
+    /// **What `recording` took thrown away**: its notes, and the names of its
+    /// files that nothing was written in.
     pub(super) fn drop_notes(&mut self, recording: &Recording) {
+        for take in &recording.takes {
+            files::unclaim(&take.path);
+        }
         let Some(engine) = self.engine.as_mut() else {
             return;
         };
@@ -481,8 +483,12 @@ impl Editing {
                 });
             match sequence {
                 Ok(Some(sequence)) => take.of = What::Read(Box::new(sequence)),
-                Ok(None) => say(ran, format!("nothing was played on {}", take.name)),
+                Ok(None) => {
+                    files::unclaim(&take.path);
+                    say(ran, format!("nothing was played on {}", take.name));
+                }
                 Err(why) => {
+                    files::unclaim(&take.path);
                     whole = false;
                     say(ran, format!("{} was not recorded: {why}", take.name));
                 }
@@ -500,7 +506,9 @@ impl Editing {
         ids: &mut IdSpaces,
         ran: &mut Ran,
     ) -> Result<(), String> {
-        let (takes, outs) = self.takes_out(member, ran)?;
+        // given back by whatever refuses the recording below
+        let mut claims = Claims::default();
+        let (takes, outs) = self.takes_out(member, &mut claims, ran)?;
         self.input_told(ran);
         let (range, cursor) = self.multitrack_view(member);
         let (punch, counts, meters) = match self.member(member) {
@@ -630,6 +638,7 @@ impl Editing {
                 return Err(why);
             }
         }
+        claims.keep();
         let drawn = Drawn {
             tracks: recording.takes.iter().map(|t| t.track).collect(),
             from: secs(kept),
@@ -831,7 +840,7 @@ impl Editing {
                 until: began.max(0) as u64 + lasted + recording.ends_late() + tail,
             };
         } else {
-            // called off before its first sample: no file was made
+            // called off before its first sample: nothing is in the files
             if let Some(recording) = tracks.recording.take() {
                 self.drop_notes(&recording);
             }
@@ -1046,6 +1055,7 @@ impl Editing {
                             (Held::Take(file), measure, duration, channels, late)
                         }
                         Err(why) => {
+                            files::unclaim(&take.path);
                             say(ran, format!("{} was not recorded: {why}", take.name));
                             call_off(tracks, ran);
                             continue;

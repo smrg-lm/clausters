@@ -53,10 +53,19 @@ pub fn carry_while(
         .collect();
     let total: u64 = frames.iter().sum();
     let mut before = 0;
-    for (step, frames) in steps.iter().zip(&frames) {
-        carry_one(step, *frames, total, &mut before, live, &mut progress)?;
+    let carried = steps.iter().zip(&frames).try_for_each(|(step, frames)| {
+        carry_one(step, *frames, total, &mut before, live, &mut progress)
+    });
+    if carried.is_err() {
+        // the names taken for what will not be written
+        for step in steps {
+            let (Step::Render(Render { path, .. }) | Step::Copy { to: path, .. }) = step else {
+                continue;
+            };
+            clausters_core::platform::files::unclaim(path);
+        }
     }
-    Ok(())
+    carried
 }
 
 /// One step of [`carry_while`].

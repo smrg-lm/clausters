@@ -49,7 +49,8 @@ const DELETES: &[(&str, &str)] = &[
     ),
     (
         "crates/clausters-core/src/platform/files.rs",
-        "the door of the programs' own files, and the one written beside a target",
+        "the door of the programs' own files, the one written beside a target, and the empty \
+         file it made to take a name nobody wrote",
     ),
     (
         "crates/clausters-editor/src/native/envs.rs",
@@ -204,7 +205,8 @@ fn tests_at(text: &str) -> usize {
         .find(|(at, _)| {
             let mut lines = text[at + 1..].lines();
             lines.next().is_some_and(|cfg| cfg.contains("test"))
-                && lines.next().is_some_and(|item| item.starts_with("mod "))
+                && (lines.next())
+                    .is_some_and(|item| item.trim_start_matches("pub(crate) ").starts_with("mod "))
         })
         .map_or(text.len(), |(at, _)| at)
 }

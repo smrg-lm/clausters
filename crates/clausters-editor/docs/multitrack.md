@@ -1105,8 +1105,9 @@ records the first ones, as many as it plays: one on a mono track. An input the
 device does not have is said as the track is armed.
 
 1. **Save the multitrack.** What is recorded goes in the `audio` folder beside
-   its file, in a file per track with the track's name, so one that was never
-   saved has nowhere to record into.
+   its file, in a file per track named by the track and by the date and time
+   (`Guitar-20270101-153012.wav`), so one that was never saved has nowhere to
+   record into.
 2. **Arm the tracks**: the **R** of their headers, or `Alt+A` for the tracks
    held. The device's input is open from the start; in a page the browser asks
    for the microphone with the first track armed. While nothing plays, an

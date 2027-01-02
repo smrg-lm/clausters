@@ -796,6 +796,8 @@ version = "0.11.0"
 dependencies = [
  "clap",
  "dirs",
+ "js-sys",
+ "libc",
  "libm",
  "microfft",
  "rosc",
@@ -803,6 +805,7 @@ dependencies = [
  "serde_json",
  "toml 0.8.23",
  "web-time",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -927,7 +930,6 @@ dependencies = [
  "wgpu",
  "windows",
  "windows-core",
- "windows-sys 0.61.2",
  "winit",
  "zip",
  "zune-core",

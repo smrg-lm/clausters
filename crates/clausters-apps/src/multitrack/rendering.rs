@@ -15,6 +15,7 @@ use std::sync::Arc;
 
 use clausters_core::analysis::statistics::Report;
 use clausters_core::dsp::stretch::{RealTimeStretch, Tier, reading};
+use clausters_core::platform::files::Claims;
 use clausters_core::wire::osc::OscMessage;
 use clausters_document::multitrack::edit::MultitrackIntent;
 use clausters_document::multitrack::effects::DEFAULT_INSTRUMENT;
@@ -243,6 +244,8 @@ pub fn prepare(
         ),
         None => asked.label().to_string(),
     };
+    let mut claims = Claims::default();
+    // the paths a render to files names, which go over what is there
     let mut chosen = HashSet::new();
     let mut made = Vec::with_capacity(jobs.len());
     let mut steps = Vec::with_capacity(jobs.len());
@@ -315,8 +318,8 @@ pub fn prepare(
                     place,
                     super::import::AUDIO,
                     &format!("{}.w64", job_file_name(&job.name)),
-                    &mut chosen,
-                );
+                    &mut claims,
+                )?;
                 let peaks = place.peaks_for(&to);
                 (to, peaks, crate::kinds::FLOAT.to_string(), Some(fresh()))
             }
@@ -363,6 +366,7 @@ pub fn prepare(
             },
         });
     }
+    claims.keep();
     Ok(Rendering {
         label,
         asked,

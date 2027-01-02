@@ -1,6 +1,8 @@
 //! **Where a program runs**: its files, folders, records and threads, natively
 //! and in a page.
 //!
+//! - [`dates`] -- the calendar, the local time, and the stamp a file made now
+//!   is named by.
 //! - [`files`] -- a file by its path: the disk natively, the origin's storage
 //!   (OPFS) in a page.
 //! - [`folders`] -- the platform's folders: home, configuration, data and
@@ -13,6 +15,7 @@
 //! - [`threads`] -- an application's own thread: `std::thread` natively, a
 //!   worker in a page.
 
+pub mod dates;
 pub mod files;
 pub mod folders;
 pub mod memory;

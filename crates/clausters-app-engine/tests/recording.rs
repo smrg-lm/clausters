@@ -363,7 +363,7 @@ impl Rig {
 
     /// The file `region` is a window of, and the frame it starts on.
     fn read(&self, region: &Region, name: &str) -> (Vec<f32>, usize) {
-        let bytes = std::fs::read(self.folder.join("audio").join(name)).unwrap();
+        let bytes = std::fs::read(self.made_for("audio", name).unwrap()).unwrap();
         let at = bytes.windows(4).position(|w| w == b"data").unwrap() + 8;
         let stated = u32::from_le_bytes(bytes[at - 4..at].try_into().unwrap());
         assert_eq!(stated as usize, bytes.len() - at, "a file closed whole");
@@ -375,6 +375,21 @@ impl Rig {
             .collect();
         let start = region.content.as_window().unwrap().start;
         (samples, (start * SR).round() as usize)
+    }
+
+    /// The one file recorded on the track called `name`, which is named by it
+    /// and by when it was made.
+    fn made_for(&self, folder: &str, name: &str) -> Option<std::path::PathBuf> {
+        let named = |path: &std::path::Path| {
+            let stem = path.file_stem().unwrap().to_string_lossy().into_owned();
+            let made = stem.strip_prefix(name).and_then(|s| s.strip_prefix('-'));
+            made.is_some_and(|made| {
+                made.len() == 15 && made.chars().all(|c| c == '-' || c.is_ascii_digit())
+            })
+        };
+        let files = std::fs::read_dir(self.folder.join(folder)).ok()?;
+        let mut files = files.map(|entry| entry.unwrap().path());
+        files.find(|path| named(path))
     }
 
     /// The instant the frame `into` seconds into `region` came in, in the
@@ -431,10 +446,10 @@ fn a_recording_lands_where_it_was_played() {
     assert!((region.length.0 - 1.5).abs() < 0.05, "{:?}", region.length);
     // the pass rolled in one of the first blocks, and from there on the file
     // is what came in, frame for frame
-    let first = rig.came_in(region, "Track 1.wav", 0.0);
+    let first = rig.came_in(region, "Track 1", 0.0);
     assert!((first - began as i64).abs() <= 4 * BLOCK_SIZE as i64);
     assert_eq!(
-        rig.came_in(region, "Track 1.wav", 1.0) - first,
+        rig.came_in(region, "Track 1", 1.0) - first,
         SR as i64,
         "nothing dropped"
     );
@@ -610,7 +625,7 @@ fn a_recording_counts_what_the_effects_add() {
     let multitrack = rig.multitrack();
     let region = &comp(&multitrack, 0).regions[0];
     assert!(region.position.0.abs() < 1e-6, "{region:?}");
-    let first = rig.came_in(region, "Track 1.wav", 0.0) - began;
+    let first = rig.came_in(region, "Track 1", 0.0) - began;
     assert!((LATENCY..=LATENCY + slack).contains(&first), "{first}");
     assert!(
         (first - click).abs() <= BLOCK_SIZE as i64,
@@ -651,7 +666,7 @@ fn a_latency_that_changes_as_it_records_is_counted_from_there() {
     // what came in as the timeline's zero was played, by each side
     let zero = |region: &Region, into: f64| {
         let at = ((region.position.0 + into) * SR).round() as i64;
-        rig.came_in(region, "Track 1.wav", into) - at
+        rig.came_in(region, "Track 1", into) - at
     };
     let gone = zero(before, 0.5) - zero(after, 0.5);
     assert!((gone - LATENCY).abs() <= 1, "{gone}");
@@ -861,9 +876,9 @@ fn a_punch_over_a_loop_keeps_each_pass() {
     assert!((span.0 - 0.25).abs() < 1e-6 && (span.1 - 0.75).abs() < 1e-6);
     let lanes = &multitrack.tracks[0].take_lanes;
     assert_eq!(lanes.len(), 4, "the comp and a lane for each pass");
-    let first = rig.came_in(&lanes[1].regions[0], "Track 1.wav", 0.0);
+    let first = rig.came_in(&lanes[1].regions[0], "Track 1", 0.0);
     for (n, lane) in lanes[1..].iter().enumerate() {
-        let came = rig.came_in(&lane.regions[0], "Track 1.wav", 0.0);
+        let came = rig.came_in(&lane.regions[0], "Track 1", 0.0);
         assert_eq!(came - first, n as i64 * SR as i64, "pass {n}");
     }
     rig.clear();
@@ -1014,7 +1029,7 @@ fn a_count_and_a_pre_roll_come_before() {
     rig.stop();
     let multitrack = rig.multitrack();
     let region = &comp(&multitrack, 1).regions[0];
-    let first = rig.came_in(region, "Track 2.wav", 0.0);
+    let first = rig.came_in(region, "Track 2", 0.0);
     let waited = (first - from as i64) as f64 / SR;
     assert!((waited - bar).abs() < 0.02, "{waited} of {bar}");
     assert!((region.length.0 - 0.5).abs() < 0.05, "{:?}", region.length);
@@ -1169,7 +1184,7 @@ fn a_take_plays_as_loud_as_its_input_was_heard() {
     rig.verb("monitor", json!({"track": 1, "monitor": "off"}));
     let multitrack = rig.multitrack();
     let region = &comp(&multitrack, 0).regions[0];
-    let (samples, start) = rig.read(region, "Track 1.wav");
+    let (samples, start) = rig.read(region, "Track 1");
     let came = f64::from(samples[start + (0.5 * SR) as usize]) * RAMP;
     let from = region.position.0 + 0.5;
     rig.blocks(40);
@@ -1356,7 +1371,7 @@ fn notes_land_where_they_were_played() {
     near(&rig.notes(region), &[(1.5, 60.0, 0.25), (2.0, 64.0, 0.25)]);
     // the file is counted from the bar's start
     assert!((region.content.as_window().unwrap().start - 1.0).abs() < 1e-6);
-    let bytes = std::fs::read(rig.folder.join("sequences/Track 1.mid")).unwrap();
+    let bytes = std::fs::read(rig.made_for("sequences", "Track 1").unwrap()).unwrap();
     let file = clausters_midi::read_smf(&bytes).unwrap();
     let beat = f64::from(file.events[0].0) / f64::from(file.ppq);
     assert!((beat - 1.5).abs() < 0.05, "{beat}");
@@ -1380,7 +1395,7 @@ fn a_loop_of_notes_keeps_each_pass() {
     rig.stop();
     assert_eq!(rig.said, ["nothing was played on Track 1"]);
     assert!(comp(&rig.multitrack(), 0).regions.is_empty());
-    assert!(!rig.folder.join("sequences/Track 1.mid").exists());
+    assert!(rig.made_for("sequences", "Track 1").is_none());
     rig.said.clear();
 
     let version = rig.editing.version();
@@ -1728,7 +1743,7 @@ fn what_is_recorded_is_drawn_as_it_comes() {
     near(&rig.notes(&comp(&multitrack, 0).regions[0]), &drawn);
     // the buckets are those of what came in, each once and where it lands
     let region = &comp(&multitrack, 1).regions[0];
-    let (samples, start) = rig.read(region, "Track 2.wav");
+    let (samples, start) = rig.read(region, "Track 2");
     let mut next = 0;
     for piece in rig.grown.iter().filter(|p| p["name"] == "3.1") {
         let of = |key: &str| piece[key].as_f64().unwrap();

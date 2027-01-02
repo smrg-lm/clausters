@@ -10790,3 +10790,18 @@ configured apart from a server a client boots for its own work.
   heard without them, in the take, and a filter began from nothing with a
   click. They fade in now, as the later ones of a chain did, and stay whole
   where the box is made again with its track.
+
+- ✅ **Two hosts that write audio into one folder may choose one name**
+  *(found 2027-01-01, reading why a walk of edits heard another's take)*. A
+  freeze, an import or a recording takes the first name no file has
+  (`import::unique`), and the file is there only once it is written, so
+  another process with a project in the same folder may choose it meanwhile.
+  Within a host the names chosen are kept and do not meet. **The fix's
+  shape**: the file is made, empty, as its name is chosen, by a create that
+  fails where one exists; what writes it goes over that one, and a write that
+  fails or is called off removes what it made. To settle with it: the callers
+  that ask for a name to show it and write nothing.
+  *Done 2027-01-01.* The name is taken as it is chosen, as an empty file made
+  only where none is (`platform::files::claim`), and given back by what is
+  refused, fails or is called off. A recording is named by its track and by
+  when it was made, too. What a save names is an entry of its own.

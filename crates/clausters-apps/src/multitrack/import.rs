@@ -18,8 +18,7 @@
 //! multitrack with no folder yet has nowhere to put either, so it refuses
 //! them, saying so.
 
-use std::collections::HashSet;
-
+use clausters_core::platform::files::Claims;
 use clausters_document::EventSequence;
 use clausters_document::multitrack::import::Imported;
 use clausters_document::multitrack::{Multitrack, counted};
@@ -198,7 +197,7 @@ pub fn audio(
     if request.paths.is_empty() {
         return Err("there is nothing to import".into());
     }
-    let mut chosen = HashSet::new();
+    let mut claims = Claims::default();
     let mut files = Vec::with_capacity(request.paths.len());
     for path in &request.paths {
         // a reader names the file itself, as every one does of what it reads
@@ -227,7 +226,7 @@ pub fn audio(
             } else {
                 format!("{stem}.w64")
             };
-            let to = unique(place, AUDIO, &name, &mut chosen);
+            let to = unique(place, AUDIO, &name, &mut claims)?;
             let file = TakeFile {
                 path: to.as_str().into(),
                 peaks: None,
@@ -295,6 +294,7 @@ pub fn audio(
             },
         });
     }
+    claims.keep();
     Ok(Importing {
         label: imported(&files, "audio files"),
         files,
@@ -525,33 +525,25 @@ pub fn stem(path: &str) -> String {
         .map_or_else(|| path.to_string(), |n| n.to_string_lossy().into_owned())
 }
 
-/// **Where a file named `name` goes in the `folder` of a multitrack at
-/// `place`**: that name, or the stem numbered (`take-2.wav`) when a file
-/// is there already or this import chose it for another.
+/// **A new file named `name` in the `folder` of a multitrack at `place`**:
+/// that name, or the stem numbered (`take-2.wav`) past the ones there, taken
+/// as it is chosen ([`Claims`]), so another host with a project in the same
+/// folder is not given it while it is written.
+///
+/// # Errors
+///
+/// What the platform says of the folder.
 pub(crate) fn unique(
     place: &Place,
     folder: &str,
     name: &str,
-    chosen: &mut HashSet<String>,
-) -> String {
-    let (stem, extension) = match name.rsplit_once('.') {
-        Some((stem, extension)) if !stem.is_empty() => (stem, format!(".{extension}")),
-        _ => (name, String::new()),
-    };
-    let mut n = 1;
-    loop {
-        let name = if n == 1 {
-            format!("{stem}{extension}")
-        } else {
-            format!("{stem}-{n}{extension}")
-        };
-        let path = place.own(folder, &name);
-        if !chosen.contains(&path) && !clausters_core::platform::files::exists(&path) {
-            chosen.insert(path.clone());
-            return path;
-        }
-        n += 1;
-    }
+    claims: &mut Claims,
+) -> Result<String, String> {
+    let folder = place.folder_of(folder);
+    let path = claims
+        .claim(&folder, name)
+        .map_err(|e| format!("{folder}: {e}"))?;
+    Ok(path.to_string_lossy().into_owned())
 }
 
 #[cfg(test)]
@@ -626,6 +618,39 @@ pub(crate) mod tests {
         }
     }
 
+    /// A multitrack in a folder this test made, which goes with it.
+    struct Made {
+        folder: std::path::PathBuf,
+        place: Place,
+    }
+
+    impl Made {
+        fn new(name: &str) -> Made {
+            let of = format!("import-{name}-{}", std::process::id());
+            let folder = std::env::temp_dir().join(of);
+            std::fs::create_dir(&folder).unwrap();
+            let place = Place::at(folder.to_str().unwrap(), None);
+            Made { folder, place }
+        }
+
+        fn titled(&self) -> Folders<'_> {
+            Folders {
+                doc: Some(&self.place),
+                work: &WORK,
+            }
+        }
+
+        fn audio(&self, name: &str) -> String {
+            self.place.own(AUDIO, name)
+        }
+    }
+
+    impl Drop for Made {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.folder);
+        }
+    }
+
     fn untitled() -> Folders<'static> {
         Folders {
             doc: None,
@@ -661,29 +686,47 @@ pub(crate) mod tests {
         assert_eq!(prepared.at, 1.5);
     }
 
+    /// An import refused half way leaves no empty file of the ones before.
+    #[test]
+    fn a_refused_import_gives_back_the_names_it_took() {
+        let made = Made::new("refused");
+        let refused = audio(
+            &request(&["/a/take.wav", "/b/gone.wav"], true),
+            made.titled(),
+            0.0,
+            &mut each_its_own(),
+            &mut |path| match path {
+                "/b/gone.wav" => Err("it is gone".into()),
+                path => wav(path),
+            },
+        );
+        assert_eq!(refused.unwrap_err(), "it is gone");
+        assert!(!std::path::Path::new(&made.audio("take.wav")).exists());
+    }
+
     /// A copy goes into the multitrack's `audio/`, two files of one name
     /// numbered apart; the take is the copy, and the user's file is only
     /// read.
     #[test]
     fn a_copy_goes_into_the_multitrack_s_folder_and_names_never_collide() {
+        let made = Made::new("copy");
         let prepared = audio(
             &request(&["/a/take.wav", "/b/take.wav"], true),
-            titled(),
+            made.titled(),
             0.0,
             &mut each_its_own(),
             &mut wav,
         )
         .unwrap();
         let paths: Vec<&str> = prepared.files.iter().map(|f| &*f.take().path).collect();
-        assert_eq!(
-            paths,
-            ["/nowhere-s/audio/take.wav", "/nowhere-s/audio/take-2.wav"]
-        );
+        assert_eq!(paths, [made.audio("take.wav"), made.audio("take-2.wav")]);
+        // taken as they are chosen
+        assert!(paths.iter().all(|path| std::path::Path::new(path).exists()));
         assert_eq!(
             prepared.files[0].makes,
             [Step::Copy {
                 from: "/a/take.wav".into(),
-                to: "/nowhere-s/audio/take.wav".into()
+                to: made.audio("take.wav")
             }]
         );
         assert_ne!(prepared.files[0].source, prepared.files[1].source);
@@ -693,16 +736,17 @@ pub(crate) mod tests {
     /// written by the same render.
     #[test]
     fn a_compressed_file_is_decoded_into_the_multitrack_s_folder() {
+        let made = Made::new("decode");
         let prepared = audio(
             &request(&["/music/song.flac"], false),
-            titled(),
+            made.titled(),
             0.0,
             &mut each_its_own(),
             &mut flac,
         )
         .unwrap();
         let file = &prepared.files[0];
-        assert_eq!(&*file.take().path, "/nowhere-s/audio/song.w64");
+        assert_eq!(&*file.take().path, made.audio("song.w64"));
         assert!(file.take().peaks.is_some() && file.measure.is_none());
         assert!(matches!(file.makes.as_slice(), [Step::Render(_)]));
     }

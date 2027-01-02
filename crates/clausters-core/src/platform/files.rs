@@ -20,8 +20,10 @@
 //! [`remove_dir_all`], [`create_dir`], [`create_dir_all`], [`metadata`] and
 //! [`read_dir`].
 
+use std::collections::BTreeSet;
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering as Counted};
 
 /// **Whether the files an application has are the disk's**: natively they
@@ -72,6 +74,11 @@ mod imp {
 
     pub fn len(file: &File) -> io::Result<u64> {
         file.0.metadata().map(|m| m.len())
+    }
+
+    /// An empty file where nothing is, or `AlreadyExists`.
+    pub fn create_new(path: &Path) -> io::Result<()> {
+        std::fs::File::create_new(path).map(drop)
     }
 
     /// Where a path leads: the end of its chain of links, whether or not a
@@ -454,6 +461,16 @@ mod imp {
         Ok(call(Op::Len, |r| r.handle = file.handle)?.result as u64)
     }
 
+    /// An empty file where nothing is, or `AlreadyExists`. The storage has no
+    /// one call for it: the two asks are apart, and another tab may come
+    /// between them.
+    pub fn create_new(path: &Path) -> io::Result<()> {
+        if metadata(path).is_ok() {
+            return Err(io::ErrorKind::AlreadyExists.into());
+        }
+        create(path).map(drop)
+    }
+
     /// The page's storage has no links.
     pub fn followed(path: &Path) -> PathBuf {
         path.to_path_buf()
@@ -732,6 +749,100 @@ pub fn temp_sibling(path: &Path) -> PathBuf {
     path.with_file_name(format!(".{}.{process}.{n}.tmp", &name[..end]))
 }
 
+/// The names this process took with [`claim`] and has not written yet.
+static CLAIMED: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
+
+fn claimed() -> std::sync::MutexGuard<'static, BTreeSet<PathBuf>> {
+    CLAIMED.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// **Takes a name for a file to be written**: `name` in `folder`, or the
+/// first numbered after it that is free (`take-2.wav`), made there and then as
+/// an empty file, so nobody else, in this process or in another, is given the
+/// same one while it waits to be written. What writes it goes over the empty
+/// file; a name that is not to be written after all is given back
+/// ([`unclaim`]), which a [`Whole`] let go before its end does itself.
+///
+/// The folder is made when it is not there.
+///
+/// # Errors
+///
+/// What the platform says of the folder or of the file, other than that one is
+/// there already.
+pub fn claim(folder: impl AsRef<Path>, name: &str) -> io::Result<PathBuf> {
+    let folder = folder.as_ref();
+    create_dir_all(folder)?;
+    let (stem, extension) = match name.rsplit_once('.') {
+        Some((stem, extension)) if !stem.is_empty() => (stem, format!(".{extension}")),
+        _ => (name, String::new()),
+    };
+    let mut n = 1;
+    loop {
+        let path = folder.join(match n {
+            1 => name.to_string(),
+            n => format!("{stem}-{n}{extension}"),
+        });
+        match claim_at(&path) {
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => n += 1,
+            taken => return taken.map(|()| path),
+        }
+    }
+}
+
+/// [`claim`] of exactly `path`, in a folder that is there.
+///
+/// # Errors
+///
+/// `AlreadyExists` where something is there, and what the platform says.
+pub fn claim_at(path: impl AsRef<Path>) -> io::Result<()> {
+    let path = path.as_ref();
+    imp::create_new(path)?;
+    claimed().insert(path.to_path_buf());
+    Ok(())
+}
+
+/// **Gives a name back**: the empty file [`claim`] made at `path` is removed.
+/// Nothing is done for a path this process did not take, or for one that was
+/// written since.
+pub fn unclaim(path: impl AsRef<Path>) {
+    let path = path.as_ref();
+    if claimed().remove(path) && metadata(path).is_ok_and(|m| !m.is_dir && m.len == 0) {
+        let _ = imp::remove_file(path);
+    }
+}
+
+/// **Names taken together** ([`claim`]), given back unless they are kept: what
+/// is planned takes the names of all it writes, and a plan that fails half way
+/// leaves no empty file.
+#[derive(Debug, Default)]
+pub struct Claims(Vec<PathBuf>);
+
+impl Claims {
+    /// [`claim`], with the others.
+    ///
+    /// # Errors
+    ///
+    /// As [`claim`]'s.
+    pub fn claim(&mut self, folder: impl AsRef<Path>, name: &str) -> io::Result<PathBuf> {
+        let path = claim(folder, name)?;
+        self.0.push(path.clone());
+        Ok(path)
+    }
+
+    /// The names are to be written: they stay taken.
+    pub fn keep(mut self) {
+        self.0.clear();
+    }
+}
+
+impl Drop for Claims {
+    fn drop(&mut self) {
+        for path in &self.0 {
+            unclaim(path);
+        }
+    }
+}
+
 /// **A file written whole or not at all.** What is written goes to a
 /// temporary sibling, which takes the file's name at [`Whole::finish`]: until
 /// then whatever was at the path is as it was, and a writer dropped before
@@ -781,7 +892,9 @@ impl Whole {
     /// **The file takes its name.** One that replaces another reaches the
     /// disk first, so a machine that stops leaves the one or the other.
     pub fn finish(self) -> io::Result<()> {
-        let replaces = self.at != self.target && exists(&self.target);
+        // a name taken for it holds nothing to lose
+        let replaces =
+            self.at != self.target && !claimed().contains(&self.target) && exists(&self.target);
         self.named(replaces)
     }
 
@@ -794,11 +907,15 @@ impl Whole {
         // closed before it is moved
         drop(file);
         if self.at == self.target {
+            claimed().remove(&self.target);
             return written;
         }
         let named = written.and_then(|()| imp::rename(&self.at, &self.target));
         if named.is_err() {
             let _ = imp::remove_file(&self.at);
+            unclaim(&self.target);
+        } else {
+            claimed().remove(&self.target);
         }
         named
     }
@@ -815,6 +932,7 @@ impl Drop for Whole {
             if self.at != self.target {
                 let _ = imp::remove_file(&self.at);
             }
+            unclaim(&self.target);
         }
     }
 }
@@ -1096,6 +1214,43 @@ pub fn read_dir(path: impl AsRef<Path>) -> io::Result<Vec<Entry>> {
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
+
+    /// **A name is taken as it is chosen**, numbered past what is there, and
+    /// one that is not written is given back; what was there is never touched.
+    #[test]
+    fn a_name_is_taken_before_it_is_written() {
+        let dir = std::env::temp_dir().join(format!("files-claim-{}", std::process::id()));
+        let audio = dir.join("audio");
+        let first = claim(&audio, "take.wav").unwrap();
+        assert_eq!(first, audio.join("take.wav"));
+        assert_eq!(metadata(&first).unwrap().len, 0);
+        // as another process finds it
+        let second = claim(&audio, "take.wav").unwrap();
+        assert_eq!(second, audio.join("take-2.wav"));
+        // written over, it is nobody's to give back
+        write(&first, b"sound").unwrap();
+        unclaim(&first);
+        assert_eq!(read(&first).unwrap(), b"sound");
+        // a write let go before its end gives the name back
+        drop(Whole::create(&second).unwrap());
+        assert!(!exists(&second));
+        // a plan that fails gives back all it took
+        let mut claims = Claims::default();
+        let third = claims.claim(&audio, "take.wav").unwrap();
+        drop(claims);
+        assert!(!exists(&third));
+        let mut claims = Claims::default();
+        let kept = claims.claim(&audio, "take.wav").unwrap();
+        claims.keep();
+        assert!(exists(&kept));
+        // an empty file this process did not make is a reader's
+        let theirs = audio.join("theirs.wav");
+        std::fs::write(&theirs, b"").unwrap();
+        unclaim(&theirs);
+        drop(Whole::create(&theirs).unwrap());
+        assert!(exists(&theirs));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     /// **A file written anew, or put in the place of another with an older
     /// date, is another version**, and what was made of the one before was not

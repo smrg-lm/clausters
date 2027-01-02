@@ -2576,6 +2576,12 @@ code that keeps it lives.
   above it, not the one the host is in; only a multitrack with no file yet takes
   the host's. In a project a save writes over no sequence but the ones in
   `sequences/`.
+- **A new sound file takes its name before it is written.** The name a
+  recording, an import or a freeze chooses is made there and then as an empty
+  file (`platform::files::claim`), so another host with a project in the same
+  folder is given the next one; what is refused, fails or is called off gives
+  its name back. A recording is named by its track and by the local time it was
+  asked for, one for all the tracks of a pass (`Guitar-20270101-153012.wav`).
 - **A save into another folder goes on naming the same files.** A path read
   from the folder the file was in is written from the one it is in now.
 - **A multitrack's sources are its list, whether or not a region reads

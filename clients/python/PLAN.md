@@ -217,3 +217,14 @@ than being ticked here.
 An entry that was done without becoming a milestone is ticked and moves whole
 to [`docs/history/plans/python.md`](../../docs/history/plans/python.md) ("Future directions: the entries that were done"), so this list
 holds what is open.
+
+- ⬜ **What a server sounds recorded with one verb** *(asked by the user,
+  2027-01-01)*. Recording is a node: `play(disk_out(sig, path=...))` writes a
+  signal to a file the caller names, and nothing prepares one for what the
+  outputs already sound. The direction is a verb of the server in both clients
+  that starts such a node after everything else, over the output buses, in a
+  file named by the local time when none is given
+  (`clausters_core::platform::dates::stamp`), its name taken before it is
+  written (`platform::files::claim`), and another that frees it. To decide: the
+  folder it goes in with no project, and whether it starts on a transport's
+  sample as `/midi_record` does.
