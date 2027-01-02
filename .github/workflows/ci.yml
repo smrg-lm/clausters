@@ -146,14 +146,15 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/rust
-      # crates/clausters-gui links ALSA through midir (clausters-midi); the native
-      # `cargo test` below needs libasound2-dev. The wasm gate compiles the code
-      # element's grammars, which are C, with clang aimed at wasm32
-      # (third_party/tree-sitter-wasm/cc, named by .cargo/config.toml).
+      # crates/clausters-gui links ALSA through midir (clausters-midi), and
+      # PipeWire and DBus through the engine it holds in its process; the
+      # native `cargo test` below needs their dev packages. The wasm gate
+      # compiles the code element's grammars, which are C, with clang aimed at
+      # wasm32 (third_party/tree-sitter-wasm/cc, named by .cargo/config.toml).
       - name: System deps
         run: |
           sudo apt-get update
-          sudo apt-get install -y pkg-config libasound2-dev clang
+          sudo apt-get install -y pkg-config libasound2-dev libpipewire-0.3-dev libdbus-1-dev clang
       - uses: ./.github/actions/verovio
         with:
           prefix: ${{ env.VEROVIO_PREFIX }}
