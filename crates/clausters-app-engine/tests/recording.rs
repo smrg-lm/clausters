@@ -819,19 +819,51 @@ fn a_tail_goes_on_as_its_track_is_made_wider() {
     }
 }
 
+/// An effect that sounds over nothing: what it is given and a quarter.
+const HUM: &str = r#"{
+    "name": "hum",
+    "controls": [{"name": "in", "default": 0.0}, {"name": "out", "default": 0.0}],
+    "ugens": [
+        {"kind": "In", "inputs": [{"control": 0}]},
+        {"kind": "BinaryOpUGen", "op": "add", "inputs": [{"ugen": 0}, {"const": 0.25}]},
+        {"kind": "ReplaceOut", "inputs": [{"control": 1}, {"ugen": 1}]}
+    ]
+}"#;
+
+/// **What was left out for want of buses is heard on the next play** once a
+/// track removed while the multitrack played made room for it, and not over
+/// the pass it was removed in.
+#[test]
+fn a_play_makes_what_there_is_room_for_again() {
+    let mut multitrack = Multitrack::new();
+    for n in 0..200 {
+        (multitrack.tracks).push(Track::new(NodeId(1 + 2 * n), NodeId(2 + 2 * n)));
+    }
+    let last = multitrack.tracks.last_mut().unwrap();
+    last.effects = vec![clausters_document::multitrack::Effect::new(1, "hum")];
+    let mut rig = Rig::over("room", multitrack, &[HUM]);
+    rig.blocks(20);
+    let short = |line: &String| line.starts_with("not all of it is heard") && line.contains("bus");
+    assert!(rig.told.iter().any(short), "{:?}", rig.told);
+    let play = json!({"verb": "play", "range": [0.0, 20.0], "looping": false});
+    rig.act(play.clone());
+    assert_eq!(rig.blocks(100), 0.0, "the last track has no room");
+    let left = json!(rig.multitrack().tracks[100..]);
+    rig.act(json!({"verb": "handle", "label": "edit", "call":
+        {"verb": "apply", "intent": {"intent": "settracks", "tracks": left}}}));
+    assert_eq!(rig.multitrack().tracks.len(), 100);
+    assert_eq!(rig.blocks(100), 0.0, "nothing is made again over a pass");
+    rig.stop();
+    rig.act(play);
+    let heard = rig.blocks(100);
+    assert!(heard > 0.1, "{heard}");
+    rig.clear();
+}
+
 /// **What an effect makes of nothing is no tail**: the track's own makes it
 /// too, so the one that rings out beside it fades out, and is heard once.
 #[test]
 fn what_an_effect_makes_of_nothing_is_no_tail() {
-    const HUM: &str = r#"{
-        "name": "hum",
-        "controls": [{"name": "in", "default": 0.0}, {"name": "out", "default": 0.0}],
-        "ugens": [
-            {"kind": "In", "inputs": [{"control": 0}]},
-            {"kind": "BinaryOpUGen", "op": "add", "inputs": [{"ugen": 0}, {"const": 0.25}]},
-            {"kind": "ReplaceOut", "inputs": [{"control": 1}, {"ugen": 1}]}
-        ]
-    }"#;
     let mut multitrack = Multitrack::new();
     (multitrack.tracks).push(Track::new(NodeId(1), NodeId(2)));
     multitrack.tracks[0].effects = vec![clausters_document::multitrack::Effect::new(1, "hum")];
