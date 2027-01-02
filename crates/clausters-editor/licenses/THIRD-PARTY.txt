@@ -4013,10 +4013,10 @@ SOFTWARE.
 
 --------------------------------------------------------------------------------
 MIT License, used by:
-  zbus 5.19.1
-  zbus_macros 5.19.1
+  zbus 5.19.3
+  zbus_macros 5.19.3
   zbus_names 4.3.5
-  zvariant 5.15.1
+  zvariant 5.15.2
   zvariant_derive 5.15.1
 
 Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
@@ -5445,7 +5445,7 @@ MIT License, used by:
   vst3 0.3.0
   x11-dl 2.21.0
   zmij 1.0.21
-  zvariant_utils 4.2.0
+  zvariant_utils 4.2.2
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
