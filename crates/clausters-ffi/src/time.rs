@@ -112,6 +112,19 @@ pub unsafe extern "C" fn clausters_core_timecode(
     unsafe { out::fill(text.as_bytes(), out, out_cap) }
 }
 
+/// **The local date and time as a file name carries them**,
+/// `20270101-153012` (`clausters_core::platform::dates::file_stamp`), written
+/// into `out` as UTF-8: size-then-fill, the byte count it needs returned.
+///
+/// # Safety
+/// `out` must be null or writable for `out_cap` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn clausters_core_file_stamp(out: *mut u8, out_cap: usize) -> usize {
+    let text = clausters_core::platform::dates::file_stamp();
+    // SAFETY: forwarded from this function's own contract.
+    unsafe { out::fill(text.as_bytes(), out, out_cap) }
+}
+
 /// **The second a written timecode starts at** at `fps` frames a second,
 /// drop frame where `drop`: `HH:MM:SS:FF`, or fewer fields counted from the
 /// frames. NaN for text that is not one, or a rate that is none.

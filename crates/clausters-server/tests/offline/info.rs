@@ -95,6 +95,37 @@ fn the_information_ugens_report_the_engine() {
     assert_eq!(out[1], 2.0, "NumRunningSynths");
 }
 
+/// `InPrevious` hears everything a bus had, wherever it is: the writer before
+/// it in the same block, which `InFeedback` would hear alone, and the one after.
+#[test]
+fn in_previous_reads_the_whole_of_the_last_block() {
+    let (mut engine, mut handle) = engine_pair(SR, CHANNELS);
+    let to_bus = |level: f32| {
+        json!([
+            {"kind": "DC", "inputs": [c(level)]},
+            {"kind": "Out", "inputs": [c(10.0), {"ugen": 0}]}
+        ])
+    };
+    add(&mut handle, 1000, AddAction::Tail, to_bus(0.5));
+    add(
+        &mut handle,
+        1001,
+        AddAction::Tail,
+        json!([
+            {"kind": "InPrevious", "inputs": [c(10.0)]},
+            {"kind": "InFeedback", "inputs": [c(10.0)]},
+            {"kind": "Out", "inputs": [c(0.0), {"ugen": 0}]},
+            {"kind": "Out", "inputs": [c(1.0), {"ugen": 1}]}
+        ]),
+    );
+    add(&mut handle, 1002, AddAction::Tail, to_bus(0.25));
+    let out = render(&mut engine, 3);
+    for (i, frame) in out.chunks(2).enumerate() {
+        let whole = if i < BLOCK_SIZE { 0.0 } else { 0.75 };
+        assert_eq!(frame, [whole, 0.5], "frame {i}");
+    }
+}
+
 /// `InFeedback` at the head reads what a node at the tail wrote the block
 /// before, where `In` reads nothing.
 #[test]

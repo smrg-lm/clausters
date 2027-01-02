@@ -1344,6 +1344,12 @@ export function event_synth(event: string, node: number): string;
 export function event_written_midinote(pitches: string): number;
 
 /**
+ * **The local date and time as a file name carries them**,
+ * `20270101-153012` (`clausters_core::platform::dates::file_stamp`).
+ */
+export function file_stamp(): string;
+
+/**
  * JS face: the `[audio, control]` widths GraphDef instances reserve at the
  * top of bus spaces of these sizes.
  *

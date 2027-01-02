@@ -672,3 +672,7 @@ read from the text of its file and written as it
 spaces taken to another server shape by the share they have, keeping what is
 held (`clausters_core::wire::ids`): what a client does when its server is
 booted again on a device of another width. Additive.
+
+**v109 a file named by the time.** `clausters_core_file_stamp`, the local date
+and time as a file name carries them (`clausters_core::platform::dates`).
+Additive.

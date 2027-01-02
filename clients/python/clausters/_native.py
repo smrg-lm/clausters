@@ -26,7 +26,7 @@ from enum import IntEnum
 
 from . import _libpath
 
-CORE_ABI_VERSION = 108
+CORE_ABI_VERSION = 109
 
 # cdylib file names across platforms (Linux / macOS / Windows).
 _FFI_NAMES = ("libclausters_ffi.so", "libclausters_ffi.dylib", "clausters_ffi.dll")
@@ -423,6 +423,10 @@ def _configure(lib: ctypes.CDLL) -> ctypes.CDLL:
     lib.clausters_core_timecode.restype = ctypes.c_size_t
     lib.clausters_core_timecode.argtypes = [
         ctypes.c_double, ctypes.c_double, ctypes.c_bool,
+        ctypes.POINTER(ctypes.c_ubyte), ctypes.c_size_t,
+    ]
+    lib.clausters_core_file_stamp.restype = ctypes.c_size_t
+    lib.clausters_core_file_stamp.argtypes = [
         ctypes.POINTER(ctypes.c_ubyte), ctypes.c_size_t,
     ]
     lib.clausters_core_timecode_secs.restype = ctypes.c_double
@@ -3021,6 +3025,15 @@ def secs_to_samples(secs: float, sample_rate: float) -> int:
 
 def samples_to_secs(samples: int, sample_rate: float) -> float:
     return lib().clausters_core_samples_to_secs(samples, sample_rate)
+
+
+def file_stamp() -> str:
+    """The local date and time as a file name carries them,
+    ``20270101-153012`` (`clausters_core::platform::dates`)."""
+    fn = lib().clausters_core_file_stamp
+    need = fn(None, 0)
+    out = (ctypes.c_ubyte * need)()
+    return ctypes.string_at(out, fn(out, need)).decode()
 
 
 def timecode(secs: float, fps: float, drop: bool) -> "str | None":

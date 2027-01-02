@@ -27,12 +27,14 @@
       any session plays; its clock writes an OSC score, and the renderer runs it as fast as it
       can.</p>
       <p>The files go to the page's own storage, where a path means what it does on a disk.
-      Only the last part needs an audio device.</p>`);
+      Only the last two parts need an audio device.</p>`);
 
       const SR = 48000.0;
       const phrase = "out/phrase.wav";
       let session = null;
       let stats = null;
+      let buffer = null;
+      let info = null;
 
       cell("A phrase, offline", `
       <p>The same <code>pbind</code> as live, on an offline session. A render ends at the last
@@ -130,12 +132,27 @@
       <code>basics/</code> and <code>buffers/buffers.html</code> write theirs.</p>`,
       async () => {
         session = (await Session.embed()).activate();
-        const buffer = await Buffer.read(phrase);
-        const info = await buffer.info();
+        buffer = await Buffer.read(phrase);
+        info = await buffer.info();
         log(`buffer ${buffer.bufnum}: ${info.frames} frames, ${info.channels} channels, `
           + `${info.sampleRate.toFixed(0)} Hz`);
         play(buffer);
         await wait(info.frames / info.sampleRate + 0.3);
+      });
+
+      cell("What a server sounds, in a file", `
+      <p>A render is for what a score says. What a server plays as it goes, a hand on a
+      control included, is <b>recorded</b>: <code>record</code> writes everything that reaches
+      its outputs, whoever makes it, until <code>stopRecording</code>.
+      <code>prepareForRecord</code> makes the node that records and leaves it waiting, so the
+      take begins at once.</p>`,
+      async () => {
+        await session.server.prepareForRecord({ path: "out/recorded.wav" });
+        await session.server.record();
+        play(buffer);
+        await wait(info.frames / info.sampleRate + 0.3);
+        const recorded = await SoundFile.open(await session.server.stopRecording());
+        log(`recorded.wav: ${recorded.frames} frames of ${recorded.channels} channels`);
         session.close();
       });
     </script>

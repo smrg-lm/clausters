@@ -10,10 +10,11 @@ runs it as fast as it can.
 - its score read as events, changed, and rendered again;
 - the file read back in this process;
 - a take measured as broadcast measures it, in LUFS and dBTP;
-- the file loaded in a server that is running, and played.
+- the file loaded in a server that is running, and played;
+- what that server sounds, recorded into another file.
 
-The files go to ``clients/python/examples/out/``. Only the last part needs an
-audio device. Run it cell by cell (``# %%``) or whole::
+The files go to ``clients/python/examples/out/``. Only the last two parts need
+an audio device. Run it cell by cell (``# %%``) or whole::
 
     python clients/python/examples/buffers/render.py
 """
@@ -138,6 +139,21 @@ print(f"buffer {buffer.bufnum}: {info.frames} frames, {info.channels} channels, 
       f"{info.sample_rate:.0f} Hz")
 play(buffer)
 time.sleep(info.frames / info.sample_rate + 0.3)
+
+# %% [markdown]
+# ## What a server sounds, in a file
+# A render is for what a score says. What a server plays as it goes, a hand on a
+# control included, is **recorded**: `record` writes everything that reaches its
+# outputs, whoever makes it, until `stop_recording`. `prepare_for_record` makes
+# the node that records and leaves it waiting, so the take begins at once.
+
+# %%
+session.server.prepare_for_record(OUT / "recorded.wav")
+session.server.record()
+play(buffer)
+time.sleep(info.frames / info.sample_rate + 0.3)
+recorded = SoundFile.open(session.server.stop_recording())
+print(f"recorded.wav: {recorded.frames} frames of {recorded.channels} channels")
 
 # %%
 if __name__ == "__main__" and not hasattr(sys, "ps1"):

@@ -130,6 +130,21 @@ impl UGen for InFeedback {
     }
 }
 
+/// `InPrevious(bus)`: an audio bus as the last block left it, whole wherever
+/// the node is: what a recorder of an output hears, every node that wrote it
+/// included.
+pub struct InPrevious;
+
+impl UGen for InPrevious {
+    fn reset(&mut self) {}
+
+    fn process(&mut self, ctx: &mut ProcessCtx, inputs: &[&[f32]], output: &mut [f32]) {
+        let bus = audio_bus(inputs[0]);
+        let from = ctx.offset;
+        output.copy_from_slice(&ctx.buses.audio_previous(bus)[from..from + output.len()]);
+    }
+}
+
 /// `InTrig(bus)`: a control bus as a trigger -- its value in the block it was
 /// set, 0 in the others. A set is the server's (`/control_set`, an `Out` at
 /// control rate) even to the value the bus held, or any write that changes

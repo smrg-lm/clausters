@@ -21,6 +21,7 @@ __all__ = [
     "check_bad_values",
     "sanitize",
     "in_feedback",
+    "in_previous",
     "in_trig",
     "lag_in",
     "shared_in",
@@ -144,6 +145,15 @@ def in_feedback(bus=0.0) -> Ugen:
     feedback between synths `in_` cannot read.
     """
     return Ugen("InFeedback", [bus])
+
+
+def in_previous(bus=0.0) -> Ugen:
+    """Reads an audio bus as the last block left it, whatever this block has
+    written and wherever the node is: everything that sounded on the bus, one
+    block late. It is what records or measures an output with no regard to the
+    order of the nodes.
+    """
+    return Ugen("InPrevious", [bus])
 
 
 def in_trig(bus=0.0) -> Ugen:

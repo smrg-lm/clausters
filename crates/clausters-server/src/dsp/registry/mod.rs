@@ -39,7 +39,9 @@ use crate::dsp::gendy::{Gendy, Gendy3, GendyKind};
 use crate::dsp::grains::{GrainKind, GrainTap, Granular, TGrains, Warp1};
 use crate::dsp::harmonic::{Blip, Formant};
 use crate::dsp::impulse::Impulse;
-use crate::dsp::io::{In, InCtl, InFeedback, InTrig, LagIn, Out, OutCtl, ReplaceOut, XOut};
+use crate::dsp::io::{
+    In, InCtl, InFeedback, InPrevious, InTrig, LagIn, Out, OutCtl, ReplaceOut, XOut,
+};
 use crate::dsp::ladder::MoogFf;
 use crate::dsp::lag::{Lag, LagCascade, LagUD, VarLag};
 use crate::dsp::lfo::{LfGauss, Vibrato};

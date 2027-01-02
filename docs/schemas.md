@@ -784,6 +784,7 @@ This makes growth **by the tail** non-breaking and does nothing for an input ins
 | `OffsetOut` | bus, signal | `Out` under scsynth's name: scsynth starts a synth at a block boundary and delays this writer to its sample; here a synth starts at its sample, so the two are one |
 | `XOut` | bus, xfade, signal | crossfades into the bus, `bus + xfade·(signal − bus)`: 1 replaces, 0 leaves it; a control-rate `xfade` is a line across the block |
 | `InFeedback` | bus | an audio bus read whatever the node order: this block's samples if it has been written this block, else the last block's (the buses keep each written bus's last block) — feedback between synths |
+| `InPrevious` | bus | an audio bus as the last block left it, whatever this block has written: everything that sounded on it, a block late, wherever the node is — what a recorder of the outputs reads (`server.record()` in both clients) |
 | `InTrig` | bus | a control bus as a trigger: its value in the block the server set it (`/bus_set`, an `OutCtl`), the same value included, or a write through the shared segment changed it; 0 otherwise |
 | `LagIn` | bus, lag (s) | a control bus through a one-pole lag to −60 dB |
 | `SharedIn`, `SharedOut` | bus [, signal] | read and write a control bus: the server's control buses are the memory another process maps, scsynth's shared controls |

@@ -86,6 +86,7 @@
       - [midi](api/clausters.defs.server.midi.md)
       - [options](api/clausters.defs.server.options.md)
       - [queries](api/clausters.defs.server.queries.md)
+      - [recording](api/clausters.defs.server.recording.md)
       - [streams](api/clausters.defs.server.streams.md)
       - [transport](api/clausters.defs.server.transport.md)
     - [ugens](api/clausters.defs.ugens.md)

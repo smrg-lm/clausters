@@ -1294,6 +1294,15 @@
  },
  {
   "builder": "layout",
+  "option": "ground",
+  "value": "q",
+  "tree": {
+   "type": "layout",
+   "ground": "q"
+  }
+ },
+ {
+  "builder": "layout",
   "option": "theme",
   "value": {
    "accent": "#ff8800"
@@ -2045,6 +2054,15 @@
   "tree": {
    "type": "layout",
    "divide": 1
+  }
+ },
+ {
+  "builder": "panel",
+  "option": "ground",
+  "value": "q",
+  "tree": {
+   "type": "layout",
+   "ground": "q"
   }
  },
  {
@@ -5134,6 +5152,15 @@
   "tree": {
    "type": "toggle",
    "lit": "q"
+  }
+ },
+ {
+  "builder": "toggle",
+  "option": "ring",
+  "value": 3.5,
+  "tree": {
+   "type": "toggle",
+   "ring": 3.5
   }
  },
  {

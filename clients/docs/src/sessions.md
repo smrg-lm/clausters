@@ -344,6 +344,41 @@ live.close();
 
 <!-- python -->The shipped `buffers/render.py` and `io/servers.py` are that: patterns on sessions that differ in the factory. See [Examples](examples.md).<!-- /python -->
 
+## Recording what the server sounds
+
+A render turns what a score says into a file. What a live server plays, whoever plays it, is **recorded**: `{{api server.record}}` writes everything that reaches its outputs until `{{api server.stop_recording}}`, which {{alt returns || resolves to}} the path of the file once it is closed.
+
+```python
+from clausters import Session
+from clausters.seq import pbind, pseq
+
+with Session.live() as session:
+    session.server.record("take.wav")
+    session.play(pbind(degree=pseq([0, 2, 4, 7]), dur=0.25))
+    session.run(1.5)
+    print(session.server.stop_recording())
+```
+
+```ts
+import { Session } from "clausters";
+import { pbind, pseq } from "clausters/seq";
+
+const session = await Session.embed();
+await session.server.record({ path: "take.wav" });
+session.play(pbind({ degree: pseq([0, 2, 4, 7]), dur: 0.25 }));
+await session.run(1.5);
+console.log(await session.server.stopRecording());
+session.close();
+```
+
+- **With no path the file is named by the local time**, `clausters-20270101-153012.wav`, so one take does not write over another.
+- **`{{api prepare_for_record}}` makes the recording and leaves it waiting**, with the def compiled and the node in the tree, so that `record` starts at once. `{{api pause_recording}}` leaves a stretch out, and `record` goes on with the same file.
+- **The samples are the outputs', as floats**, every channel unless `channels` says how many; what goes over full scale is kept. `format` asks for another.
+- **It follows no transport.** It records in real time from `record` to `{{api stop_recording}}`, whether a transport rolls, stops or jumps in between.
+- **A recording is a node**, in a group named `recorder`, so what frees every node ends it too. It reads the outputs through `{{api in_previous}}`, one block after they sounded, which is why it hears every node wherever it is in the tree.
+
+To record one signal rather than everything, put a `{{api disk_out}}` in a def. Arming a track is another thing: it records an *input* on the multitrack's timeline, while its transport rolls.
+
 ## Several sessions at once
 
 Because a session is an ordinary object rather than a global, more than one can be live at the same time. The common case is rendering a score offline (for a plot, an analysis or a `.wav`) right next to a live session you are listening to, in a single {{alt script || page}}:

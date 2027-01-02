@@ -1065,6 +1065,17 @@ impl Buses {
         }
     }
 
+    /// **`bus` as the last block left it**, whatever has been written this
+    /// block: what `InPrevious` reads.
+    #[inline]
+    pub fn audio_previous(&self, bus: usize) -> &[f32; BLOCK_SIZE] {
+        if let Some((parent, _)) = self.view {
+            return unsafe { (*parent).audio_previous(bus) };
+        }
+        let bus = bus.min(self.audio.len() - 1);
+        unsafe { &(*self.previous[bus].get()).0 }
+    }
+
     /// Whether this block requested writable samples on `bus`. Untouched
     /// buses are silent, so publishing their levels need not scan samples.
     pub fn audio_written(&self, bus: usize) -> bool {

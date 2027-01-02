@@ -7,7 +7,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define CORE_ABI_VERSION 108
+#define CORE_ABI_VERSION 109
 
 #define SHM_INVALID -1
 
@@ -1102,6 +1102,8 @@ uint64_t clausters_core_ntp_timetag(double ntp_secs);
 uint64_t clausters_core_unix_to_ntp(double unix_secs);
 
 size_t clausters_core_timecode(double secs, double fps, bool drop, uint8_t *out, size_t out_cap);
+
+size_t clausters_core_file_stamp(uint8_t *out, size_t out_cap);
 
 double clausters_core_timecode_secs(const uint8_t *text, size_t len, double fps, bool drop);
 

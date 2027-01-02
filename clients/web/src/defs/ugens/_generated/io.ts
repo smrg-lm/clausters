@@ -135,6 +135,14 @@ export const sanitize = (signal: Channel, replace: Channel = 0.0): Ugen =>
 export const inFeedback = (bus: Channel = 0.0): Ugen => new Ugen("InFeedback", [bus]);
 
 /**
+ * Reads an audio bus as the last block left it, whatever this block has
+ * written and wherever the node is: everything that sounded on the bus, one
+ * block late. It is what records or measures an output with no regard to the
+ * order of the nodes.
+ */
+export const inPrevious = (bus: Channel = 0.0): Ugen => new Ugen("InPrevious", [bus]);
+
+/**
  * A control bus as a trigger: its value in the block it was set (the same
  * value included), 0 otherwise.
  */

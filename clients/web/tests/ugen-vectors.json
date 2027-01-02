@@ -3022,6 +3022,16 @@
       ]
     },
     {
+      "name": "InPrevious",
+      "arity": 1,
+      "inputs": [
+        {
+          "name": "bus",
+          "default": 0.0
+        }
+      ]
+    },
+    {
       "name": "InRange",
       "arity": 3,
       "inputs": [

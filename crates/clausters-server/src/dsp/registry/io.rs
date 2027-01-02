@@ -74,6 +74,17 @@ pub(super) static UGENS: &[UGenDescriptor] = &[
         false,
         |_, _| Box::new(InFeedback),
     ),
+    desc(
+        "InPrevious",
+        Fixed(1),
+        I_BUS,
+        Ar,
+        R_AR,
+        Normal,
+        BusRole::ReadFeedback,
+        false,
+        |_, _| Box::new(InPrevious),
+    ),
     // An `Out`: a synth starts at its bundle's sample here, so there is no
     // offset into its first block to make up.
     desc(

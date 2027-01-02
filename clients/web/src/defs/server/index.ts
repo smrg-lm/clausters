@@ -100,6 +100,7 @@ import {
 } from "./options.ts";
 import type { ServerInfo, ServerSizing } from "./options.ts";
 import { ServerMidi } from "./midi.ts";
+import { ServerRecording } from "./recording.ts";
 import { ServerQueries, serverInfoOf } from "./queries.ts";
 import { ServerStreams } from "./streams.ts";
 import { ServerTransport } from "./transport.ts";
@@ -130,6 +131,8 @@ export type { Load, Profile, ProfileRow, ServerInfo, ServerSizing, ServerStatus 
 import type { Load, Profile, ServerStatus } from "./options.ts";
 import { profileDifference } from "./options.ts";
 export { ServerMidi, formatMidiBinding } from "./midi.ts";
+export { ServerRecording } from "./recording.ts";
+export type { RecordOptions } from "./recording.ts";
 export type { MidiBinding, MidiBindOptions } from "./midi.ts";
 export { ServerQueries } from "./queries.ts";
 export { ServerStreams } from "./streams.ts";
@@ -210,7 +213,8 @@ interface Pending {
 // The mixin surface, merged so `server.queryTree(...)` types as its own. A
 // line comment, not a doc comment: a doc comment here would be shown as the
 // class's, in place of the one on `class Server`.
-export interface Server extends ServerQueries, ServerStreams, ServerTransport, ServerMidi {}
+export interface Server
+    extends ServerQueries, ServerStreams, ServerTransport, ServerMidi, ServerRecording {}
 
 /**
  * What {@link Server.boot} and {@link Server.attach} take: the same three
@@ -1629,8 +1633,9 @@ export class Server {
     /**
      * Registers (or drops) this client for the server's pushes -- `/node_end`
      * node deaths, `/node_trigger` triggers, `/node_fault` refusals,
-     * `/server_device` for an audio device lost, the transport broadcasts. Registering is what lets the node-id registry
-     * recycle, and what brings a UGen's refusal to this client's console.
+     * `/server_device` for an audio device lost, the transport broadcasts.
+     * Registering is what lets the node-id registry recycle, and what brings a
+     * UGen's refusal to this client's console.
      */
     async notify(flag = true, timeout?: number): Promise<void> {
         if (this.scoring) return; // no pushes to register for, and no ids to recycle
@@ -1986,7 +1991,9 @@ export class Server {
 // their own modules but are still `Server`'s own methods, exactly as the
 // Python package's mixins are -- copying the prototypes is what makes
 // `server.queryTree(...)` the same call it was before the split.
-for (const mixin of [ServerQueries, ServerStreams, ServerTransport, ServerMidi]) {
+for (const mixin of [
+    ServerQueries, ServerStreams, ServerTransport, ServerMidi, ServerRecording,
+]) {
     for (const name of Object.getOwnPropertyNames(mixin.prototype)) {
         if (name === "constructor") continue;
         const descriptor = Object.getOwnPropertyDescriptor(mixin.prototype, name);

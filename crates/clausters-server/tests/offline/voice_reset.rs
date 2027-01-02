@@ -133,6 +133,7 @@ const STATELESS: &[(&str, &str)] = &[
     ("NumRunningSynths", "the engine's facts"),
     ("BufSamples", "a buffer's facts"),
     ("InFeedback", "bus I/O"),
+    ("InPrevious", "bus I/O"),
     ("OffsetOut", "bus I/O"),
     ("SharedIn", "bus I/O"),
     ("SharedOut", "bus I/O"),

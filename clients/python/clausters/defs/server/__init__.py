@@ -72,6 +72,7 @@ from .options import (
     format_profile,
 )
 from .midi import MidiBinding, ServerMidi
+from .recording import ServerRecording
 from .queries import ServerQueries
 from .streams import ServerStreams
 from .transport import ServerTransport, Transport
@@ -146,7 +147,7 @@ def _answers(addr: str, reply: str, args) -> bool:
     return not named.startswith("/") or named == addr
 
 
-class Server(ServerQueries, ServerStreams, ServerTransport, ServerMidi):
+class Server(ServerQueries, ServerStreams, ServerTransport, ServerMidi, ServerRecording):
     """A handle on a Clausters server: what the client sends through.
 
     It owns the communication interface and the allocators of the server's
@@ -938,10 +939,14 @@ class Server(ServerQueries, ServerStreams, ServerTransport, ServerMidi):
         """
         if addr == "/node_end" and args:
             self.nodes.free(int(args[0]))
+            if self._recorder is not None:
+                self._recorder.heard(addr, args)
             if self._curves is not None:
                 self._curves.forget(int(args[0]))
         elif addr == "/fail" and len(args) >= 3 and isinstance(args[2], int):
             self.nodes.free(int(args[2]))
+            if self._recorder is not None:
+                self._recorder.heard(addr, args)
         elif addr == "/node_fault" and len(args) >= 4:
             log.warning("node %s: %s", args[0], args[3])
         elif addr == "/server_device" and len(args) >= 2:

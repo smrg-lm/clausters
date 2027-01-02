@@ -93,6 +93,14 @@ pub fn timecode(secs: f64, fps: f64, drop: bool) -> Result<String, JsError> {
     Ok(clausters_core::timing::timecode::timecode(secs, rate))
 }
 
+/// **The local date and time as a file name carries them**,
+/// `20270101-153012` (`clausters_core::platform::dates::file_stamp`).
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+pub fn file_stamp() -> String {
+    clausters_core::platform::dates::file_stamp()
+}
+
 /// **The second a written timecode starts at** at `fps` frames a second,
 /// drop frame where `drop`; NaN for text that is not one, or a rate that is
 /// none.

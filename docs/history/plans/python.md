@@ -6812,3 +6812,17 @@ lives in each language. These are value and time written in both.
   them from there; `install.sh` builds the same. The editor's third-party
   notices cover the plugin crates and the helper's. Linux is the one platform
   where a plugin can be hosted so far.
+
+- ✅ **What a server sounds recorded with one verb** *(asked by the user,
+  2027-01-01)*. Recording was a node (`play(disk_out(sig, path=...))` writes a
+  signal to a file the caller names) and nothing prepared one for what the
+  outputs already sound.
+  **Done (2027-01-01):** `prepare_for_record`, `record`, `pause_recording` and
+  `stop_recording` on the server of both clients. The node is at the head and
+  reads each output through a new UGen, `InPrevious`, the last block whole:
+  at the tail it would have missed every synth made after it, the tail being
+  where a new one goes. With no path the file is named by the local time, from
+  the core's `file_stamp`, in the current folder. It follows no transport, and
+  is not meant to: it records in real time what the server sounds, rolling or
+  not, where `/midi_record` and an armed track keep what comes in while a
+  transport rolls.

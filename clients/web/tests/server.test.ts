@@ -29,7 +29,7 @@ import { hasServer, withServer as withWsServer } from "./ws-server.ts";
 import { loadCore } from "../src/base/core.ts";
 import { Bus } from "../src/defs/bus.ts";
 import { Buffer } from "../src/defs/buffer.ts";
-import { Group, Synth, Voices } from "../src/defs/node.ts";
+import { AddAction, Group, Synth, Voices } from "../src/defs/node.ts";
 import { Event } from "../src/seq/event.ts";
 import { Automation } from "../src/document.ts";
 import { formatLoad, formatMidiBinding, loadName, Server } from "../src/defs/server/index.ts";
@@ -39,7 +39,7 @@ import { GraphDef } from "../src/defs/graphdef.ts";
 import * as sig from "../src/defs/signals.ts";
 import { CommandError } from "../src/errors.ts";
 import {
-    control, conv, DoneAction, Env, envGen, out, partconvFrames, rlpf, saw, sine,
+    control, conv, dc, DoneAction, Env, envGen, out, partconvFrames, rlpf, saw, sine,
     whiteNoise,
 } from "../src/defs/ugens/index.ts";
 
@@ -740,4 +740,56 @@ test("a Voices node reads a bus, and an event on it is a note of it", {
         server.eventBuses.free(bus);
         assert.throws(() => server.eventBuses.free(bus), /double free/);
     });
+});
+
+test("everything a server sounds is recorded, wherever it is made", {
+    skip: !hasServer,
+}, async () => {
+    const dir = await mkdtemp(join(tmpdir(), "clausters-recording-"));
+    /** Until something is in the file, which the writer fills by itself. */
+    const filled = async (path: string) => {
+        for (let k = 0; k < 500; k++) {
+            const held = await readFile(path).catch(() => null);
+            if (held && held.length > 20_000) return;
+            await sleep(10);
+        }
+        assert.fail(`nothing was written into ${path}`);
+    };
+    try {
+        await withServer(async (server) => {
+            // far below what is heard, and no wave to hear
+            await new SynthDef("low", out(0, dc(0.001))).send(server);
+            await new SynthDef("lower", out(0, dc(0.0005))).send(server);
+            const path = join(dir, "take.wav");
+            assert.equal(await server.prepareForRecord({ path }), path);
+            // one before the recorder and one after, both made later than it
+            new Synth("low", undefined, { action: AddAction.HEAD, server });
+            new Synth("lower", undefined, { server });
+            await server.sync();
+            await assert.rejects(readFile(path), /ENOENT/, "prepared, it writes nothing");
+            assert.equal(await server.record(), path);
+            await assert.rejects(server.record({ path: "other.wav" }), /already recording/);
+            await filled(path);
+            assert.equal(await server.stopRecording(), path);
+            const file = await readFile(path);
+            const channels = file.readUInt16LE(file.indexOf("fmt ") + 10);
+            assert.equal(channels, server.sizing.channels);
+            assert.ok(Math.abs(file.readFloatLE(file.length - 4 * channels) - 0.0015) < 1e-6);
+            assert.equal(await server.stopRecording(), null);
+
+            // what frees every synth ends it too
+            const one = join(dir, "one.wav");
+            await server.record({ path: one, channels: 1 });
+            await filled(one);
+            server.freeAll();
+            assert.equal(await server.stopRecording(), one);
+
+            // prepared and never begun, it leaves no file
+            await server.prepareForRecord({ path: join(dir, "none.wav") });
+            assert.equal(await server.stopRecording(), null);
+            await assert.rejects(readFile(join(dir, "none.wav")), /ENOENT/);
+        });
+    } finally {
+        await rm(dir, { recursive: true, force: true });
+    }
 });
