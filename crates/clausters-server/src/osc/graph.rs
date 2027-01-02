@@ -1112,10 +1112,6 @@ impl TreeMirror {
 mod tests {
     use super::*;
 
-    /// `BeatTrack2` reads as many control buses as its input 1 says, from
-    /// its input 0: the analysis marks the run, and a count a control sets
-    /// is one it re-runs on.
-    #[cfg(feature = "synth")]
     /// A unit reading and writing these buses, `late` of them by a read that
     /// hears the block before's.
     fn unit(id: i32, reads: &[usize], late: &[usize], writes: &[usize]) -> (i32, BusUsage) {
@@ -1184,6 +1180,10 @@ mod tests {
         assert_eq!(stable_topo_sort(&again, true), order);
     }
 
+    /// `BeatTrack2` reads as many control buses as its input 1 says, from
+    /// its input 0: the analysis marks the run, and a count a control sets
+    /// is one it re-runs on.
+    #[cfg(feature = "synth")]
     #[test]
     fn a_run_of_control_buses_is_read_whole() {
         let spec: crate::synthdef::SynthDefSpec = serde_json::from_value(serde_json::json!({
